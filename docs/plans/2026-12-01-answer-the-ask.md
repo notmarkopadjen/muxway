@@ -226,13 +226,21 @@ back, which is what a person would do.
       diff read, commit headers included. The plan quotes two audit
       lines from a running host: pane id and sizes only, no name,
       address or content.
+- [x] Section 9's three: the watcher's unit tests cover a turn still
+      running with its prompt on the screen (it fails without the busy
+      row); `api/desk.test.ts` pins the in-use rule; spec 125 keeps a
+      view in use at its own tiles, though it passes without the rule
+      too, since the hub's desk is older there — it is a guard, not a
+      proof, and the unit tests are what hold the rule.
 - [x] Docs and diagrams updated: `docs/features/web-client.md` (the
       answer to the last ask, the font setting's row, zoom and parked
       panes) and `docs/ui-guideline.md` (§1.4 *size*, the zoom row).
 
 ## Test run
 
-[Run 20261201-105814-5be5b92](https://github.com/notmarkopadjen/muxway/issues/359):
+[Run 20261201-164548-7657ec2](https://github.com/notmarkopadjen/muxway/issues/362):
+passed, 310 tests, 0 failed, against `9fda153`, with section 9 in it.
+Before it, [run 20261201-105814-5be5b92](https://github.com/notmarkopadjen/muxway/issues/359):
 passed, 310 tests, 0 failed, against `4649967`. The four specs of 136
 are in it, with the screenshots `136-font-changed` and
 `136-zoom-skips-parked`; the overtaken-answer spec was run against the
