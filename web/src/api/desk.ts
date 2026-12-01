@@ -56,6 +56,20 @@ export function deskBody(d: Desk): string {
 export const sameDesk = (a: Desk | undefined, b: Desk | undefined) =>
   !!a && !!b && deskBody(a) === deskBody(b);
 
+// The client touched last wins, as it does for a window's size: a view
+// somebody is using is not moved by another client's desk. Every key,
+// click, tap and wheel here says the view is in use; half a minute
+// after the last of them another client's desk is followed again, so
+// picking up the phone still brings the view with you.
+export const DESK_QUIET_MS = 30_000;
+let usedAt = 0;
+export function deskUsed(at = Date.now()) {
+  usedAt = at;
+}
+export function deskInUse(now = Date.now()): boolean {
+  return !!usedAt && now - usedAt < DESK_QUIET_MS;
+}
+
 let known: Desk | undefined;
 export function knownDesk(): Desk | undefined {
   return known;
@@ -66,6 +80,7 @@ export function noteDesk(d: Desk | undefined) {
 export function forgetDesk() {
   known = undefined;
   pending = null;
+  usedAt = 0;
 }
 
 let pending: Desk | null = null;

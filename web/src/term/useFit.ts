@@ -5,6 +5,7 @@ import type { Pane } from '../api/types';
 import { CLIENT_LABEL } from './client';
 import { spared } from './spare';
 import { cellsFor, inner } from './measure';
+import { useScreenFont } from '../settings';
 
 // The host follows the box. Measures the box, debounces, sends a
 // resize, and tries once more after the host's per-second limit. Scope
@@ -15,7 +16,14 @@ import { cellsFor, inner } from './measure';
 // then left for another keeps its size: found at the size asked for it
 // is not sent again, unless the fit takes it back from a zoom made here
 // (spare.ts). `asked` is the last size sent, with when, so a tile can
-// tell a size the host would not give. `slack` is height the box has
+// tell a size the host would not give: the asks are numbered and only
+// the answer to the last one is taken, since an answer overtaken by a
+// newer ask gives the size the pane had, not the one it has, and a tile
+// that took it would read the difference as a size the host kept
+// (*held*) and send nothing again. The cell the box is measured by is
+// the chosen font's, so a font changed under an open view is a fit of
+// its own: the box holds other columns and rows at it.
+// `slack` is height the box has
 // lost to something that is not a resize, the input line grown while a
 // message is written: the fit measures as if it were not there, so the
 // host is not resized a row at a time.
@@ -74,7 +82,10 @@ export function useFit(
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null);
   const [asked, setAsked] = useState<{ cols: number; rows: number; at: number } | null>(null);
   const last = useRef<string>('');
+  // Which ask is the last one: an answer older than this is dropped.
+  const ask = useRef(0);
   const fitted = useRef(false);
+  const font = useScreenFont();
   const again = useRef<(() => void) | null>(null);
   const { inset = scope === 'window' } = opts;
   const known = useRef(opts.known);
@@ -101,6 +112,7 @@ export function useFit(
       if (key === last.current) return;
       last.current = key;
       fitted.current = true;
+      const mine = ++ask.current;
       setAsked({ cols, rows, at: Date.now() });
       const have = kept.has(address) ? known.current?.() : undefined;
       const fromZoom = zoomedHere.has(address);
@@ -119,11 +131,21 @@ export function useFit(
         client: CLIENT_LABEL,
       })
         .then((r) => {
-          if (!zoom) zoomedHere.delete(address);
-          setSize({ cols: r.pane.width, rows: r.pane.height });
+          // An ask of ours that a newer one has overtaken says the size
+          // the pane had, not the one it has: it is not the size fitted,
+          // or the tile would read the difference as a size the host
+          // kept (*held*) and send nothing again. What the answer says
+          // about the window's panes is still the host's own word, a
+          // moment old: the tiles follow their panes by it, so it is
+          // taken from every answer.
+          if (mine === ask.current) {
+            if (!zoom) zoomedHere.delete(address);
+            setSize({ cols: r.pane.width, rows: r.pane.height });
+          }
           if (live) done.current?.(r);
         })
         .catch((err) => {
+          if (mine !== ask.current) return;
           if (live && err instanceof ApiError && err.status === 429) {
             last.current = '';
             timer = window.setTimeout(measure, 1100);
@@ -160,7 +182,9 @@ export function useFit(
       if (timer) window.clearTimeout(timer);
       last.current = '';
     };
-  }, [address, enabled, box, scope, layout, zoom, inset]);
+    // The chosen font is here because the cell is: the same box holds
+    // other columns and rows at another font, and the host is told.
+  }, [address, enabled, box, scope, layout, zoom, inset, font]);
   const refit = useCallback(() => again.current?.(), []);
 
   // A pane nothing may size any more (it went read-only, or its tile

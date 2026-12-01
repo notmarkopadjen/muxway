@@ -141,7 +141,7 @@ stateDiagram-v2
     working --> working: the screen changed
     working --> waiting: a prompt near the bottom (permission or question)
     waiting --> working: the screen changed, no prompt
-    working --> done: 8 s still at the input prompt
+    working --> done: 8 s still at the input prompt,<br/>and no way out of a turn on the screen
     done --> working: the screen changed
 ```
 
@@ -150,6 +150,15 @@ stateDiagram-v2
   under it; a **question** is a line ending in `?` with numbered choices;
   the **input prompt** is a `❯`, `›` or `>` row at the bottom, hint lines
   (`? for shortcuts`, `Esc to cancel`) aside. Box frames are read through.
+- **A prompt is not an ending.** These CLIs keep their input prompt on
+  the screen while a turn of theirs runs, so the prompt alone says
+  nothing; what says the turn is still running is the way out of it
+  (`esc to interrupt`, `ctrl+c to interrupt`), which they show the
+  whole time and take away when they are done. While that is on the
+  screen the pane is never called finished, however long it has been
+  still: a tool of theirs can take minutes with nothing moving. Cancel
+  is not among the words — a picker and a half-written message offer
+  that at the prompt.
 - The texts are fixed phrases: `asks for a permission`, `asks a question`,
   `finished`. A row of the screen never travels.
 - **Hooks win** for working and done. A pane that has sent a

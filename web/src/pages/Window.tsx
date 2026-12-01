@@ -54,6 +54,8 @@ import { screenWords } from '../term/complete';
 import { Backlog, keyToBody, paneChord, pasteText, type Body } from '../term/direct';
 import {
   deskPanes,
+  deskInUse,
+  deskUsed,
   deskPending,
   knownDesk,
   noteDesk,
@@ -424,7 +426,8 @@ export function WindowPage() {
   }, [mine, data.data]);
   useEffect(() => {
     const d = desk.data;
-    if (!d || deskPending() || sameDesk(d, knownDesk()) || sameDesk(d, mine)) return;
+    // A view in use keeps what it shows (desk.ts).
+    if (!d || deskInUse() || deskPending() || sameDesk(d, knownDesk()) || sameDesk(d, mine)) return;
     const last = knownDesk()?.rev;
     if (!last || (d.rev ?? 0) < last) return;
     noteDesk(d);
@@ -671,6 +674,7 @@ export function WindowPage() {
   byRef.current = by;
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
+      deskUsed();
       const chord = paneChord(ev);
       if (chord) {
         by(chord);
@@ -762,6 +766,9 @@ export function WindowPage() {
       typing(t) || !!document.querySelector('.mx-picture-back');
     const push = (b: Body) => backlog.push(b);
     const onKey = (ev: KeyboardEvent) => {
+      // Typing into the line is working here too, so the mark comes
+      // before the line's keys are left alone.
+      deskUsed();
       if (elsewhere(ev.target)) return;
       // The pane chords move the focus and stay in direct typing.
       const chord = paneChord(ev);
@@ -961,7 +968,7 @@ export function WindowPage() {
           ]}
         />
       </InHeader>
-      <div className="mx-area" ref={area}>
+      <div className="mx-area" ref={area} onPointerDownCapture={() => deskUsed()}>
         {tree && (
           <Tree
             node={tree}

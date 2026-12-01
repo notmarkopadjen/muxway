@@ -16,12 +16,16 @@ function read(key: string): string | null {
     return null;
   }
 }
-function write(key: string, value: string) {
+// `then` runs after the value is stored and before anybody is told, so
+// a listener never reads the new setting while the page still shows the
+// old one: the screen font's cell is measured from the page.
+function write(key: string, value: string, then?: () => void) {
   try {
     localStorage.setItem(key, value);
   } catch {
     /* private mode */
   }
+  then?.();
   listeners.forEach((fn) => fn());
 }
 function subscribe(fn: () => void) {
@@ -74,8 +78,7 @@ export function getFont(): number {
   return (FONTS as readonly number[]).includes(n) ? n : 14;
 }
 export function setFont(px: number) {
-  write('mx-font', String(px));
-  applyRoot();
+  write('mx-font', String(px), applyRoot);
 }
 export function cycleFont(): number {
   const next = FONTS[(FONTS.indexOf(getFont() as (typeof FONTS)[number]) + 1) % FONTS.length];
@@ -211,6 +214,13 @@ export async function toggleNotify(): Promise<boolean> {
   const perm = await Notification.requestPermission();
   write('mx-notify', perm === 'granted' ? 'on' : 'off');
   return perm === 'granted';
+}
+
+// The chosen screen font alone, for what the cell's size decides: the
+// columns and rows a box holds, and the font a scaled screen is drawn
+// at. Both follow the person's choice while a view is open.
+export function useScreenFont() {
+  return useSyncExternalStore(subscribe, getFont);
 }
 
 export function useSettings() {

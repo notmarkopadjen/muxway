@@ -91,6 +91,8 @@ import { Tools } from '../components/Tools';
 import { requestPalette } from '../term/intent';
 import {
   deskPanes,
+  deskInUse,
+  deskUsed,
   deskPending,
   knownDesk,
   noteDesk,
@@ -1437,7 +1439,9 @@ function Tiles({ addresses }: { addresses: string[] }) {
   }, [mine]);
   useEffect(() => {
     const d = desk.data;
-    if (!d || deskPending() || sameDesk(d, knownDesk()) || sameDesk(d, mine)) return;
+    // A view in use keeps what it shows: another client's desk does not
+    // take the pane from under the person at this one (desk.ts).
+    if (!d || deskInUse() || deskPending() || sameDesk(d, knownDesk()) || sameDesk(d, mine)) return;
     // A view opened by a link writes its own desk first; until the hub
     // has answered that, what it holds is older than this view, and a
     // desk older than the view's last write is never applied.
@@ -1790,6 +1794,7 @@ function Tiles({ addresses }: { addresses: string[] }) {
   cycleRef.current = cycle;
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
+      deskUsed();
       const chord = paneChord(ev);
       if (chord) {
         cycle(chord);
@@ -1882,6 +1887,9 @@ function Tiles({ addresses }: { addresses: string[] }) {
       backlog.push(b);
     };
     const onKey = (ev: KeyboardEvent) => {
+      // Typing into the line is working here too, so the mark comes
+      // before the line's keys are left alone.
+      deskUsed();
       if (elsewhere(ev.target)) return;
       // The pane chords move the focus and stay in direct typing: the next
       // pane is typed into at once. They never reach the pane.
@@ -1950,19 +1958,44 @@ function Tiles({ addresses }: { addresses: string[] }) {
         animated(p.address, () => go([p.address]));
         return;
       }
+      // A pane parked while the view was zoomed in does not come back
+      // with the others; with none of them left, the window's own panes
+      // are collected below as for a tile that was opened alone.
+      const awake = (a: string) => {
+        const q = (all.data ?? []).find((x) => x.address === a);
+        return a === p.address || !q || !isLater(q);
+      };
       if (unzoomed && unzoomed.panes.includes(p.address)) {
-        const back = unzoomed.panes;
-        focusNext = p.address;
-        animated(p.address, () => go(back));
-        return;
+        const back = unzoomed.panes.filter(awake);
+        if (back.length > 1) {
+          // A pane parked meanwhile leaves the arrangement the way
+          // closing its tile does: the others keep their places.
+          if (back.length < unzoomed.panes.length) {
+            let tree = unzoomed.custom;
+            let gone = 0;
+            unzoomed.panes.forEach((a, i) => {
+              if (awake(a)) return;
+              if (tree) tree = prune(tree, i - gone);
+              gone++;
+            });
+            carried = { panes: back, layout: unzoomed.layout, custom: tree, weights: {} };
+          }
+          focusNext = p.address;
+          animated(p.address, () => go(back));
+          return;
+        }
       }
+      // The window's panes, less the ones parked for later: parked is
+      // out of the way, and the row at the bottom is where they wait.
+      // The pane zoomed from comes along even when it is parked itself.
       const mates = (all.data ?? [])
         .filter(
           (q) =>
             q.hub === p.hub &&
             q.host === p.host &&
             q.session === p.session &&
-            q.window_index === p.window_index,
+            q.window_index === p.window_index &&
+            awake(q.address),
         )
         .map((q) => q.address);
       if (mates.length < 2) {
@@ -1975,7 +2008,7 @@ function Tiles({ addresses }: { addresses: string[] }) {
       focusNext = p.address;
       animated(p.address, () => go(back));
     },
-    [several, addresses, layout, weights, all.data, go, navigate, animated],
+    [several, addresses, layout, weights, all.data, go, navigate, animated, isLater],
   );
   // Laying a tile across: onto a divider, its split; from an edge strip or
   // e / E, the whole view, on the side the tile's middle is.
@@ -2299,7 +2332,12 @@ function Tiles({ addresses }: { addresses: string[] }) {
           ]}
         />
       </InHeader>
-      <div className="mx-area" ref={area} data-window-fit={windowFit ? '' : undefined}>
+      <div
+        className="mx-area"
+        ref={area}
+        data-window-fit={windowFit ? '' : undefined}
+        onPointerDownCapture={() => deskUsed()}
+      >
         {windowGroups.map((g) =>
           fitted[g.tiles[0]].covered ? (
             <WindowFit

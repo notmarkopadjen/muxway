@@ -135,6 +135,41 @@ test('125 a second client changes the desk: this one follows, and keeps its focu
   await ctx.close();
 });
 
+test('125 a view in use is not moved by the other client: the client touched last wins', async ({
+  page,
+  browser,
+  request,
+}, info) => {
+  await split(request, 'work:1.0');
+  await signIn(page);
+  await expect(page.locator(`[data-testid="pane-row"][data-address="${SPLIT}"]`)).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.goto(`/p/${LOGS}`);
+  await expect(page.getByTestId('tile')).toHaveCount(1);
+  await settled(page);
+  // Working here: writing on the line, which says the view is in use
+  // and changes nothing the desk holds, so the other client's desk is
+  // the newer one and would be taken but for the rule.
+  // Working here: writing on the line, which says the view is in use
+  // and changes nothing the desk holds.
+  await page.getByTestId('input').click();
+  await page.keyboard.type('echo still here');
+  // The phone opens two tiles of its own and writes the desk for them.
+  const ctx = await browser.newContext();
+  const phone = await ctx.newPage();
+  await signIn(phone);
+  await phone.goto(`/p/${LOGS},${SPLIT}`);
+  await expect(phone.getByTestId('tile')).toHaveCount(2);
+  await settled(phone);
+  // This view keeps what it shows: the pane is not taken from under the
+  // hands at it, however new the other client's desk.
+  await page.waitForTimeout(12_000);
+  await expect(page.getByTestId('tile')).toHaveCount(1);
+  await shot(page, info, '125-in-use');
+  await ctx.close();
+});
+
 test('125 a link to a view goes where it points, then writes the desk', async ({ page }) => {
   await signIn(page);
   await page.goto(`/p/${SHELL0}`);

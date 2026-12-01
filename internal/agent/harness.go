@@ -31,6 +31,12 @@ var (
 	// The hint these CLIs print under their prompt: "? for shortcuts",
 	// "Esc to cancel", "Enter to select", "ctrl+c to quit".
 	hintRow = regexp.MustCompile(`(?i)^(\? for |esc to |enter to |ctrl\+[a-z] to |↑↓ |tab to |shift\+tab )`)
+	// What these CLIs show while a turn of theirs is running: the way out
+	// of it. They keep their input prompt on the screen the whole time,
+	// so the prompt alone does not say that they are done; this does say
+	// that they are not. "Cancel" is not among the words: a picker and a
+	// half-written message offer that at the prompt.
+	busyRow = regexp.MustCompile(`(?i)\b(esc|escape|ctrl\+c)\b[^.;|]{0,24}\binterrupt\b|\binterrupt\b[^.;|]{0,16}\b(esc|escape)\b`)
 )
 
 var harnesses = []harness{
@@ -77,8 +83,11 @@ type screen struct {
 	// on the screen, else "".
 	waiting string
 	// atPrompt says the last row is the harness's own input prompt, where it
-	// sits when it has nothing to do.
+	// sits when it has nothing to do, and nothing on the screen says that
+	// a turn of its own is still running.
 	atPrompt bool
+	// busy says the screen offers the way out of a running turn.
+	busy bool
 }
 
 // Box drawing a CLI frames its prompt with; stripped so the rows inside
@@ -129,6 +138,9 @@ func classify(h *harness, rows []string) screen {
 		if h.question.MatchString(t) {
 			ask = true
 		}
+		if busyRow.MatchString(t) {
+			s.busy = true
+		}
 	}
 	switch {
 	case perm && (choices || yn):
@@ -138,6 +150,6 @@ func classify(h *harness, rows []string) screen {
 	case perm && yn:
 		s.waiting = "permission"
 	}
-	s.atPrompt = s.waiting == "" && last != "" && h.prompt.MatchString(last)
+	s.atPrompt = s.waiting == "" && !s.busy && last != "" && h.prompt.MatchString(last)
 	return s
 }

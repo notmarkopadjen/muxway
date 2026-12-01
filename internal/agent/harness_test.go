@@ -69,6 +69,18 @@ const (
   ⎿  ok  internal/hub  0.3s
   ⎿  ok  internal/agent  0.1s
 ✶ Thinking… (12s · ↑ 1.2k tokens)`
+	// A turn still running, drawn as these CLIs draw it: the input prompt
+	// is on the screen the whole time, and under it the way out of the
+	// turn, which reads like any other hint. The prompt alone would say
+	// the harness is done; the way out says it is not.
+	claudeWorkingPrompt = `● Running the tests…
+  ⎿  ok  internal/hub  0.3s
+✶ Brewing… (2m 32s · ↓ 10.4k tokens)
+
+╭──────────────────────────────────────────────╮
+│ ❯                                            │
+╰──────────────────────────────────────────────╯
+  esc to interrupt`
 	codexPermission = `codex wants to run: rm -rf build/
 Allow command?
   › 1. Yes
@@ -112,6 +124,7 @@ func TestClassify(t *testing.T) {
 		{"claude", claudeQuestion, "question", false},
 		{"claude", claudeIdle, "", true},
 		{"claude", claudeWorking, "", false},
+		{"claude", claudeWorkingPrompt, "", false},
 		{"codex", codexPermission, "permission", false},
 		{"codex", codexIdle, "", true},
 		{"aider", aiderPermission, "", false},
