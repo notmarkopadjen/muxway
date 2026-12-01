@@ -40,11 +40,23 @@ export async function releaseWindow(request: APIRequestContext, address: string)
 // Puts the windows a spec sized back as the next spec expects to find
 // them. Leaving a view hands nothing back — a window keeps the size it
 // was given — so a spec that moved `work:0` or `work:1` says so here.
+// A fit the page sent a moment before it left can land after the
+// release, since the request is already on its way: the release is
+// asked again while the window is not back, which is what a person
+// leaving a view and asking for the size again would do.
 export async function atRest(request: APIRequestContext, ...targets: string[]) {
-  for (const t of targets) await releaseWindow(request, `${HOST}/work/${t.split(':')[1]}.0`);
+  const first = (t: string) => `${HOST}/work/${t.split(':')[1]}.0`;
+  for (const t of targets) await releaseWindow(request, first(t));
   for (const t of targets)
     await expect
-      .poll(() => control(request, '/window-size', { target: t }), { timeout: 10_000 })
+      .poll(
+        async () => {
+          const size = await control(request, '/window-size', { target: t });
+          if (size !== '100x30') await releaseWindow(request, first(t));
+          return size;
+        },
+        { timeout: 15_000 },
+      )
       .toBe('100x30');
 }
 

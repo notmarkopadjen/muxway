@@ -149,6 +149,49 @@ Screenshots: `136-font-changed`, `136-zoom-skips-parked`.
 
 ---
 
+## 9. Three more, by the owner's word (2026-12-01)
+
+Found while this change was in review, and asked for in the same pull
+request.
+
+### 9.1 A prompt is not an ending (the watcher)
+
+A pane running a harness **without hooks** kept being called *finished*
+while its turn was plainly still running: the agent's own log shows one
+such pane going `done`, `working`, `done` every twenty seconds for an
+hour. The rule (`internal/agent/watch.go`) calls a pane done when it was
+working, the screen has been still for eight seconds and the last row is
+the harness's input prompt — but these CLIs keep that prompt on the
+screen the whole time they work, and a tool of theirs can take minutes
+with nothing moving. What they also show, and only while a turn runs, is
+the way out of it: *esc to interrupt*. A row saying that now stops the
+pane being called finished (`harness.go`, `busyRow`), whatever the
+prompt says. *Cancel* is deliberately not among the words: a picker and
+a half-written message offer that at the prompt.
+
+### 9.2 A view in use is not moved (the desk)
+
+The desk is one view across a person's clients, and a client running
+follows the others within a second. With a phone open on one pane and a
+browser on another, that means the view is taken away from under the
+hands using it, and a pane opened here a moment ago is dropped back to
+a tab when the other client's desk lands. The rule becomes the one the
+window's size already has — **the client touched last wins**: a key the
+view handles (the line's typing included) or a press inside the tiles
+marks the view in use, and no other client's desk is applied within
+half a minute of the last of them (`api/desk.ts`, `DESK_QUIET_MS`).
+Nothing is sent or stored for it, and the desk the hub holds is
+untouched, so picking up the phone still brings the view along once
+this one is quiet.
+
+### 9.3 The release is asked again (the suite)
+
+`atRest` released a window and polled for its size, and a fit the page
+had sent a moment before it left could land after the release: the
+window then kept that size and the next spec found it wrong (CI, spec
+105). The fixture asks for the release again while the window is not
+back, which is what a person would do.
+
 ## Review (after implementation)
 
 - [x] Diff matches the plan, with one addition: zoom back from a pane

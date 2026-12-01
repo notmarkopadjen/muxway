@@ -7,7 +7,13 @@ one, the arrangement and the tab order, or the window the window view
 shows. The minimised row is not the desk's: it is the panes parked for
 [later](notifications.md#later), a mark on the pane itself that every
 client reads from the listing. Every client writes it as you change the view and opens it when
-it starts; a client running follows the others within a second.
+it starts; a client running follows the others within a second —
+unless somebody is working in it. **The client touched last wins**, as
+it does for a window's size: a key, a click or a tap in the view says
+it is in use, and for half a minute after the last of them another
+client's desk is not applied over it. So the pane you are typing in is
+never taken away under your hands, and picking up the phone still
+brings the view with you once you have stopped.
 
 ```mermaid
 sequenceDiagram
@@ -55,6 +61,12 @@ wrote for the row, is still taken and dropped.
   left within the half second of quiet (a reload, the tab closed) sends
   its last desk on `pagehide`, with `keepalive`, so a tile opened a
   moment before is not lost.
+- **A view in use** keeps what it shows: the web client marks the view
+  used on every key it handles (the line's typing included) and on
+  every press inside the tiles, and applies no other client's desk
+  within half a minute of the last of them. The rule is the client's
+  own: nothing is sent and nothing is stored for it, and the desk the
+  hub holds is unchanged.
 - **Android** reads and writes the desk the same way; the glasses and
   the phone open the desk's focused pane from their lists.
 

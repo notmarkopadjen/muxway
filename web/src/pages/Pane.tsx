@@ -91,6 +91,8 @@ import { Tools } from '../components/Tools';
 import { requestPalette } from '../term/intent';
 import {
   deskPanes,
+  deskInUse,
+  deskUsed,
   deskPending,
   knownDesk,
   noteDesk,
@@ -1437,7 +1439,9 @@ function Tiles({ addresses }: { addresses: string[] }) {
   }, [mine]);
   useEffect(() => {
     const d = desk.data;
-    if (!d || deskPending() || sameDesk(d, knownDesk()) || sameDesk(d, mine)) return;
+    // A view in use keeps what it shows: another client's desk does not
+    // take the pane from under the person at this one (desk.ts).
+    if (!d || deskInUse() || deskPending() || sameDesk(d, knownDesk()) || sameDesk(d, mine)) return;
     // A view opened by a link writes its own desk first; until the hub
     // has answered that, what it holds is older than this view, and a
     // desk older than the view's last write is never applied.
@@ -1790,6 +1794,7 @@ function Tiles({ addresses }: { addresses: string[] }) {
   cycleRef.current = cycle;
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
+      deskUsed();
       const chord = paneChord(ev);
       if (chord) {
         cycle(chord);
@@ -1882,6 +1887,9 @@ function Tiles({ addresses }: { addresses: string[] }) {
       backlog.push(b);
     };
     const onKey = (ev: KeyboardEvent) => {
+      // Typing into the line is working here too, so the mark comes
+      // before the line's keys are left alone.
+      deskUsed();
       if (elsewhere(ev.target)) return;
       // The pane chords move the focus and stay in direct typing: the next
       // pane is typed into at once. They never reach the pane.
@@ -2324,7 +2332,12 @@ function Tiles({ addresses }: { addresses: string[] }) {
           ]}
         />
       </InHeader>
-      <div className="mx-area" ref={area} data-window-fit={windowFit ? '' : undefined}>
+      <div
+        className="mx-area"
+        ref={area}
+        data-window-fit={windowFit ? '' : undefined}
+        onPointerDownCapture={() => deskUsed()}
+      >
         {windowGroups.map((g) =>
           fitted[g.tiles[0]].covered ? (
             <WindowFit
