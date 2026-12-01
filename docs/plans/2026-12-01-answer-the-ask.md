@@ -151,11 +151,27 @@ Screenshots: `136-font-changed`, `136-zoom-skips-parked`.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, with one addition: zoom back from a pane
+      shown alone (the tiles it came from, kept in `unzoomed`) leaves out
+      a pane parked meanwhile as well, and falls through to the window's
+      own panes when nothing else is left. Found by the spec: without it
+      a parked pane came back the moment the view was zoomed out again.
+- [x] Security rules (AGENTS.md section 2) hold: no grant, route, token
+      or stored value changes; a dropped answer is read less, not more;
+      a read-only view sends no fit when the font changes, which spec
+      136 asserts.
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and the
+      diff read, commit headers included. The plan quotes two audit
+      lines from a running host: pane id and sizes only, no name,
+      address or content.
+- [x] Docs and diagrams updated: `docs/features/web-client.md` (the
+      answer to the last ask, the font setting's row, zoom and parked
+      panes) and `docs/ui-guideline.md` (§1.4 *size*, the zoom row).
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+[Run 20261201-105814-5be5b92](https://github.com/notmarkopadjen/muxway/issues/359):
+passed, 310 tests, 0 failed, against `4649967`. The four specs of 136
+are in it, with the screenshots `136-font-changed` and
+`136-zoom-skips-parked`; the overtaken-answer spec was run against the
+tree without the fix first and fails there (the tile is held).
