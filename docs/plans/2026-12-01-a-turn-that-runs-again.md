@@ -164,9 +164,28 @@ change, with the new rule and its three guards written out.
       "any notice": `done` and `idle` are no answer to a question on the
       screen, while a `permission` or `question` the hooks raised is
       still left alone. Same bug family, one line, covered by test 2.
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Security rules (AGENTS.md section 2) hold: the rule only ever
+      *clears* an attention, over a screen the agent already reads, on
+      exposed panes, on the agent's existing authenticated session. No
+      grant changes, no row of the screen travels, no new dependency.
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
 
 ## Test run
+
+[Run 20261201-200940-03b8b9c](https://github.com/notmarkopadjen/muxway/issues/370):
+**passed**, 312 tests, 0 failed, at `03b8b9c`.
+
+An earlier attempt at this run is worth recording, since the suite's
+shape made it look like a failure it was not. The box was loaded, the
+first attempt was killed by the kernel's OOM killer (taking an unrelated
+process with it), and the second was run inside a memory cgroup with the
+CPU weight turned down to keep it out of the way. That throttle stretched
+the suite past `go test`'s 30-minute package timeout: the suite reported
+*300 tests, 1 failed*, the one named being whichever test happened to be
+starting as the alarm went off (`TestFlow175`, dead at 0 s inside
+`startHub`), and the ten after it never ran. `TestFlow175` passes alone in
+10.6 s. The lesson for the next run on a busy box: cap the memory, leave
+the CPU weight alone, and check the test *count* against a previous run —
+a short count means the run was cut off, whatever the failure line says.
 
