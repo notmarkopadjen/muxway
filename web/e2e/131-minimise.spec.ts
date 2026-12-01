@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { atRest, control, HOST, RO_TOKEN, settled, shot, signIn } from './fixtures';
 
 // Minimise is later: `_` on a tile parks its pane on the host and the
@@ -20,18 +20,28 @@ const tabOf = (page: Page, address: string) =>
 const rowOf = (page: Page, address: string) =>
   page.locator(`[data-testid="minimised-tab"][data-address="${address}"]`);
 
-// The panes parked for later, as the listing says.
+// The panes parked for later, as the listing says. The hub holds every
+// client to a rate, the page's own polling included, so a spec's own
+// requests are given a moment and asked again rather than read as an
+// answer: 429 is the hub working, not the feature failing.
+async function unlimited(call: () => Promise<APIResponse>): Promise<APIResponse> {
+  let r = await call();
+  for (let i = 0; r.status() === 429 && i < 10; i++) {
+    await new Promise((f) => setTimeout(f, 500));
+    r = await call();
+  }
+  return r;
+}
 async function parked(page: Page): Promise<string[]> {
-  const r = await page.request.get('/v1/panes', { headers: hdr });
+  const r = await unlimited(() => page.request.get('/v1/panes', { headers: hdr }));
   return ((await r.json()) as { panes: { address: string; later?: boolean }[] }).panes
     .filter((p) => p.later)
     .map((p) => p.address);
 }
 async function park(page: Page, address: string, later: boolean, status = 204) {
-  const r = await page.request.post(`/v1/panes/${address}/later`, {
-    headers: hdr,
-    data: { later },
-  });
+  const post = () =>
+    page.request.post(`/v1/panes/${address}/later`, { headers: hdr, data: { later } });
+  const r = status === 429 ? await post() : await unlimited(post);
   expect(r.status(), `${later ? 'park' : 'wake'} ${address}`).toBe(status);
 }
 async function readDesk(page: Page): Promise<{ view: string; minimised?: string[] }> {

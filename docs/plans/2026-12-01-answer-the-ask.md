@@ -156,6 +156,19 @@ Screenshots: `136-font-changed`, `136-zoom-skips-parked`.
       a pane parked meanwhile as well, and falls through to the window's
       own panes when nothing else is left. Found by the spec: without it
       a parked pane came back the moment the view was zoomed out again.
+      The tiles that do come back keep their arrangement, pruned of the
+      parked one, as closing a tile already does (`carried`).
+- [x] The review's two remaining notes, answered rather than taken:
+      falling through to the window's own panes can bring up a pane of
+      the window that was not open before, which is what zoom out of a
+      pane shown alone has always done and what the guideline says it
+      does; and `setFont` now puts the new size on the page before any
+      listener is told, so no cell can be measured between the two.
+- [x] One flake fixed beside the change: spec 131's own `later` calls
+      ran into the hub's rate limit on a slow machine (the run on `main`
+      an hour before this branch failed the same way, 429 and a listing
+      without `panes`). Its helpers give the hub a moment and ask again;
+      what the spec asserts is unchanged.
 - [x] Security rules (AGENTS.md section 2) hold: no grant, route, token
       or stored value changes; a dropped answer is read less, not more;
       a read-only view sends no fit when the font changes, which spec

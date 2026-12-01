@@ -586,7 +586,7 @@ sequenceDiagram
   arrangement and shares, focused on it. A double-click on the screen
   is the browser's, it picks the word under the pointer to copy, and
   zooms nothing. A pane opened alone brings the
-  window's panes side by side in the window's order, up to four, less
+  window's panes side by side in the window's order, up to eight, less
   the ones parked for later, which stay in the row above the keys (a
   window of one pane, or one whose other panes are all parked, shows
   its mirror layout instead); a pane parked while it was shown alone

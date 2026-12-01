@@ -112,6 +112,9 @@ test('136 an answer overtaken by a newer ask is dropped: the tile is not held an
   await signIn(page);
   await page.goto(`/p/${LOGS}`);
   await expect(page.getByTestId('tile')).toHaveCount(1);
+  // The first fit is on its way before the font changes, or the font
+  // change would carry the only ask there is and nothing is overtaken.
+  await expect.poll(() => resizes.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(1);
   await nextFont(page);
   // Both fits went out: the box at the first cell, then at the second.
   await expect.poll(() => resizes.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);

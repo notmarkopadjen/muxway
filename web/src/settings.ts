@@ -16,12 +16,16 @@ function read(key: string): string | null {
     return null;
   }
 }
-function write(key: string, value: string) {
+// `then` runs after the value is stored and before anybody is told, so
+// a listener never reads the new setting while the page still shows the
+// old one: the screen font's cell is measured from the page.
+function write(key: string, value: string, then?: () => void) {
   try {
     localStorage.setItem(key, value);
   } catch {
     /* private mode */
   }
+  then?.();
   listeners.forEach((fn) => fn());
 }
 function subscribe(fn: () => void) {
@@ -74,8 +78,7 @@ export function getFont(): number {
   return (FONTS as readonly number[]).includes(n) ? n : 14;
 }
 export function setFont(px: number) {
-  write('mx-font', String(px));
-  applyRoot();
+  write('mx-font', String(px), applyRoot);
 }
 export function cycleFont(): number {
   const next = FONTS[(FONTS.indexOf(getFont() as (typeof FONTS)[number]) + 1) % FONTS.length];

@@ -1960,6 +1960,18 @@ function Tiles({ addresses }: { addresses: string[] }) {
       if (unzoomed && unzoomed.panes.includes(p.address)) {
         const back = unzoomed.panes.filter(awake);
         if (back.length > 1) {
+          // A pane parked meanwhile leaves the arrangement the way
+          // closing its tile does: the others keep their places.
+          if (back.length < unzoomed.panes.length) {
+            let tree = unzoomed.custom;
+            let gone = 0;
+            unzoomed.panes.forEach((a, i) => {
+              if (awake(a)) return;
+              if (tree) tree = prune(tree, i - gone);
+              gone++;
+            });
+            carried = { panes: back, layout: unzoomed.layout, custom: tree, weights: {} };
+          }
           focusNext = p.address;
           animated(p.address, () => go(back));
           return;
