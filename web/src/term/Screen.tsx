@@ -4,6 +4,7 @@ import { findFiles, findLinks, findPaths, isChoice } from './links';
 import { fontFor, inner, measureCell } from './measure';
 import { findNames, type NameIndex, type NameKind } from './names';
 import { classes, parse, type Span } from './sgr';
+import { useScreenFont } from '../settings';
 
 // Renders a pane's content. Lines that were not there a moment ago burn
 // in; the view follows the bottom while the person has not scrolled up.
@@ -281,6 +282,8 @@ export const Screen = memo(function Screen({
   const own = useRef<HTMLDivElement>(null);
   const box = boxRef ?? own;
   const [font, setFont] = useState<number | null>(null);
+  // The font the person chose: the cell changes with it.
+  const chosen = useScreenFont();
   const plain = useMemo(() => lines.map((l) => l.map((s) => s.text).join('')), [lines]);
   const files = !!onFile;
   const paths = !!onPath;
@@ -347,7 +350,8 @@ export const Screen = memo(function Screen({
     ro.observe(el);
     return () => ro.disconnect();
   });
-  // Scale to the box when the pane's size is known.
+  // Scale to the box when the pane's size is known. The chosen font is
+  // a reason to scale again: the cell it draws with is another one.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !cols || !rows) {
@@ -362,7 +366,7 @@ export const Screen = memo(function Screen({
     const ro = new ResizeObserver(apply);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [cols, rows, scale, box]);
+  }, [cols, rows, scale, box, chosen]);
   // The cell under a point of the screen, or null above it.
   const cellAt = (target: EventTarget | null, clientX: number, clamp = false) => {
     if (!height) return null;

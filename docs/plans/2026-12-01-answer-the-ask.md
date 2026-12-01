@@ -1,0 +1,161 @@
+# Feature: an answer belongs to its ask
+
+> Two faults found on a running hub after *one size per window*: a tile
+> that latches *held* and draws the screen scaled (the type a shade
+> smaller than the one the person chose), and zooming out of a pane
+> opening the window's parked panes as tiles.
+
+## 1. Goal
+
+A pane view on a wide screen shows its tile *held* and draws the screen
+at a font a little under the chosen one, and it stays that way: nothing
+is sent again until the box changes, so the only way back is to zoom in
+and out, which mounts the tile anew.
+
+The host's audit log says what happens. Every pane opened sends **two**
+window fits about half a second apart, for the same pane, both with the
+zoom:
+
+```
+09:01:23.522 … pane=%55 cols=172 rows=35 scope=window zoom=true result=ok client=Chrome
+09:01:24.045 … pane=%55 cols=257 rows=57 scope=window zoom=true result=ok client=Chrome
+```
+
+The two asks are one box measured with two different cells. The suite
+measures the same box as 196×42 cells at a 14-pixel screen font and
+249×53 at an 11-pixel one: a cell of another size, not a box of another
+size, is what tells the two asks apart, and the second ask is the
+window's own size, which the box holds exactly at the smaller font. The
+cell is measured once and kept while the chosen font is the same
+(`measureCell`), so a fit sent with the cell of a font that is not the
+one the screen will be drawn at asks for the wrong number of cells, and
+the fit after it asks again with the right one. Which of the two cells
+reaches the page late was not pinned down in the browser; it is made
+harmless from both ends below.
+
+Two fits in flight is not itself the fault. The fault is what the tile
+does with their answers: `useFit` takes **any** answer as the size that
+landed, so the first answer, arriving after the second ask was
+recorded, leaves `fitted ≠ asked`, which is what *held*
+means. Held is the state for a size the host **would not give** — a
+neighbour's fit holds the axis — and it is deliberately final: nothing
+is sent again until the box changes. Here the host did give the size
+asked; only the bookkeeping says otherwise, and the tile is stuck
+drawing the pane scaled into a box that holds it whole at the chosen
+font — at a font a shade under the person's, for good.
+
+Second, smaller fault: in a pane view opened alone, zoom (⊡, `z`, a
+double-click on the header) opens every pane of the window side by side,
+**including the panes parked for later**. Parked means out of the way;
+the row at the bottom is where they live until they are brought back.
+
+Out of scope: how the two fits come about in the first place is made
+harmless here (every fit is re-sent when the cell changes, and a late
+answer is ignored), not hunted further in the browser.
+
+## 2. Design
+
+### 2.1 An answer belongs to its ask
+
+`useFit` numbers its asks. The answer to ask *n* is taken only while *n*
+is still the last ask; an answer to an ask that has been overtaken is
+dropped — its size is not the size the pane has, and its layout is not
+the layout to follow.
+
+```mermaid
+sequenceDiagram
+    participant T as Tile (useFit)
+    participant H as Hub and host
+    T->>H: ask 1 · 196×42 (the box at one cell)
+    Note over T: the cell changes (the chosen font reaches the page),<br/>and the box is measured again
+    T->>H: ask 2 · 249×53
+    H-->>T: answer 1 · 196×42 — dropped, ask 1 is over
+    H-->>T: answer 2 · 249×53 — taken: fitted = asked, nothing held
+```
+
+### 2.2 A cell of another size is a new fit
+
+The cell is the size of one character on this page: the box's pixels
+divided by it are the columns and rows the host is asked for. It changes
+when the person changes the screen font, and the fit must follow — until
+now only a change of the **box** sent a fit again, so the font could be
+changed under an open view and every pane kept the size it had, drawn
+scaled. `useFit` watches the chosen font and measures again when it
+changes; `Screen` rescales a drawn-scaled pane for the same reason.
+
+### 2.3 Zoom leaves the parked panes parked
+
+Zooming out of a pane opened alone collects the window's panes from the
+listing. It now leaves out the ones parked for later, the pane zoomed
+from excepted (a parked pane opened alone zooms out to its window's
+unparked panes, itself among them). A window whose other panes are all
+parked has nothing to open side by side, so zoom goes to the window
+view, as it does for a window of one pane.
+
+## 3. Protocol and API changes
+
+None. No request, response or field changes; the web client sends the
+same `/v1/panes/{address}/resize` body it sends today.
+
+## 4. Security analysis
+
+- An attacker gains nothing: no grant, route or stored value changes.
+  Dropping a late answer only narrows what the browser does with a
+  response it asked for.
+- Authentication and authorisation: unchanged. A fit still needs the
+  write grant on the pane; the host still refuses what it may not do.
+- Input across a trust boundary: the resize answer, as before. The
+  change reads two numbers fewer from it (a superseded answer is not
+  read at all).
+- Logging: unchanged, and nothing new is logged in the browser.
+- No new dependencies.
+
+## 5. Privacy check
+
+No host name, person, service or secret enters the code, the docs or the
+tests. The suite's own `alice-laptop` and its throwaway tmux server are
+what the specs use; the plan quotes an audit line from a running host
+with its pane id and sizes only, no names.
+
+## 6. Test plan
+
+| # | Test | Kind | Expected |
+|---|------|------|----------|
+| 1 | A read-only token in a view whose fits are dropped: no resize reaches the host | UI (security, 136) | The host's size and layout are unchanged, ⊞ disabled |
+| 2 | A late answer to an overtaken ask | UI (136) | The tile is not held, the screen carries no `data-font`, the pane has the size asked last |
+| 3 | The screen font changed under an open view | UI (136) | Every open tile fits again at the new cell; the host's size changes; nothing is held and no tile is drawn scaled |
+| 4 | Zoom out of a pane whose window has a parked pane | UI (136) | The parked pane gets no tile and no tab; it stays in the row at the bottom |
+| 5 | Zoom out of a pane whose window's other panes are all parked | UI (136) | The window view opens instead |
+| 6 | The suite as it stands | UI (135, 99, 122, 62, 84…) | Unchanged: one fit per sole tile, held still said where the host keeps a size |
+
+Screenshots: `136-font-changed`, `136-zoom-skips-parked`.
+
+## 7. Documentation
+
+- `docs/features/web-client.md`: the fit follows the chosen font; zoom
+  leaves parked panes parked.
+- `docs/ui-guideline.md`: the same two lines where the pane view's zoom
+  and the screen font are described.
+- This plan, with the review and the run.
+
+## 8. Implementation steps
+
+1. `settings.ts`: a hook for the chosen screen font alone.
+2. `useFit.ts`: number the asks, drop a superseded answer; measure again
+   when the font changes.
+3. `Screen.tsx`: rescale a scaled screen when the font changes.
+4. `pages/Pane.tsx`: zoom leaves parked panes out.
+5. Specs 136, the docs, the run.
+
+---
+
+## Review (after implementation)
+
+- [ ] Diff matches the plan, deviations explained here
+- [ ] Security rules (AGENTS.md section 2) hold
+- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [ ] Docs and diagrams updated
+
+## Test run
+
+Link to the recorded run: result, commit, logs, screenshots.

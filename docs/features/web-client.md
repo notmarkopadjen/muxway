@@ -299,7 +299,10 @@ The tiles of a window with a pane you may not write fall back to
 fitting their own pane, and the host sorts the neighbours out, as above. A size the host would not give, because another tile's fit
 shares the axis (two tiles whose panes are stacked ask for different
 widths: the later one sets both), leaves that tile saying *held* in its
-header, drawn scaled to its box, until its box changes. When the size
+header, drawn scaled to its box, until its box changes. Only the answer
+to the last size asked says what a tile has: with two fits in flight,
+the one overtaken is dropped, or a tile would read the difference as a
+size the host kept and stay drawn scaled for good. When the size
 the host kept is **another client's** fit (the listing's `sized_by`
 names it: the token's name and the label the client gave itself), the
 header says *held by phone · Pixel 9* instead, and **the client touched
@@ -583,8 +586,11 @@ sequenceDiagram
   arrangement and shares, focused on it. A double-click on the screen
   is the browser's, it picks the word under the pointer to copy, and
   zooms nothing. A pane opened alone brings the
-  window's panes side by side in the window's order, up to four (a
-  window of one pane shows its mirror layout instead). `w` opens the
+  window's panes side by side in the window's order, up to four, less
+  the ones parked for later, which stay in the row above the keys (a
+  window of one pane, or one whose other panes are all parked, shows
+  its mirror layout instead); a pane parked while it was shown alone
+  does not come back with the others either. `w` opens the
   window's mirror layout. The zoom is drawn like a channel change: the
   tile switches off to a bright line that travels to its new place and
   opens there (see *Look and motion*).
@@ -924,7 +930,7 @@ pane's cursor is a block). See [direct typing](direct.md).
 | `g` then a letter | jump to the first host starting with it |
 | `t` | next theme: amber, green, paper |
 | `H` | hubs: the other hubs this browser knows; `go` is that hub's own page and sign-in, once; the list then shows every hub's panes |
-| `?` then `font` | screen font: 11 to 20 px, the cell fit sizes the host by |
+| `?` then `font` | screen font: 11 to 20 px, the cell fit sizes the host by; changing it fits every pane shown again, since the same box holds other columns and rows at it |
 | `m` | effects on / off |
 | `?` then `notifications`, `names`, `suggest`, `forget`, `a file opens with` | the settings in the help overlay: browser notifications on / off, the shell helper's names and ghost word, forgetting the lines this browser sent, and what a click on a file name does |
 | `?` | help |

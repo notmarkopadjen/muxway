@@ -213,6 +213,13 @@ export async function toggleNotify(): Promise<boolean> {
   return perm === 'granted';
 }
 
+// The chosen screen font alone, for what the cell's size decides: the
+// columns and rows a box holds, and the font a scaled screen is drawn
+// at. Both follow the person's choice while a view is open.
+export function useScreenFont() {
+  return useSyncExternalStore(subscribe, getFont);
+}
+
 export function useSettings() {
   return useSyncExternalStore(
     subscribe,
