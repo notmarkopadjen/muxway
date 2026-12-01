@@ -131,11 +131,17 @@ export function useFit(
         client: CLIENT_LABEL,
       })
         .then((r) => {
-          // An ask of ours that a newer one has overtaken: its answer is
-          // the pane as it was, and the newer ask's answer is on its way.
-          if (mine !== ask.current) return;
-          if (!zoom) zoomedHere.delete(address);
-          setSize({ cols: r.pane.width, rows: r.pane.height });
+          // An ask of ours that a newer one has overtaken says the size
+          // the pane had, not the one it has: it is not the size fitted,
+          // or the tile would read the difference as a size the host
+          // kept (*held*) and send nothing again. What the answer says
+          // about the window's panes is still the host's own word, a
+          // moment old: the tiles follow their panes by it, so it is
+          // taken from every answer.
+          if (mine === ask.current) {
+            if (!zoom) zoomedHere.delete(address);
+            setSize({ cols: r.pane.width, rows: r.pane.height });
+          }
           if (live) done.current?.(r);
         })
         .catch((err) => {

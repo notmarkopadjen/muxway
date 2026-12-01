@@ -164,6 +164,12 @@ Screenshots: `136-font-changed`, `136-zoom-skips-parked`.
       pane shown alone has always done and what the guideline says it
       does; and `setFont` now puts the new size on the page before any
       listener is told, so no cell can be measured between the two.
+- [x] One thing the suite caught on a slower machine than this one: an
+      answer that a newer ask overtook must still hand on what the host
+      said about the window's panes, since the tiles follow their panes
+      by it after a kill renumbers them; only the size it carries is
+      dropped. Spec 105 (eight tiles, a pane killed under them) is what
+      found it.
 - [x] One flake fixed beside the change: spec 131's own `later` calls
       ran into the hub's rate limit on a slow machine (the run on `main`
       an hour before this branch failed the same way, 429 and a listing
