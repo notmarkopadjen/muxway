@@ -41,6 +41,12 @@ type watched struct {
 	// ownPrompt says the pane's attention is a prompt the watcher raised,
 	// which it may clear when the screen moves on.
 	ownPrompt bool
+	// busySince is when the screen last started saying that a turn of the
+	// harness is running, and the zero time while it says nothing of the
+	// kind. A hook notification clears it, so it always counts from the
+	// last thing the hooks said: the final redraw of a turn that has just
+	// ended was on the screen before that, and never starts the count.
+	busySince time.Time
 }
 
 func (a *Agent) watch(ctx context.Context) {
@@ -90,7 +96,11 @@ func (a *Agent) watchPane(p tmux.Pane, h *harness, content string, now time.Time
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	hooked := a.hooked[p.PaneID]
-	_, attended := a.attention[p.PaneID]
+	att, attended := a.attention[p.PaneID]
+	// A prompt of the pane's own is the one thing the watcher does not
+	// speak over. Done and idle are not answers to a prompt on the
+	// screen: a turn that is asking for something did not finish.
+	asked := attended && (att.Kind == wire.KindPermission || att.Kind == wire.KindQuestion)
 	w := a.watched[p.PaneID]
 	first := w == nil
 	if first {
@@ -102,14 +112,31 @@ func (a *Agent) watchPane(p tmux.Pane, h *harness, content string, now time.Time
 	if changed {
 		w.changedAt = now
 	}
+	if !s.busy {
+		w.busySince = time.Time{}
+	} else if w.busySince.IsZero() {
+		w.busySince = now
+	}
+	// A turn has plainly been running for long enough to be a new one:
+	// the way out of a turn has been on the screen without a break since
+	// the hooks last spoke, and the screen has moved under it. A frozen
+	// screen keeping a hint it should have taken away says nothing.
+	running := s.busy && now.Sub(w.busySince) >= watchStill && w.changedAt.After(w.busySince)
 	if hooked {
 		// The hooks own working and done. A prompt is reported while they
 		// have said nothing about it, and cleared when the screen moves on.
+		// What the hooks leave behind is taken back when the screen says a
+		// turn is running again, since no harness has a hook for a turn
+		// that starts without the owner: a wake, a background task that
+		// finished, a message from elsewhere.
 		switch {
-		case s.waiting != "" && !attended && w.state != "waiting:"+s.waiting:
+		case s.waiting != "" && !asked && w.state != "waiting:"+s.waiting:
 			w.state, w.ownPrompt = "waiting:"+s.waiting, true
 			return s.waiting, watchText[s.waiting]
 		case s.waiting == "" && changed && w.ownPrompt:
+			w.state, w.ownPrompt = "working", false
+			return wire.KindWorking, ""
+		case s.waiting == "" && attended && running && w.state != "working" && a.asks[p.PaneID] == nil:
 			w.state, w.ownPrompt = "working", false
 			return wire.KindWorking, ""
 		}

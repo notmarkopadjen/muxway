@@ -145,6 +145,21 @@ stateDiagram-v2
     done --> working: the screen changed
 ```
 
+On a hooked pane the hooks hold `working` and `done`, and the watcher
+takes back only what has plainly been overtaken:
+
+```mermaid
+stateDiagram-v2
+    [*] --> hooked: the pane notified over the socket
+    hooked --> waiting: a hook says permission, question or idle
+    hooked --> finished: a hook says done
+    waiting --> working: a hook says working
+    finished --> working: a hook says working
+    waiting --> working: a turn running on the screen<br/>for 8 s since the notice
+    finished --> working: a turn running on the screen<br/>for 8 s since the notice
+    working --> finished: a hook says done
+```
+
 - A **permission** is the harness's wording ("Do you want to proceed?",
   "Allow execution", "Allow command") with numbered choices or a yes/no
   under it; a **question** is a line ending in `?` with numbered choices;
@@ -161,13 +176,29 @@ stateDiagram-v2
   that at the prompt.
 - The texts are fixed phrases: `asks for a permission`, `asks a question`,
   `finished`. A row of the screen never travels.
-- **Hooks win** for working and done. A pane that has sent a
-  notification over the socket since the agent started leaves those to
-  its hooks: the watcher never says a hooked pane is working or
-  finished. A **prompt** on such a pane is still reported while the
-  hooks have said nothing about it (not every harness has a hook for a
+- **Hooks win** for done. A pane that has sent a notification over the
+  socket since the agent started leaves the ending to its hooks: the
+  watcher never says a hooked pane has finished, however quiet its
+  screen. A **prompt** on such a pane is still reported while the hooks
+  have said nothing about it (not every harness has a hook for a
   permission: Antigravity has none), and the watcher takes it back when
-  the screen moves on; a prompt the hooks did report is left alone.
+  the screen moves on; a prompt the hooks raised themselves is left
+  alone.
+- **A turn that runs again takes back what the hooks left behind.** No
+  harness has a hook for a turn that starts without its owner — a wake,
+  a background task or a subagent that finished, a message from another
+  pane, a mode that goes on by itself — so the ending of the turn before
+  it would otherwise stand for as long as the new turn ran. When the way
+  out of a turn has been on a hooked pane's screen without a break for
+  eight seconds, counted from the last thing its hooks said, and the
+  screen has moved under it, the pane is **working** again and whatever
+  notice was on it goes. Three things are never taken this way: a
+  permission or question the owner can see on the screen (a visible
+  prompt wins), a question with fixed answers that a process is blocked
+  on, and a pane the hooks have said nothing about. A screen that keeps
+  the hint but never moves says nothing either: a turn that is really
+  running redraws. This is also what clears a permission the hooks
+  raised once the owner answers it on the host.
 - A harness sitting quietly at its prompt when the agent starts has
   nothing to report; a prompt already on the screen is reported at once.
 - `muxway agent run --watch=false` turns it off. On, it costs one

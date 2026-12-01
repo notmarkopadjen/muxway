@@ -239,19 +239,19 @@ func TestUI_Keyboard(t *testing.T) {
 // The inbox, questions with answers and the lens for another harness get
 // their own environment: the watcher works on the panes here, and a
 // question in flight must not meet another spec's typing. Specs 109,
-// 110 (talk between panes), 111 (mail), 117 (the mail window) and 118 (later) run here with
-// MX_AGENTS set.
+// 110 (talk between panes), 111 (mail), 117 (the mail window), 118
+// (later) and 137 (a turn that runs again) run here with MX_AGENTS set.
 func TestUI_Agents(t *testing.T) {
 	npx, webDir := uiTools(t)
 	if g := os.Getenv("MX_GREP"); g != "" {
 		in := false
-		for _, spec := range []string{"109-", "110-", "111-", "117-", "118-"} {
+		for _, spec := range []string{"109-", "110-", "111-", "117-", "118-", "137-"} {
 			if ok, _ := regexp.MatchString(g, spec); ok {
 				in = true
 			}
 		}
 		if !in {
-			t.Skip("MX_GREP leaves specs 109, 110, 111, 117 and 118 out")
+			t.Skip("MX_GREP leaves specs 109, 110, 111, 117, 118 and 137 out")
 		}
 	}
 	e := newEnv(t)
@@ -265,7 +265,7 @@ func TestUI_Agents(t *testing.T) {
 	full := e.token("browser", []string{"*"}, []string{"*"})
 	readOnly := e.token("reader", []string{"*"}, nil)
 	control := e.startControl(t, ts, a)
-	runPlaywright(t, e, npx, webDir, "109-|110-|111-|117-|118-", "MX_TOKEN="+full, "MX_RO_TOKEN="+readOnly, "MX_CONTROL="+control, "MX_AGENTS=1")
+	runPlaywright(t, e, npx, webDir, "109-|110-|111-|117-|118-|137-", "MX_TOKEN="+full, "MX_RO_TOKEN="+readOnly, "MX_CONTROL="+control, "MX_AGENTS=1")
 }
 
 func uiTools(t *testing.T) (npx, webDir string) {
@@ -513,10 +513,17 @@ func (e *env) startControl(t *testing.T, ts *tmuxServer, a *agentProc) string {
 		}
 	})
 	// A stand-in harness in a pane, under a real one's name: it prints a
-	// line a second until stopped with C-c.
+	// line a second until stopped with C-c. With busy, it draws instead
+	// the screen of a turn that is running — an input prompt, and under
+	// it the way out of the turn — redrawn every second.
 	mux.HandleFunc("/fake-harness", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		ts.must("send-keys", "-t", q.Get("target"), "-l", "exec -a "+q.Get("name")+" bash -c 'clear; i=0; while true; do i=$((i+1)); echo \"tick $i\"; sleep 1; done'")
+		body := "clear; i=0; while true; do i=$((i+1)); echo \"tick $i\"; sleep 1; done"
+		if q.Get("busy") != "" {
+			body = "i=0; while true; do i=$((i+1)); clear; " +
+				"printf \"* working\\n\\n> \\n\\n  [auto] esc to interrupt - %d\\n\" $i; sleep 1; done"
+		}
+		ts.must("send-keys", "-t", q.Get("target"), "-l", "exec -a "+q.Get("name")+" bash -c '"+body+"'")
 		ts.must("send-keys", "-t", q.Get("target"), "Enter")
 		text(w, "ok")
 	})

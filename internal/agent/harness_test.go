@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -81,6 +82,20 @@ const (
 │ ❯                                            │
 ╰──────────────────────────────────────────────╯
   esc to interrupt`
+	// The same turn, drawn as the harness draws it when it keeps a footer
+	// of its own: the way out of the turn is in a status line *below* the
+	// input prompt, so the prompt is not the last row and the hint is not
+	// one of the hint lines the classifier reads through.
+	claudeWorkingFooter = `● Running the suite
+  ⎿  $ make test
+
+✳ Whirring… (6m 33s · ↓ 20.3k tokens · thinking with high effort)
+  ⎿  Tip: a tip the harness prints under its spinner
+
+                                                        — a pane name —
+›
+
+  ▶ ▶ auto mode on (shift+tab to cycle) · PR #7 · esc to interrupt · ← 5 agents`
 	codexPermission = `codex wants to run: rm -rf build/
 Allow command?
   › 1. Yes
@@ -119,26 +134,28 @@ func TestClassify(t *testing.T) {
 		harness, screen string
 		waiting         string
 		atPrompt        bool
+		busy            bool
 	}{
-		{"claude", claudePermission, "permission", false},
-		{"claude", claudeQuestion, "question", false},
-		{"claude", claudeIdle, "", true},
-		{"claude", claudeWorking, "", false},
-		{"claude", claudeWorkingPrompt, "", false},
-		{"codex", codexPermission, "permission", false},
-		{"codex", codexIdle, "", true},
-		{"aider", aiderPermission, "", false},
-		{"gemini", geminiPermission, "permission", false},
-		{"claude", plainShell, "", false},
-		{"agy", agyIdle, "", true},
-		{"agy", agyPermission, "permission", false},
-		{"claude", "", "", false},
+		{"claude", claudePermission, "permission", false, false},
+		{"claude", claudeQuestion, "question", false, false},
+		{"claude", claudeIdle, "", true, false},
+		{"claude", claudeWorking, "", false, false},
+		{"claude", claudeWorkingPrompt, "", false, true},
+		{"claude", claudeWorkingFooter, "", false, true},
+		{"codex", codexPermission, "permission", false, false},
+		{"codex", codexIdle, "", true, false},
+		{"aider", aiderPermission, "", false, false},
+		{"gemini", geminiPermission, "permission", false, false},
+		{"claude", plainShell, "", false, false},
+		{"agy", agyIdle, "", true, false},
+		{"agy", agyPermission, "permission", false, false},
+		{"claude", "", "", false, false},
 	}
 	for _, c := range cases {
 		h := detectHarness(c.harness, "")
 		s := classify(h, strings.Split(c.screen, "\n"))
-		if s.waiting != c.waiting || s.atPrompt != c.atPrompt {
-			t.Errorf("%s:\n%s\ngot %+v, want waiting %q atPrompt %v", c.harness, c.screen, s, c.waiting, c.atPrompt)
+		if s.waiting != c.waiting || s.atPrompt != c.atPrompt || s.busy != c.busy {
+			t.Errorf("%s:\n%s\ngot %+v, want waiting %q atPrompt %v busy %v", c.harness, c.screen, s, c.waiting, c.atPrompt, c.busy)
 		}
 	}
 }
@@ -224,6 +241,88 @@ func TestWatchPaneHooked(t *testing.T) {
 	// The hooks spoke again (a working notification): the watcher's own
 	// marks are reset, so a prompt it had raised is not cleared by it.
 	delete(a.attention, "%1")
-	a.watched["%1"].state, a.watched["%1"].ownPrompt = "", false
+	a.watched["%1"].state, a.watched["%1"].ownPrompt, a.watched["%1"].busySince = "", false, time.Time{}
 	step(agyIdle, 2*time.Second, "")
+}
+
+// No harness has a hook for a turn that starts again without the owner:
+// a wake, a background task that finished, a message from elsewhere. The
+// watcher takes back what the hooks left behind once the screen has
+// plainly been running a turn, and only then.
+func TestWatchPaneHookedRunsAgain(t *testing.T) {
+	h := detectHarness("claude", "")
+	p := tmux.Pane{PaneID: "%1", Command: "claude", Mode: tmux.ModeWrite}
+	now := time.Unix(1_700_000_000, 0)
+	// A fresh agent whose pane is hooked and carries what a hook left.
+	start := func(att tmux.Attention) *Agent {
+		a := &Agent{log: slog.New(slog.DiscardHandler), attention: map[string]tmux.Attention{"%1": att},
+			watched: map[string]*watched{}, hooked: map[string]bool{"%1": true}, asks: map[string]*pendingAsk{}}
+		return a
+	}
+	// run plays a screen that moves, tick by tick, and says what came out.
+	run := func(a *Agent, screen string, ticks int) []string {
+		var got []string
+		for i := 0; i < ticks; i++ {
+			now = now.Add(watchEvery)
+			kind, text := a.watchPane(p, h, fmt.Sprintf("%s\n  ⎿  %ds", screen, i), now)
+			if kind != "" {
+				got = append(got, kind)
+			}
+			if kind != "" && kind != wire.KindWorking && text == "" {
+				t.Fatalf("%s without its phrase", kind)
+			}
+			// What the watcher's loop does with a report, so the ticks
+			// after one see the pane as the hub will.
+			if kind == wire.KindWorking {
+				delete(a.attention, "%1")
+			}
+		}
+		return got
+	}
+	done := tmux.Attention{Kind: wire.KindDone, At: now.Unix()}
+	// A turn running again after done: working, once, after the hold.
+	a := start(done)
+	if got := run(a, claudeWorkingFooter, 3); got != nil {
+		t.Fatalf("too early: %v", got)
+	}
+	a = start(done)
+	if got := run(a, claudeWorkingFooter, 8); len(got) != 1 || got[0] != wire.KindWorking {
+		t.Fatalf("a turn that runs again: %v", got)
+	}
+	if _, ok := a.attention["%1"]; ok {
+		t.Fatal("the attention outlived the report")
+	}
+	// A permission the hooks raised, answered on the host, the turn going
+	// on: taken back the same way.
+	a = start(tmux.Attention{Kind: wire.KindPermission, At: now.Unix(), Text: "from the hook"})
+	if got := run(a, claudeWorkingFooter, 8); len(got) != 1 || got[0] != wire.KindWorking {
+		t.Fatalf("a permission answered on the host: %v", got)
+	}
+	// A screen that keeps the hint but never moves says nothing: a turn
+	// that is really running redraws.
+	a = start(done)
+	for i := 0; i < 10; i++ {
+		now = now.Add(watchEvery)
+		if kind, _ := a.watchPane(p, h, claudeWorkingFooter, now); kind != "" {
+			t.Fatalf("a frozen screen reported %q", kind)
+		}
+	}
+	// A prompt on the screen wins: nothing the owner can see is cleared.
+	a = start(done)
+	if got := run(a, claudePermission, 8); len(got) != 1 || got[0] != wire.KindPermission {
+		t.Fatalf("a prompt on the screen: %v", got)
+	}
+	// A question with fixed answers is never taken away from the process
+	// that is blocked on it, however busy the screen looks.
+	a = start(tmux.Attention{Kind: wire.KindQuestion, At: now.Unix(), Text: "which?", Choices: []string{"a", "b"}})
+	a.asks["%1"] = &pendingAsk{choices: []string{"a", "b"}, ch: make(chan askResult, 1)}
+	if got := run(a, claudeWorkingFooter, 10); got != nil {
+		t.Fatalf("a pending ask was cleared: %v", got)
+	}
+	// Nothing left behind, nothing to take back.
+	a = start(tmux.Attention{})
+	delete(a.attention, "%1")
+	if got := run(a, claudeWorkingFooter, 10); got != nil {
+		t.Fatalf("a pane with no attention: %v", got)
+	}
 }

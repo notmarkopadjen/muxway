@@ -204,9 +204,10 @@ func (a *Agent) Notify(ctx context.Context, req NotifyRequest, source string) st
 	a.mu.Lock()
 	if source == sourceHook {
 		a.hooked[p.PaneID] = true
-		// The hooks spoke: whatever the watcher raised is theirs to settle now.
+		// The hooks spoke: whatever the watcher raised is theirs to settle
+		// now, and a turn it sees running from here is a new one.
 		if w := a.watched[p.PaneID]; w != nil {
-			w.state, w.ownPrompt = "", false
+			w.state, w.ownPrompt, w.busySince = "", false, time.Time{}
 		}
 	}
 	// Claude Code's idle notice does not know about background work; while

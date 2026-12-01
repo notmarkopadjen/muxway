@@ -470,3 +470,58 @@ func TestFlow29_AttentionSurvivesHubRestartAndDiesWithThePane(t *testing.T) {
 		t.Fatal("notifications missing from the agent log")
 	}
 }
+
+// 30
+// No harness has a hook for a turn that starts again without its owner.
+// The agent's watcher sees the turn running and takes back the ending its
+// hooks left behind, with nothing typed into the pane.
+func TestFlow30_ATurnThatRunsAgainTakesBackTheEnding(t *testing.T) {
+	e, ts, a := basic(t)
+	ts.must("new-window", "-t", "work:1", "-n", "agent", shellKeepingPane())
+	e.expose(ts, "work:1.0", "--write", "--name", "agent")
+	id := paneIDOf(ts, "work:1.0")
+	tok := e.token("phone", []string{host + "/*"}, []string{host + "/*"})
+	addr := host + "/work/1.0"
+	start := e.events(tok, "").Next
+	// A stand-in harness under a known name, drawing the screen of a turn
+	// that is running: an input prompt, and under it the way out of the
+	// turn, redrawn every second so the screen moves as a real one does.
+	screen := `i=0; while true; do i=$((i+1)); clear; ` +
+		`printf "* working\n\n> \n\n  [auto] esc to interrupt - %d\n" $i; sleep 1; done`
+	ts.must("send-keys", "-t", "work:1.0", "-l", "exec -a claude bash -c '"+screen+"'")
+	ts.must("send-keys", "-t", "work:1.0", "Enter")
+	// The watcher knows the harness and says it is working, never finished,
+	// however long the turn lasts.
+	waitFor(t, "working", func() bool {
+		for _, ev := range e.events(tok, fmt.Sprintf("?after=%d", start)).Events {
+			if ev.Address == addr && ev.Kind == wire.KindWorking {
+				return true
+			}
+		}
+		return false
+	})
+	// Its hooks say the turn ended, as Claude Code's Stop hook does.
+	if _, err := e.notify(a, "--pane", id, "--kind", "done"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "done", func() bool { return e.attention(tok, addr) == "done" })
+	// Nothing is typed and no hook speaks again. The turn is still running
+	// on the screen, so the ending is taken back on its own.
+	waitFor(t, "the ending taken back", func() bool { return e.attention(tok, addr) == "" })
+	var kinds []string
+	for _, ev := range e.events(tok, fmt.Sprintf("?after=%d", start)).Events {
+		if ev.Address == addr {
+			kinds = append(kinds, ev.Kind)
+		}
+	}
+	if n := len(kinds); n < 3 || kinds[n-2] != wire.KindDone || kinds[n-1] != wire.KindWorking {
+		t.Fatalf("kinds: %v", kinds)
+	}
+	// The event that takes it back carries no row of the screen.
+	for _, ev := range e.events(tok, fmt.Sprintf("?after=%d", start)).Events {
+		if ev.Address == addr && ev.Kind == wire.KindWorking && ev.Text != "" {
+			t.Fatalf("a row of the screen travelled: %q", ev.Text)
+		}
+	}
+	ts.must("send-keys", "-t", "work:1.0", "C-c")
+}
