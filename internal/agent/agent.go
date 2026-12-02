@@ -189,16 +189,16 @@ type Agent struct {
 	// window has now. A command from a client that is not the window's
 	// takes the window to the size that client is showing it at, so the
 	// view in the person's hands wins without asking.
-	views map[string][]viewport // window id -> the clients' viewports, oldest first
-	owner map[string]string     // window id -> the client key the window's size belongs to
-	made       map[string]time.Time            // pane id -> when a split made it, while the hub may still undo it
-	sessions   map[string]bool                 // session ids started for clients
-	standing   map[string]bool                 // sessions given their standing mark, by server, id and creation time
-	sess       *secure.Session                 // current connection to the hub, nil while away
-	extKeys    bool                            // tmux's extended-keys seen to, or given up on
-	mail       map[string]*mailbox             // pane id -> mail held for its process
-	replies    map[uint64]chan string          // reply id -> the hub's word, for the process waiting
-	nextReply  uint64
+	views     map[string][]viewport  // window id -> the clients' viewports, oldest first
+	owner     map[string]string      // window id -> the client key the window's size belongs to
+	made      map[string]time.Time   // pane id -> when a split made it, while the hub may still undo it
+	sessions  map[string]bool        // session ids started for clients
+	standing  map[string]bool        // sessions given their standing mark, by server, id and creation time
+	sess      *secure.Session        // current connection to the hub, nil while away
+	extKeys   bool                   // tmux's extended-keys seen to, or given up on
+	mail      map[string]*mailbox    // pane id -> mail held for its process
+	replies   map[uint64]chan string // reply id -> the hub's word, for the process waiting
+	nextReply uint64
 
 	// The lanes: reads hold a permit, writes to one pane queue, ops that
 	// move windows run alone; a listing in flight is shared, the last
@@ -509,8 +509,12 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		old, resp.Error = a.setAlias(ctx, req)
 		a.audit(req, resp.Error, "alias", req.Alias, "was", old)
 	case wire.OpResize:
-		resp.Error = a.resize(ctx, req)
-		a.audit(req, resp.Error)
+		resp.Error, resp.Held = a.resize(ctx, req)
+		if resp.Held {
+			a.audit(req, resp.Error, "held", true)
+		} else {
+			a.audit(req, resp.Error)
+		}
 	case wire.OpSplit:
 		resp.Pane, resp.Error = a.split(ctx, req)
 		a.auditMade(req, resp)
@@ -680,10 +684,11 @@ func (a *Agent) retake(ctx context.Context, p tmux.Pane, req wire.Request) {
 	a.shape.Lock()
 	defer a.shape.Unlock()
 	put := func(layout string) string {
-		return a.resize(ctx, wire.Request{
+		code, _ := a.resize(ctx, wire.Request{
 			Op: wire.OpResize, Actor: v.actor, ActorName: v.token, Client: v.client, Pane: p.PaneID,
 			Cols: v.cols, Rows: v.rows, Scope: v.scope, Layout: layout, Zoom: v.zoom,
 		})
+		return code
 	}
 	// The layout goes with the size where the window still has its
 	// shape; where it does not, the layout would move panes, which needs
@@ -698,38 +703,38 @@ func (a *Agent) retake(ctx context.Context, p tmux.Pane, req wire.Request) {
 // resize changes the size of the pane's window, or releases it. It is a
 // write: the person at the host sees it. A burst per window, then one a
 // second.
-func (a *Agent) resize(ctx context.Context, req wire.Request) string {
+func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 	p, code := a.find(ctx, req.Pane)
 	if code != "" {
-		return code
+		return code, false
 	}
 	if p.Mode != tmux.ModeWrite {
-		return wire.ErrReadOnly
+		return wire.ErrReadOnly, false
 	}
 	release := req.Fit == "auto" && req.Cols == 0 && req.Rows == 0
 	// A layout without a size arranges the window at the size it has.
 	arrangeOnly := req.Layout != "" && req.Fit == "" && req.Cols == 0 && req.Rows == 0
 	if !release && !arrangeOnly && (req.Fit != "" || !wire.ValidSize(req.Cols, req.Rows)) {
-		return wire.ErrBadInput
+		return wire.ErrBadInput, false
 	}
 	if req.Scope != "" && req.Scope != "pane" && req.Scope != "window" {
-		return wire.ErrBadInput
+		return wire.ErrBadInput, false
 	}
 	if req.Zoom && req.Scope != "window" {
-		return wire.ErrBadInput
+		return wire.ErrBadInput, false
 	}
 	// A layout names exactly the window's panes, or it is refused.
 	if req.Layout != "" {
 		if req.Scope != "window" || len(req.Layout) > wire.MaxLayoutBytes {
-			return wire.ErrBadInput
+			return wire.ErrBadInput, false
 		}
 		ids, err := tmux.LayoutPanes(req.Layout)
 		if err != nil {
-			return wire.ErrBadInput
+			return wire.ErrBadInput, false
 		}
 		panes, err := a.list(ctx)
 		if err != nil {
-			return wire.ErrTmux
+			return wire.ErrTmux, false
 		}
 		var mine []string
 		for _, q := range panes {
@@ -739,13 +744,13 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) string {
 		}
 		sort.Strings(mine)
 		if !slices.Equal(ids, mine) {
-			return wire.ErrBadInput
+			return wire.ErrBadInput, false
 		}
 		// Moving panes, not only sizing them, needs the grant on all of them.
 		if live, err := a.tmux.WindowLayout(ctx, p.PaneID); err != nil {
-			return wire.ErrTmux
+			return wire.ErrTmux, false
 		} else if !req.Arrange && !tmux.SameShape(req.Layout, live) {
-			return wire.ErrReadOnly
+			return wire.ErrReadOnly, false
 		}
 	}
 	// A burst per window, then one a second; a release is always taken,
@@ -756,7 +761,7 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) string {
 	if !release && !b.take(time.Now()) {
 		a.resized[p.WindowID] = b
 		a.mu.Unlock()
-		return wire.ErrRateLimit
+		return wire.ErrRateLimit, false
 	}
 	a.resized[p.WindowID] = b
 	saved, kept := a.layouts[p.WindowID]
@@ -798,15 +803,15 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) string {
 	a.mu.Unlock()
 	if arrangeOnly {
 		if a.tmux.ArrangeWindow(ctx, p.PaneID, req.Layout) != nil {
-			return wire.ErrTmux
+			return wire.ErrTmux, false
 		}
-		return ""
+		return "", false
 	}
 	if release {
 		if a.tmux.ReleaseWindow(ctx, p.PaneID, saved) != nil {
-			return wire.ErrTmux
+			return wire.ErrTmux, false
 		}
-		return ""
+		return "", false
 	}
 	// The layout before the first resize is what a release puts back.
 	if !kept {
@@ -818,14 +823,19 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) string {
 			a.mu.Unlock()
 		}
 	}
+	// Held: the host could not give the size asked — another pane's fit
+	// shares the axis, or the floor under the window's panes leaves no
+	// room. The client is told rather than left to read it from the size
+	// that comes back.
+	var held bool
 	var err error
 	if req.Scope == "window" {
-		err = a.tmux.ResizeWindow(ctx, p.PaneID, req.Cols, req.Rows, req.Layout, req.Zoom)
+		held, err = a.tmux.ResizeWindow(ctx, p.PaneID, req.Cols, req.Rows, req.Layout, req.Zoom)
 	} else {
-		err = a.tmux.ResizePane(ctx, p.PaneID, req.Cols, req.Rows, others)
+		held, err = a.tmux.ResizePane(ctx, p.PaneID, req.Cols, req.Rows, others)
 	}
 	if err != nil {
-		return wire.ErrTmux
+		return wire.ErrTmux, false
 	}
 	// The fit that sized the window holds it, for the other clients'
 	// headers, until a release or the next fit, and the window is this
@@ -838,7 +848,7 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) string {
 		cols: req.Cols, rows: req.Rows, scope: req.Scope, layout: req.Layout, zoom: req.Zoom, at: now,
 	})
 	a.mu.Unlock()
-	return ""
+	return "", held
 }
 
 // split puts one more pane beside or below a writable one, up to eight in

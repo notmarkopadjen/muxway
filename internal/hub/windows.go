@@ -145,6 +145,9 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 		fail(w, status, code)
 		return
 	}
+	if resp.Held {
+		attrs = append(attrs, "held", true)
+	}
 	h.log.Info("audit resize", append(attrs, "result", "ok")...)
 	// The pane as tmux has it now.
 	panes, _, err := h.readable(r.Context(), t, host)
@@ -156,6 +159,11 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 		}
 	}
 	out := map[string]any{"pane": view(host, t, p)}
+	// The host's own word that it could not give the size asked: the
+	// client says held on this, not on a size that differs from its ask.
+	if resp.Held {
+		out["held"] = true
+	}
 	// After a layout the window's panes may have new indexes, so new
 	// addresses: the answer lists them all.
 	if in.Layout != "" && err == nil {

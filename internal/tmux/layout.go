@@ -338,71 +338,251 @@ func (c *layoutCell) fits() bool {
 	return true
 }
 
-// shift moves the cell and everything in it.
-func (c *layoutCell) shift(dx, dy int) {
-	c.x += dx
-	c.y += dy
-	for _, child := range c.children {
-		child.shift(dx, dy)
-	}
+// A fit reads the layout as cells that are rigid or elastic on an axis:
+// a pane a client asked for is rigid at the size asked, a pane nobody
+// asked for is elastic — it keeps the size it has while nothing presses
+// on it, and gives or takes what its neighbours' asks need. A split
+// along its own axis is elastic when any child is (the slack goes
+// there); across its axis, when every child is, since a change there
+// reaches every one of them.
+type fitPlan struct {
+	cell               *layoutCell
+	kids               []*fitPlan
+	prefW, prefH       int
+	leastW, leastH     int
+	elasticW, elasticH bool
+	// The cell holds the pane asked for last, whose size wins where two
+	// asks cannot both be had.
+	hasLast bool
 }
 
-// grow makes the pane id dw wider and dh taller and the root with it:
-// along a split's axis the siblings after the pane move over, across it
-// they take the new size, in their old proportions. Nothing else changes.
-// False when the pane is not in the layout.
-func (c *layoutCell) grow(id, dw, dh int) bool {
+// planFit reads a cell: what it would like to be, and where a change
+// can be absorbed without disturbing an ask.
+func planFit(c *layoutCell, asks map[string]Size, last string) *fitPlan {
+	p := &fitPlan{cell: c}
+	p.leastW, p.leastH = c.least()
 	if c.kind == 0 {
-		if c.id != id {
-			return false
+		id := "%" + strconv.Itoa(c.id)
+		p.hasLast = id == last
+		if sz, ok := asks[id]; ok {
+			p.prefW, p.prefH = max(floorCols, sz.Cols), max(floorRows, sz.Rows)
+			return p
 		}
-		c.w += dw
-		c.h += dh
-		return true
+		p.elasticW, p.elasticH = true, true
+		p.prefW, p.prefH = max(floorCols, c.w), max(floorRows, c.h)
+		return p
 	}
-	for i, child := range c.children {
-		if !child.grow(id, dw, dh) {
-			continue
+	sumW, sumH := 0, 0
+	anyW, allW, anyH, allH := false, true, false, true
+	for _, child := range c.children {
+		k := planFit(child, asks, last)
+		p.kids = append(p.kids, k)
+		p.hasLast = p.hasLast || k.hasLast
+		sumW, sumH = sumW+k.prefW, sumH+k.prefH
+		anyW, allW = anyW || k.elasticW, allW && k.elasticW
+		anyH, allH = anyH || k.elasticH, allH && k.elasticH
+	}
+	gap := len(c.children) - 1
+	if c.kind == '{' {
+		p.elasticW, p.elasticH = anyW, allH
+		p.prefW = sumW + gap
+		if p.elasticW {
+			// An elastic child can take what the asks do not need, so the
+			// cell keeps the size it has rather than shrinking under them.
+			p.prefW = max(p.prefW, c.w)
 		}
-		for j, s := range c.children {
-			switch {
-			case j == i:
-			case c.kind == '{':
-				if j > i {
-					s.shift(dw, 0)
-				}
-				s.scale(s.w, s.h+dh, s.x, s.y)
-			default:
-				if j > i {
-					s.shift(0, dh)
-				}
-				s.scale(s.w+dw, s.h, s.x, s.y)
+		p.prefH = acrossPref(p.kids, c.h, false)
+	} else {
+		p.elasticW, p.elasticH = allW, anyH
+		p.prefH = sumH + gap
+		if p.elasticH {
+			p.prefH = max(p.prefH, c.h)
+		}
+		p.prefW = acrossPref(p.kids, c.w, true)
+	}
+	return p
+}
+
+// acrossPref is the size a split would like across its own axis, which
+// every child shares: the last ask's, else the largest of the asks,
+// else the size the cell has; never under what a child needs at the
+// floor. `width` reads the children's widths, otherwise their heights.
+func acrossPref(kids []*fitPlan, cur int, width bool) int {
+	pref := func(k *fitPlan) int {
+		if width {
+			return k.prefW
+		}
+		return k.prefH
+	}
+	elastic := func(k *fitPlan) bool {
+		if width {
+			return k.elasticW
+		}
+		return k.elasticH
+	}
+	least := func(k *fitPlan) int {
+		if width {
+			return k.leastW
+		}
+		return k.leastH
+	}
+	v := 0
+	for _, k := range kids {
+		if k.hasLast && !elastic(k) {
+			v = pref(k)
+		}
+	}
+	if v == 0 {
+		for _, k := range kids {
+			if !elastic(k) {
+				v = max(v, pref(k))
 			}
 		}
-		c.w += dw
-		c.h += dh
-		return true
 	}
-	return false
+	if v == 0 {
+		v = cur
+		for _, k := range kids {
+			v = max(v, pref(k))
+		}
+	}
+	for _, k := range kids {
+		v = max(v, least(k))
+	}
+	return v
 }
 
-// GrowLayout is the layout with the pane dw columns wider and dh rows
-// taller, its neighbours as they were, and the window's size after it.
-// A negative delta shrinks the pane and the window by as much; one that
-// would leave a pane without a column or a row is an error.
-func GrowLayout(layout, paneID string, dw, dh int) (string, int, int, error) {
+// place lays the cell out at w×h at x,y: along a split's axis its
+// children take the sizes they would like, the difference going to the
+// elastic ones (to every one of them where none is), and across it they
+// all take the cell's own size, a line or a column between neighbours.
+func (p *fitPlan) place(w, h, x, y int) error {
+	c := p.cell
+	c.w, c.h, c.x, c.y = w, h, x, y
+	if c.kind == 0 {
+		return nil
+	}
+	n := len(p.kids)
+	want, floor := make([]int, n), make([]int, n)
+	give := make([]bool, n)
+	total := h - (n - 1)
+	if c.kind == '{' {
+		total = w - (n - 1)
+	}
+	for i, k := range p.kids {
+		if c.kind == '{' {
+			want[i], floor[i], give[i] = k.prefW, k.leastW, k.elasticW
+		} else {
+			want[i], floor[i], give[i] = k.prefH, k.leastH, k.elasticH
+		}
+	}
+	sizes, err := spread(want, floor, give, total)
+	if err != nil {
+		return err
+	}
+	at := 0
+	for i, k := range p.kids {
+		if c.kind == '{' {
+			err = k.place(sizes[i], h, x+at, y)
+		} else {
+			err = k.place(w, sizes[i], x, y+at)
+		}
+		if err != nil {
+			return err
+		}
+		at += sizes[i] + 1
+	}
+	return nil
+}
+
+// spread gives each part the size it wants and the difference to the
+// parts that may give or take (the elastic ones, or every part where
+// none may), never leaving a part under its floor. A total under the
+// floors gives every part its floor, as scaleFloor does: the caller
+// sizes the window to least first, so it does not come to that.
+func spread(want, floor []int, give []bool, total int) ([]int, error) {
+	n := len(want)
+	if n == 0 {
+		return nil, fmt.Errorf("layout: a split with no children")
+	}
+	if total < n {
+		return nil, fmt.Errorf("layout: %d cells do not fit in %d", n, total)
+	}
+	sizes := make([]int, n)
+	sum := 0
+	for i, v := range want {
+		sizes[i] = max(v, floor[i])
+		sum += sizes[i]
+	}
+	if d := total - sum; d != 0 {
+		// Who gives or takes: the elastic parts, or all of them when the
+		// asks alone cannot fill the cell and somebody has to.
+		at := []int{}
+		for i := range sizes {
+			if give[i] {
+				at = append(at, i)
+			}
+		}
+		if len(at) == 0 {
+			for i := range sizes {
+				at = append(at, i)
+			}
+		}
+		weights, had := make([]int, len(at)), 0
+		for j, i := range at {
+			weights[j] = sizes[i]
+			had += sizes[i]
+		}
+		if had+d < len(at) {
+			// Not even a column each: every part takes its floor and the
+			// cell overflows, which is what the floor is there to say.
+			for _, i := range at {
+				sizes[i] = floor[i]
+			}
+		} else if out, err := share(weights, had+d); err == nil {
+			for j, i := range at {
+				sizes[i] = out[j]
+			}
+		}
+	}
+	// The floor again, now that the difference has moved: a part under it
+	// takes from the part with the most room to spare.
+	for i := range sizes {
+		for sizes[i] < floor[i] {
+			j := -1
+			for k := range sizes {
+				if k != i && sizes[k] > floor[k] && (j < 0 || sizes[k]-floor[k] > sizes[j]-floor[j]) {
+					j = k
+				}
+			}
+			if j < 0 {
+				break
+			}
+			sizes[j]--
+			sizes[i]++
+		}
+	}
+	return sizes, nil
+}
+
+// FitLayout is the layout, and the window size, that give the panes a
+// client asked for the sizes it asked, the panes nobody asked for what
+// is left (never under the floor), and the pane asked for last its own
+// size where two asks cannot both be had. The shape is untouched: the
+// same splits in the same order, only sizes. The window that comes back
+// is what the asks need, never what an earlier fit left behind, so the
+// same asks always give the same window however often, and in whatever
+// order, they are sent.
+func FitLayout(layout string, asks map[string]Size, last string) (string, int, int, error) {
 	root, err := parseLayout(layout)
 	if err != nil {
 		return "", 0, 0, err
 	}
-	id, err := strconv.Atoi(strings.TrimPrefix(paneID, "%"))
-	if err != nil || !root.grow(id, dw, dh) {
-		return "", 0, 0, fmt.Errorf("layout: %s is not in the window", paneID)
+	p := planFit(root, asks, last)
+	w, h := max(p.prefW, p.leastW), max(p.prefH, p.leastH)
+	if err := p.place(w, h, 0, 0); err != nil {
+		return "", 0, 0, err
 	}
-	if !root.fits() {
-		return "", 0, 0, fmt.Errorf("layout: %s cannot give %d columns and %d rows", paneID, -dw, -dh)
-	}
-	return root.String(), root.w, root.h, nil
+	return root.String(), w, h, nil
 }
 
 // LeastLayout is the smallest window the layout fits in with every pane

@@ -211,6 +211,11 @@ type Response struct {
 	Listing *Listing `json:"listing,omitempty"`
 	// Rename, with a list, says the agent names panes for writers.
 	Rename bool `json:"rename,omitempty"`
+	// Held, with a resize, says the host could not give the pane or the
+	// window the size asked: another pane's fit shares the axis, or the
+	// floor leaves no room. An agent that does not send it leaves the
+	// client to read the size that came back, as clients did before.
+	Held bool `json:"held,omitempty"`
 }
 
 // Listing is a directory under the roots as a client may see it: its
