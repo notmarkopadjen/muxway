@@ -329,17 +329,18 @@ Security first.
 | 8 | The hub's log over the whole run | e2e-security | no path and no colour name in any line; `audit colours` has the counts only |
 | 9 | FNV-1a and the index over the seven worked examples, in Go and in TypeScript | unit | the same entry on both sides, equal to the table in the guideline |
 | 10 | A trailing `/` removed, `/` kept, a path with UTF-8 outside ASCII | unit | one colour for `…/app` and `…/app/`; `/` is `lime`; the UTF-8 path hashes over its bytes |
-| 11 | Resolving a pane's colour: no `cwd`, an override, `none`, no entry | unit (web) | no colour, the override, no colour, the formula |
+| 11 | Resolving a pane's colour: no `cwd`, an override, `none`, no entry, a subdirectory of an overridden path | unit (web) | no colour, the override, no colour, the formula, the formula |
+| 11b | A read-only principal's list | UI | the hub gives it no `cwd` at all, so there are no groups, no colours and no pick, and the rows keep the ink they have; screenshot `138-reader` |
 | 12 | The map survives a hub restart | e2e | the same map and the same `rev` |
-| 13 | Two panes in different directories, in the list and in the strip | UI | different colour marks; screenshots `colours-list`, `colours-strip` |
-| 14 | One pane in the list, the strip, the tile header and the window view | UI | the same entry in all four; screenshots `colours-tile`, `colours-window` |
-| 15 | The list grouped: two groups and the headless group, a group of one inline, a window under two groups | UI | the shape of §2.3; screenshot `colours-groups` |
-| 16 | The grouping does not cross hosts: the same path on two hosts | UI | two groups, one per host, in the same hue; screenshot `colours-two-hosts` |
-| 17 | An override picked, then the page reloaded | UI | the pick holds; screenshot `colours-pick` |
+| 13 | Two panes in different directories, in the list and in the strip | UI | different colour marks; screenshots `138-list`, `138-groups` |
+| 14 | One pane in the list, the strip, the tile header and the window view | UI | the same entry in all four; screenshots `138-tile`, `138-window` |
+| 15 | The list grouped: two groups and the headless group, a group of one inline, a window under two groups | UI | the shape of §2.3; screenshots `138-groups`, `138-inline` |
+| 16 | The grouping does not cross hosts | UI + unit | each host's groups are inside its own box, and a second host has groups of its own. (The test environment cannot give two hosts one *writable* path — a pane's `cwd` is for its writers — so the identical-path case is the unit test of `projectsOf`, which takes one host's panes and nothing more.) |
+| 17 | An override picked, then the page reloaded | UI | the pick holds; screenshot `138-pick` |
 | 18 | *no colour* on a directory the formula would colour | UI | the mark goes, the name stays |
 | 19 | *as the path says* on an overridden directory | UI | the formula's colour is back |
 | 20 | A hub that answers `404` to `/v1/colours` | UI | the formula's colours are drawn, no pick offered, no error on the page |
-| 21 | The three themes with a group of each of the twelve entries | UI | screenshots `colours-amber`, `colours-green`, `colours-paper` |
+| 21 | The list on each of the three themes, and the pick with its twelve entries | UI | the marks and the headings read on amber, green and paper; screenshots `138-amber`, `138-green`, `138-paper`, `138-pick` |
 
 ## 7. Documentation
 

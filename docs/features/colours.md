@@ -1,0 +1,137 @@
+# A pane's colour, and the list by project
+
+Several agent sessions open at once look alike: the same mark, the same
+name, the same ink. What tells them apart is the directory each runs in,
+and the listing already carries it (`cwd`). So **a pane takes a colour
+from its directory**, and **the pane list is organised by it**: one
+group per directory, inside a host, its heading in that directory's
+colour. The heading teaches the colour once; the tab, the tile header,
+the row and the parked chip carry it from there.
+
+The colour is worked out **from the path alone**. Nothing is stored for
+it, nothing is agreed in advance, and two clients that never met paint
+the same pane the same colour, on every machine, forever.
+
+```mermaid
+flowchart TD
+    A["a pane of the listing"] --> B{"cwd?"}
+    B -- no --> C["no colour: the theme's ink"]
+    B -- yes --> D{"a pin on this exact path?"}
+    D -- "a name" --> E["that entry"]
+    D -- "none" --> C
+    D -- "no pin" --> F["TABLE[fnv1a(path) mod 12]"]
+```
+
+## The formula
+
+```
+colour(path):
+    p = path with one trailing "/" removed, unless p is "/"
+    h = FNV-1a, 32-bit, over the UTF-8 bytes of p
+    entry = TABLE[h mod 12]
+```
+
+FNV-1a, 32 bit: `h = 2166136261`; for each byte `b`: `h ^= b`,
+`h = (h * 16777619) mod 2^32`. Nothing else is normalised: no case
+folding, no `~` expansion, no symbolic link resolved. The table of
+twelve entries, their colours in each theme and seven worked examples
+are in [the UI guideline](../ui-guideline.md) §1.5, which is the
+contract a client of your own implements; the core holds it twice, in
+`internal/colour` and in `web/src/term/colour.ts`, and both are tested
+against the same examples.
+
+The colour is drawn as tinted **ink** — a `▌` before a name, the left
+edge of a header, the tree bar of a row — never as a block of ground,
+and never as the only sign of anything: the name is still the name. A
+monochrome client (the glasses, MIDP) shows the entry's index (`1`…`12`)
+or its letter (`a`…`l`) instead of a hue.
+
+**A pane without a directory keeps the ink it has.** The listing gives
+`cwd` to a pane's *writers* only, and only for a directory under one of
+the host's preview roots: a pane you may only read, and every pane of a
+host started without `--preview`, has no directory, no colour and no
+group. That is not a fault.
+
+## The list
+
+Inside a host box — and only inside it, since two machines'
+`/home/alice/src/app` are not the same work — the panes are gathered
+into one group per exact directory, in the order the listing gives:
+
+```
+── alice-laptop ──────────────────────── + session · online ──
+  ▌ ~/src/muxway
+    ▦ 0: work · 2 panes · mirror layout ▸
+    [ ] * ⟳ fixing the build     alice-laptop/work/0.0   working
+    [ ]   bash                   alice-laptop/work/0.1
+    │  + pane
+  ▌ ~/src/app · [ ] * claude     alice-laptop/side/0.0   waiting
+  ─ no directory ─
+    [ ]   bash                   alice-laptop/work/1.0
+```
+
+The heading is the directory, shortened (`~` for the host user's home,
+the last segments when it is long) with the whole path under the
+pointer. The session line, the window row and `+ pane` keep their work
+under the group, so a window whose panes sit in two directories is
+drawn under both, with its own panes under each. A group of one is a
+row with its heading inline, so a listing of many directories is not a
+wall of headings. Panes with no directory go last, under `─ no
+directory ─`.
+
+The strip is never grouped: it stays in the order you put it in, and
+the colour is what ties a tab back to its project there.
+
+## Pinning a colour
+
+Two directories can be made to match, or a directory's colour taken
+away, by hand. Click the `▌` on a group's heading: the twelve entries
+by name, each in its hue, *as the path says* (the pin removed) and *no
+colour*. The pin is kept by the hub, where the desk is kept — one map
+per hub — so it follows you from the browser to the phone.
+
+```mermaid
+sequenceDiagram
+    participant W as Web client
+    participant H as Hub
+    participant P as Phone
+    W->>H: GET /v1/colours
+    H-->>W: {"colours": {…}, "rev": 7}
+    Note over W: mint pinned on /home/alice/src/app
+    W->>H: PUT /v1/colours {"colours": {…}, "rev": 7}
+    H-->>W: {"colours": {…}, "rev": 8}
+    H--)P: event colours · text "8"
+    P->>H: GET /v1/colours
+    H-->>P: the same map
+```
+
+A pin is matched on the **exact path**, as the colour is: it is not a
+prefix rule. The write carries the revision the map was read at, so a
+pick made on a map two writes old is refused (`409 stale`) instead of
+quietly throwing another device's entries away; the client reads the
+map again, applies the pick to what comes back and writes once more.
+
+See [`GET /v1/colours`](../protocol/v1.md#get-v1colours) and
+[`PUT /v1/colours`](../protocol/v1.md#put-v1colours).
+
+## Security and privacy
+
+- **Nothing here reaches a host.** The map is read and written on the
+  hub; no path of it is ever sent to an agent, resolved, or used to
+  open anything.
+- **Grants.** Reading the map wants a read grant, writing it a write
+  grant (`403 read_only` otherwise, as the desk answers). An observer of
+  a share is no principal here: `401`. A share carries no `cwd` and no
+  colours.
+- **Caps.** At most 200 entries; a key is an absolute path of at most
+  1024 bytes with no `..` segment, no empty segment and no control
+  character; a value is one of the twelve names or `none`; the body is
+  at most 64 KiB; five writes in a burst, then one a second per
+  principal.
+- **The paths are yours.** They are stored per hub for you, never
+  logged (the audit line carries the principal, the count of entries and
+  the revision, never a path or a colour), never shown to another
+  principal, and never put in an error.
+- **The colour says nothing new.** It is a function of a path the client
+  was already shown, so a client learns nothing from it that the listing
+  did not already tell it.

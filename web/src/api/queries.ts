@@ -51,6 +51,7 @@ export const keys = {
   transcriber: ['transcriber'] as const,
   admin: ['admin'] as const,
   desk: ['desk'] as const,
+  colours: ['colours'] as const,
   files: (address: string) => ['files', address] as const,
   changes: (address: string) => ['changes', address] as const,
   listing: (address: string, cwd: string) => ['listing', address, cwd] as const,

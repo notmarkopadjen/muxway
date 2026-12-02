@@ -61,3 +61,21 @@
   --mx-gap: 8px;
   --mx-gap-2: 16px;
 }
+
+/* The directory's colours: a pane takes one from the path it runs in
+   (docs/ui-guideline.md §1.5, web/src/term/colour.ts). Twelve entries,
+   the two dark themes sharing one set, drawn as tinted ink. */
+:root {
+  --mx-dir-gold: #ffc247;
+  --mx-dir-lemon: #e8e24a;
+  --mx-dir-lime: #9ee04a;
+  --mx-dir-green: #4ad07a;
+  --mx-dir-mint: #3fd6b0;
+  --mx-dir-cyan: #3ad6ff;
+  --mx-dir-azure: #4aa8ff;
+  --mx-dir-blue: #7a8cff;
+  --mx-dir-violet: #b07aff;
+  --mx-dir-magenta: #e36bd8;
+  --mx-dir-pink: #ff7ab0;
+  --mx-dir-tan: #c8a06a;
+}

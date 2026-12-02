@@ -19,6 +19,10 @@ import { PaneTitle } from '../components/PaneTitle';
 import { MailMark } from '../components/TalkMark';
 import { openMailWindow } from '../shell/mailwin';
 import { groupsOf, pullTogether } from '../term/groups';
+import { projectsOf, shortPath } from '../term/projects';
+import { colourOf } from '../term/colour';
+import { usePins } from '../api/colours';
+import { ColourMark, ColourPick, colourStyle } from '../components/Colour';
 import { useToast } from '../components/Toast';
 import { label } from '../term/describe';
 import { mayWriteOn } from '../term/grants';
@@ -254,6 +258,62 @@ function HostTree({
   useEffect(() => register(key, panes), [key, panes, register]);
   // Rows of a group are kept together, with the frame's edge.
   const groups = useMemo(() => groupsOf(panes), [panes]);
+  // One group per directory, inside this host and never across hosts:
+  // what a person means by a project.
+  const projects = useMemo(() => projectsOf(panes), [panes]);
+  const { pins, pinnable } = usePins();
+  // The directory whose colour is being picked, if any.
+  const [picking, setPicking] = useState<string | null>(null);
+
+  // One pane's row, drawn the same under a window and inline beside a
+  // group's heading. The tree bar at its left carries the directory's
+  // colour.
+  const paneRow = (p: Pane) => {
+    const st = lens.status(p);
+    const isPicked = picked.includes(p.address);
+    return (
+      <div
+        key={p.pane_id}
+        className={`mx-pane-row${selected === p.address ? ' mx-selected' : ''}${isPicked ? ' mx-picked' : ''}`}
+        onClick={() => (picked.length ? onPick(p.address) : onOpen(p.address))}
+        data-testid="pane-row"
+        data-address={p.address}
+        data-state={st === 'quiet' ? undefined : st}
+        data-group={groups.get(p.address)}
+        data-colour={colourOf(p.cwd, pins)}
+        style={colourStyle(colourOf(p.cwd, pins))}
+      >
+        <button
+          type="button"
+          className="mx-pick"
+          data-testid="pick"
+          aria-label={isPicked ? 'unpick' : 'pick'}
+          title="pick, to open several side by side (space)"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPick(p.address);
+          }}
+        >
+          {isPicked ? '[x]' : '[ ]'}
+        </button>
+        <span className="mx-write" title={p.mode === 'write' ? 'you may type here' : 'read-only'}>
+          {p.mode === 'write' ? '*' : ''}
+        </span>
+        <LensMark status={st} attention={p.attention} />
+        <span className="mx-meta">
+          <PaneTitle pane={p} />
+          {p.mail && (
+            <MailMark
+              unread={p.mail.unread}
+              onClick={() => openMailWindow({ address: p.address })}
+            />
+          )}
+        </span>
+        <span className="mx-addr">{p.address}</span>
+        <span className="mx-state">{word(st, p.attention?.kind)}</span>
+      </div>
+    );
+  };
 
   return (
     <Box
@@ -304,97 +364,107 @@ function HostTree({
         />
       )}
       <ul className="mx-tree">
-        {sessions.map((s) => {
-          const shown = s.windows
-            .map((w) => ({ w, panes: w.panes.filter((p) => panes.includes(p)) }))
-            .filter((x) => x.panes.length);
-          if (!shown.length) return null;
+        {projects.map((proj) => {
+          const inside = new Set(proj.panes.map((p) => p.address));
+          // A group of one is a row with its heading inline, so a
+          // listing of many directories is not a wall of headings.
+          const alone = proj.dir && proj.panes.length === 1 ? proj.panes[0] : undefined;
           return (
-            <li key={s.name}>
-              <div className="mx-session">{s.name}</div>
-              {shown.map(({ w, panes: ps }) => (
-                <div key={w.index}>
-                  <div className="mx-window-line">
-                    {hub ? (
-                      // The window view is this page's own hub's.
-                      <span className="mx-window mx-window-still">
-                        ▦ {w.index}: {w.name} · {w.panes.length} pane
-                        {w.panes.length === 1 ? '' : 's'}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="mx-window"
-                        data-testid="window-row"
-                        onClick={() => navigate({ to: `/w/${host.name}/${s.name}/${w.index}` })}
-                        title="the window as the host lays it out"
-                      >
-                        ▦ {w.index}: {w.name} · {w.panes.length} pane
-                        {w.panes.length === 1 ? '' : 's'} · mirror layout ▸
-                      </button>
-                    )}
-                  </div>
-                  {pullTogether(ps, groups).map((p) => {
-                    const st = lens.status(p);
-                    const isPicked = picked.includes(p.address);
-                    return (
-                      <div
-                        key={p.pane_id}
-                        className={`mx-pane-row${selected === p.address ? ' mx-selected' : ''}${isPicked ? ' mx-picked' : ''}`}
-                        onClick={() => (picked.length ? onPick(p.address) : onOpen(p.address))}
-                        data-testid="pane-row"
-                        data-address={p.address}
-                        data-state={st === 'quiet' ? undefined : st}
-                        data-group={groups.get(p.address)}
-                      >
-                        <button
-                          type="button"
-                          className="mx-pick"
-                          data-testid="pick"
-                          aria-label={isPicked ? 'unpick' : 'pick'}
-                          title="pick, to open several side by side (space)"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onPick(p.address);
-                          }}
-                        >
-                          {isPicked ? '[x]' : '[ ]'}
-                        </button>
-                        <span
-                          className="mx-write"
-                          title={p.mode === 'write' ? 'you may type here' : 'read-only'}
-                        >
-                          {p.mode === 'write' ? '*' : ''}
-                        </span>
-                        <LensMark status={st} attention={p.attention} />
-                        <span className="mx-meta">
-                          <PaneTitle pane={p} />
-                          {p.mail && (
-                            <MailMark
-                              unread={p.mail.unread}
-                              onClick={() => openMailWindow({ address: p.address })}
-                            />
-                          )}
-                        </span>
-                        <span className="mx-addr">{p.address}</span>
-                        <span className="mx-state">{word(st, p.attention?.kind)}</span>
-                      </div>
-                    );
-                  })}
-                  {splitSource(w.panes) && (
+            <li key={proj.dir ?? ''} data-testid="project" data-dir={proj.dir}>
+              <div
+                className={`mx-project${alone ? ' mx-project-one' : ''}${proj.dir ? '' : ' mx-project-loose'}`}
+              >
+                {proj.dir ? (
+                  pinnable ? (
                     <button
                       type="button"
-                      className="mx-new-row"
-                      data-testid="new-pane"
-                      data-window={`${key}/${s.name}/${w.index}`}
-                      title="one more pane in this window (+)"
-                      onClick={() => onSplit(w.panes)}
+                      className="mx-project-mark"
+                      data-testid="project-mark"
+                      title={`${proj.dir} · pick this directory's colour`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPicking(picking === proj.dir ? null : (proj.dir ?? null));
+                      }}
                     >
-                      + pane
+                      <ColourMark cwd={proj.dir} fallback />
                     </button>
-                  )}
-                </div>
-              ))}
+                  ) : (
+                    <ColourMark cwd={proj.dir} fallback />
+                  )
+                ) : null}
+                {proj.dir ? (
+                  <span
+                    className="mx-project-path"
+                    data-testid="project-path"
+                    style={colourStyle(colourOf(proj.dir, pins))}
+                    title={proj.dir}
+                  >
+                    {shortPath(proj.dir)}
+                  </span>
+                ) : (
+                  <span className="mx-project-path mx-dim" data-testid="project-path">
+                    no directory
+                  </span>
+                )}
+                {alone && paneRow(alone)}
+              </div>
+              {picking === proj.dir && proj.dir && (
+                <ColourPick dir={proj.dir} onClose={() => setPicking(null)} />
+              )}
+              {!alone &&
+                sessions.map((s) => {
+                  const shown = s.windows
+                    .map((w) => ({
+                      w,
+                      panes: w.panes.filter((p) => panes.includes(p) && inside.has(p.address)),
+                    }))
+                    .filter((x) => x.panes.length);
+                  if (!shown.length) return null;
+                  return (
+                    <div key={s.name}>
+                      <div className="mx-session">{s.name}</div>
+                      {shown.map(({ w, panes: ps }) => (
+                        <div key={w.index}>
+                          <div className="mx-window-line">
+                            {hub ? (
+                              // The window view is this page's own hub's.
+                              <span className="mx-window mx-window-still">
+                                ▦ {w.index}: {w.name} · {w.panes.length} pane
+                                {w.panes.length === 1 ? '' : 's'}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="mx-window"
+                                data-testid="window-row"
+                                onClick={() =>
+                                  navigate({ to: `/w/${host.name}/${s.name}/${w.index}` })
+                                }
+                                title="the window as the host lays it out"
+                              >
+                                ▦ {w.index}: {w.name} · {w.panes.length} pane
+                                {w.panes.length === 1 ? '' : 's'} · mirror layout ▸
+                              </button>
+                            )}
+                          </div>
+                          {pullTogether(ps, groups).map((p) => paneRow(p))}
+                          {splitSource(w.panes) && (
+                            <button
+                              type="button"
+                              className="mx-new-row"
+                              data-testid="new-pane"
+                              data-window={`${key}/${s.name}/${w.index}`}
+                              title="one more pane in this window (+)"
+                              onClick={() => onSplit(w.panes)}
+                            >
+                              + pane
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
             </li>
           );
         })}

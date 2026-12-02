@@ -182,7 +182,9 @@ export interface Event {
   address: string;
   pane_id: string;
   alias?: string;
-  kind: Kind | 'desk'; // desk: the shared view changed; no pane
+  // desk: the shared view changed; colours: a directory's colour was
+  // pinned. Neither names a pane.
+  kind: Kind | 'desk' | 'colours';
   text?: string;
   choices?: string[];
 }

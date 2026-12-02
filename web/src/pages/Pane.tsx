@@ -26,6 +26,9 @@ import { joinAddress, splitAddress } from '../hubs';
 import type { Mouse, Pane, PaneContent, TalkPartner } from '../api/types';
 import { ChainMark, MailMark } from '../components/TalkMark';
 import { groupsOf } from '../term/groups';
+import { colourOf } from '../term/colour';
+import { usePins } from '../api/colours';
+import { colourStyle } from '../components/Colour';
 import { nameOf } from '../components/Talk';
 import { Divider } from '../components/Divider';
 import { InputPanel } from '../components/InputPanel';
@@ -510,6 +513,7 @@ function Tile(props: TileProps) {
     seen.current = { content, size };
   }, [content, size, address]);
   const lens = useLens();
+  const { pins } = usePins();
   const st = p ? lens.status(p) : 'quiet';
   const [over, setOver] = useState<Zone | null>(null);
   // The repository's changes, counted in the header for a writer on a
@@ -600,6 +604,8 @@ function Tile(props: TileProps) {
         className="mx-tile-head mx-painted"
         data-state={st === 'quiet' ? undefined : st}
         data-mode={p?.mode}
+        data-colour={colourOf(p?.cwd, pins)}
+        style={colourStyle(colourOf(p?.cwd, pins))}
         onClick={props.onFocus}
         onDoubleClick={() => p && props.onZoom(p)}
         draggable={several}

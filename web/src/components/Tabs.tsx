@@ -5,6 +5,7 @@ import { groupsOf, pullTogether, runs } from '../term/groups';
 import { tabName, useLens } from '../term/lens';
 import { LensMark } from './Lens';
 import { AgentMark } from './PaneTitle';
+import { ColourMark } from './Colour';
 import { MailMark } from './TalkMark';
 import { openMailWindow } from '../shell/mailwin';
 
@@ -173,6 +174,7 @@ export function Tabs({
           (pane?.cwd ? `\n${pane.cwd}` : '')
         }
       >
+        <ColourMark cwd={pane?.cwd} />
         {pane && <AgentMark agent={describe(pane).agent} />}
         {st !== 'quiet' && <LensMark status={st} attention={pane?.attention} />}
         <span className="mx-tab-name">

@@ -3,6 +3,7 @@ import { describe } from '../term/describe';
 import { tabName } from '../term/lens';
 import { Badge, GLYPH } from './Badge';
 import { AgentMark } from './PaneTitle';
+import { ColourMark } from './Colour';
 
 // The minimised row: the panes parked for later, less the tiles, each a
 // tab painted from the listing with the moon and what waits underneath,
@@ -31,6 +32,7 @@ export function MinimisedRow({
             p.attention ? `, ${p.attention.kind} underneath` : ''
           }; a click wakes it and brings it back`}
         >
+          <ColourMark cwd={p.cwd} />
           <AgentMark agent={describe(p).agent} />
           <Badge attention={p.attention} later />
           {p.attention && (
