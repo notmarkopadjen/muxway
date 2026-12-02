@@ -36,7 +36,7 @@ import { LensMark } from '../components/Lens';
 import { Choices } from '../components/Choices';
 import { MinimisedRow } from '../components/Minimised';
 import { PaneTitle, RenameField, paneTooltip, slowSecond } from '../components/PaneTitle';
-import { Tabs } from '../components/Tabs';
+import { Tabs, type Strip } from '../components/Tabs';
 import { useToast } from '../components/Toast';
 import { noteChange, noteOwn, useLens, onTouch } from '../term/lens';
 import { drawn, nameFor, useMoving } from '../term/drawn';
@@ -1779,6 +1779,9 @@ function Tiles({ addresses }: { addresses: string[] }) {
     (dragged: string, before: string | null) => setTabOrder(move(tabOrder, strip, dragged, before)),
     [tabOrder, strip],
   );
+  // The strip as it is drawn, a talk group's tabs pulled together: what
+  // ] [ walk and } { step along. `strip` is the owner's stored order.
+  const stripDrawn = useRef<Strip | null>(null);
   // A tab focuses its tile, or swaps into the focused one; with Shift it
   // opens beside the others instead.
   // A slow second click on the focused pane's tab asks for its name.
@@ -1802,11 +1805,12 @@ function Tiles({ addresses }: { addresses: string[] }) {
   // brings it back. The next pane of the strip from the focused one, not
   // open; past either end it comes round to the other.
   const awake = (step: number): string | undefined => {
-    const at = strip.indexOf(focused);
+    const along = stripDrawn.current?.order() ?? strip;
+    const at = along.indexOf(focused);
     if (at < 0) return undefined;
-    for (let i = 1; i < strip.length; i++) {
-      const k = (((at + step * i) % strip.length) + strip.length) % strip.length;
-      if (!addresses.includes(strip[k])) return strip[k];
+    for (let i = 1; i < along.length; i++) {
+      const k = (((at + step * i) % along.length) + along.length) % along.length;
+      if (!addresses.includes(along[k])) return along[k];
     }
     return undefined;
   };
@@ -1841,7 +1845,9 @@ function Tiles({ addresses }: { addresses: string[] }) {
         cycle(ev.key === ']' ? 1 : -1);
       } else if (ev.key === '}' || ev.key === '{') {
         // The focused pane's tab one place along the strip.
-        setTabOrder(step(tabOrder, strip, focused, ev.key === '}' ? 1 : -1));
+        const dir = ev.key === '}' ? 1 : -1;
+        if (stripDrawn.current) stripDrawn.current.step(focused, dir);
+        else setTabOrder(step(tabOrder, strip, focused, dir));
       } else if (/^[1-4]$/.test(ev.key) && Number(ev.key) <= n) setFocusedIndex(Number(ev.key) - 1);
       else if (ev.key === 'l' && several && (!oneWindow || movable)) {
         touch();
@@ -2233,6 +2239,7 @@ function Tiles({ addresses }: { addresses: string[] }) {
             onTab={onTab}
             reorder={reorder}
             onDragPane={setDragging}
+            along={stripDrawn}
             onZoom={(a) => {
               const p = (all.data ?? []).find((q) => q.address === a);
               if (p) zoom(p);

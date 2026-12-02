@@ -240,19 +240,22 @@ func TestUI_Keyboard(t *testing.T) {
 // their own environment: the watcher works on the panes here, and a
 // question in flight must not meet another spec's typing. Specs 109,
 // 110 (talk between panes), 111 (mail), 117 (the mail window), 118
-// (later) and 137 (a turn that runs again) run here with MX_AGENTS set.
+// (later), 137 (a turn that runs again) and 141 (the strip holds under a
+// pressed tab) run here with MX_AGENTS set; MX_GREP narrows them.
 func TestUI_Agents(t *testing.T) {
 	npx, webDir := uiTools(t)
+	specs := []string{"109-", "110-", "111-", "117-", "118-", "137-", "141-"}
 	if g := os.Getenv("MX_GREP"); g != "" {
-		in := false
-		for _, spec := range []string{"109-", "110-", "111-", "117-", "118-", "137-"} {
+		var here []string
+		for _, spec := range specs {
 			if ok, _ := regexp.MatchString(g, spec); ok {
-				in = true
+				here = append(here, spec)
 			}
 		}
-		if !in {
-			t.Skip("MX_GREP leaves specs 109, 110, 111, 117, 118 and 137 out")
+		if len(here) == 0 {
+			t.Skip("MX_GREP leaves specs 109, 110, 111, 117, 118, 137 and 141 out")
 		}
+		specs = here
 	}
 	e := newEnv(t)
 	ts := newTmux(t)
@@ -265,7 +268,7 @@ func TestUI_Agents(t *testing.T) {
 	full := e.token("browser", []string{"*"}, []string{"*"})
 	readOnly := e.token("reader", []string{"*"}, nil)
 	control := e.startControl(t, ts, a)
-	runPlaywright(t, e, npx, webDir, "109-|110-|111-|117-|118-|137-", "MX_TOKEN="+full, "MX_RO_TOKEN="+readOnly, "MX_CONTROL="+control, "MX_AGENTS=1")
+	runPlaywright(t, e, npx, webDir, strings.Join(specs, "|"), "MX_TOKEN="+full, "MX_RO_TOKEN="+readOnly, "MX_CONTROL="+control, "MX_AGENTS=1")
 }
 
 func uiTools(t *testing.T) (npx, webDir string) {
