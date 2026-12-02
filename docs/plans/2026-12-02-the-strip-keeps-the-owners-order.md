@@ -149,3 +149,15 @@ row), `docs/features/talk.md`, `docs/features/web-client.md`.
   step 2 put it: the gap the issue describes is before `dragstart`.
 - `TestUI_Agents` now runs only the specs `MX_GREP` names, as
   `TestUI_Arrange` does, so one agents spec can be run alone.
+- Spec 141 first leaned on the window's third standing pane, which the
+  specs before it in the agents environment take off the strip: run
+  [#385](https://github.com/notmarkopadjen/muxway/issues/385) failed on
+  it alone. It splits its own panes now.
+
+## Test run
+
+[Run 20261202-210801-d7a6b4c](https://github.com/notmarkopadjen/muxway/issues/386):
+**passed**, 333 tests, 0 failed, at `d7a6b4c` (the commit after it is
+this page). The run holds the logs of every component, the browser
+specs' screenshots (`141-held.png`, `141-dropped.png`,
+`141-stepped-out.png` among them) and their traces.
