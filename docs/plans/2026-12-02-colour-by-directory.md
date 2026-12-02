@@ -445,11 +445,22 @@ plan above is written to those answers.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here (section 10)
+- [x] Security rules (AGENTS.md section 2) hold: both endpoints want a
+      write grant, every path and name is checked against a whitelist,
+      nothing is logged but counts, nothing reaches a host, the desk's
+      rate limit applies, and an observer of a share is refused
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and the
+      diff read; every path in the code, docs, fixtures and tests is a
+      placeholder
+- [x] Docs and diagrams updated: `docs/ui-guideline.md` §1.3 and §1.5,
+      `docs/protocol/v1.md`, `docs/features/colours.md` (new),
+      `docs/features/web-client.md`, `docs/ARCHITECTURE.md`
 
 ## Test run
 
-To be linked.
+[Run 20261202-100719-8e81d7f](https://github.com/notmarkopadjen/muxway/issues/371):
+**passed**, 321 tests, 0 failed, at commit `8e81d7f`. The run directory
+holds the logs and the screenshots (`138-groups`, `138-inline`,
+`138-list`, `138-tile`, `138-window`, `138-pick`, `138-reader`,
+`138-amber`, `138-green`, `138-paper`).
