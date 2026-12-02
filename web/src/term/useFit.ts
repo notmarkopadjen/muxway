@@ -20,7 +20,11 @@ import { useScreenFont } from '../settings';
 // the answer to the last one is taken, since an answer overtaken by a
 // newer ask gives the size the pane had, not the one it has, and a tile
 // that took it would read the difference as a size the host kept
-// (*held*) and send nothing again. The cell the box is measured by is
+// (*held*) and send nothing again. `held` is the host's own word from
+// that answer (an older agent has none, and the sizes are compared
+// instead), and `answered` says the ask in flight has been answered at
+// all: until it is, nothing is held, however long the host takes.
+// The cell the box is measured by is
 // the chosen font's, so a font changed under an open view is a fit of
 // its own: the box holds other columns and rows at it.
 // `slack` is height the box has

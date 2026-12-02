@@ -407,12 +407,12 @@ function Tile(props: TileProps) {
     slack: props.slack,
     known: () => p && { cols: p.width, rows: p.height, zoomed: p.zoomed },
   });
-  // While a fit is in flight the host still answers at its old size; the
-  // tile keeps showing the last frame it had rather than that one, for a
-  // moment at most, so switching panes does not flash a smaller screen.
   // The pane does not fit the box above the font's floor, so what is
   // outside it is clipped: the header says so.
   const [clipped, setClipped] = useState(false);
+  // While a fit is in flight the host still answers at its old size; the
+  // tile keeps showing the last frame it had rather than that one, for a
+  // moment at most, so switching panes does not flash a smaller screen.
   const kept = () => {
     const f = frames.get(address);
     return f && mine(f) ? f : null;
