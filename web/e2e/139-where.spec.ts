@@ -57,11 +57,25 @@ test.describe(() => {
   test.skip(ARRANGE, 'the main environment');
 
   // Every pane this spec makes is killed, newest first, and the windows
-  // it touched are given back to tmux.
+  // it touched are given back to tmux. The kills are checked against the
+  // listing: a pane left behind would be the next spec's puzzle, not
+  // this one's.
   const made: string[] = [];
   test.afterEach(async ({ page, request }) => {
     await page.goto('/');
-    for (const id of made.splice(0).reverse()) await control(request, '/kill-pane', { target: id });
+    const killed = made.splice(0).reverse();
+    for (const id of killed) await control(request, '/kill-pane', { target: id });
+    await expect
+      .poll(
+        async () => {
+          const ids = (await listed(page)).map((p) => p.pane_id);
+          const left = killed.filter((id) => ids.includes(id));
+          for (const id of left) await control(request, '/kill-pane', { target: id });
+          return left.length;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(0);
     await atRest(request, 'work:0', 'work:1');
   });
 
