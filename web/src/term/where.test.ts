@@ -83,6 +83,18 @@ describe('where a new pane starts', () => {
     expect(got[0]).toEqual({ dir: '/home/alice/src/app', here: true });
   });
 
+  it('keeps a here row for a source whose own directory the client was not told', () => {
+    const src = pane('h/work/9.0');
+    const got = recentDirs({
+      panes: [src, pane('h/work/1.0', '/home/alice/src/web', { activity: 9 })],
+      source: src,
+    });
+    expect(got).toEqual([
+      { dir: '', here: true },
+      { dir: '/home/alice/src/web', here: false },
+    ]);
+  });
+
   it('offers nothing without a source, and nothing where no pane has a directory', () => {
     expect(recentDirs({ panes: [pane('h/work/0.0', '/x')], source: undefined })).toEqual([]);
     const src = pane('h/work/0.0');

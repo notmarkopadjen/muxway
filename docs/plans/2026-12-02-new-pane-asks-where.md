@@ -37,11 +37,16 @@ only its writers, and only when it lies under one of the agent's
 
 ```
 recentDirs(panes of the host, source pane, max = 5):
-    take the panes the token may type into that have a cwd
-    order them by window activity, newest first
-    keep each directory once, the source pane's own first of all
+    first row: here — the source pane's own directory, or no path at
+        all when the client was never told it (a split with no dir)
+    then the panes the token may type into that have a cwd,
+        by window activity, newest first, each directory once
     cut to max
 ```
+
+The directories are the **host's**, not the window's: a pane may start in
+any of them, and a window whose own pane stands outside the roots still
+offers them, with *where it stands* as its *here*.
 
 Nothing is stored, nowhere: no history file on the host, no browser
 storage, no new state on the hub. A host with no preview roots reports
@@ -161,14 +166,14 @@ environment. Nothing of a real machine.
 
 | # | Test | Kind | Expected |
 |---|------|------|----------|
-| 230 | A directory outside the roots, a relative one, `..`, a control byte, 4 KiB, a file, one that does not exist | e2e-security | `400 bad_input`, no pane made, nothing of the path in the answer |
-| 231 | A read-only token, and a one-pane grant, with a `dir` under the roots | e2e-security | `403 read_only`, the undo still closes the pane, the audit records the directory |
-| 232 | An agent with no preview roots | e2e-security | no `cwd` flag on the host, `400 bad_input` for a split with `dir` |
-| 233 | A split with a directory under a root | e2e | `201`, and tmux says the new pane's `pane_current_path` is that directory |
+| 231 | A directory outside the roots, a relative one, `..`, a control byte, one longer than a path may be, a file, one that does not exist, a link out, an empty one, and bodies of the wrong shape | e2e-security | `400 bad_input`, no pane made, nothing of the path in the answer |
+| 232 | A read-only token, and a one-pane grant, with a `dir` under the roots | e2e-security | `403 read_only`, the undo still closes the pane, both audits record the directory |
+| 233 | An agent with no preview roots | e2e-security | no `cwd` flag on the host in JSON or text, `400 bad_input` for a split with `dir`, and a split without one still works |
+| 234 | A split with a directory under a root, one deeper than the source's, and one with no directory | e2e | `201`, and tmux says each new pane's `pane_current_path` is the directory asked for, or the source's when none was |
 | — | `recentDirs`: source first, order by activity, duplicates once, the cap, panes without `cwd` and read-only panes left out | unit (vitest) | the list the spec describes |
 | — | The hub's shape check of `dir` | unit (Go) | absolute, clean, bounded |
 | — | The agent's resolve of a split's directory | unit (Go) | under a root resolves, outside refuses |
-| 139 | The browser: `+ pane` in the list offers the directories, a pick opens a pane that stands in it; `Esc` makes nothing; the add menu offers the same; one directory means one click | UI | screenshots `where-list`, `where-picked`, `where-menu` |
+| 139 | The browser: `+ pane` in the list offers *here* and the host's other directory, each in its colour; `Esc` makes nothing; a pick sends `dir` and the pane stands there; the add menu asks the same and a row's number picks; a window whose pane has no directory offers *where it stands*; with nothing but *here* the row splits at once | UI | screenshots `139-where`, `139-picked`, `139-add-menu` |
 
 ## 7. Documentation
 

@@ -5,11 +5,12 @@ import { shortPath } from '../term/projects';
 import type { Where } from '../term/where';
 import { ColourMark, colourStyle } from './Colour';
 
-// Where the new pane starts: the directories the host is working in, the
-// one the pane being split stands in first and marked *here*. A click,
-// `Enter` or a row's number makes the pane there; `Esc` makes nothing.
-// The rows are drawn like a group's heading in the list, so a directory
-// looks the same wherever it is read.
+// Where the new pane starts: *here*, where the pane being split stands
+// (its path, or `where it stands` when the client was never told it),
+// then the directories the host is working in. A click, `Enter` or a
+// row's number makes the pane there; `Esc` makes nothing. The rows are
+// drawn like a group's heading in the list, so a directory looks the
+// same wherever it is read.
 export function WhereList({
   dirs,
   onPick,
@@ -76,14 +77,18 @@ export function WhereList({
           data-testid="where-dir"
           data-dir={w.dir}
           data-here={w.here ? '' : undefined}
-          title={w.dir}
+          title={w.dir || 'where the pane being split stands'}
           onClick={() => onPick(w.dir)}
         >
           <span className="mx-where-n">{i + 1}</span>
           <ColourMark cwd={w.dir} fallback />
-          <span className="mx-where-path" style={colourStyle(colourOf(w.dir, pins))}>
-            {shortPath(w.dir)}
-          </span>
+          {w.dir ? (
+            <span className="mx-where-path" style={colourStyle(colourOf(w.dir, pins))}>
+              {shortPath(w.dir)}
+            </span>
+          ) : (
+            <span className="mx-where-path mx-dim">where it stands</span>
+          )}
           {w.here && <span className="mx-where-here">here</span>}
         </button>
       ))}

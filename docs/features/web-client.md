@@ -553,9 +553,10 @@ sequenceDiagram
   and the open tiles are not listed. An entry the token or the host does
   not allow is dimmed with the reason, *read only* or *no sessions
   here*. `+ pane` opens the same question the list's row asks, *+ pane
-  in…*, where the host offers more than one directory: up to five, the
-  focused pane's own first and marked *here*, each in its directory's
-  colour, `1`–`5` or a click to pick and `Esc` to make nothing.
+  in…*, where the host offers more than one place: up to five rows,
+  *here* first — where the focused pane stands — and the host's other
+  directories under it, each in its own colour, `1`–`5` or a click to
+  pick and `Esc` to make nothing.
   `+ pane` and `+ session` ask the hub and open the new pane
   beside the others; a pick asks nothing and becomes one more tile,
   focused. With four tiles open the menu's heading says *four open: a

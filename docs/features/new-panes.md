@@ -25,17 +25,22 @@ first:
   esc
 ```
 
-Up to five directories, the pane being split standing in the first and
-marked *here*, the rest in the order their windows were last busy, each
-named once and drawn in its own [colour](colours.md). A
-click, `Enter` or the row's number makes the pane there; `Esc` makes
-nothing. The list is read from the listing the client already holds —
-the directories of the panes of that host you may type into — so
-nothing is asked of the hub to draw it and nothing is remembered
-anywhere. Where there is no choice — a host whose agent takes no
-directory, or a window whose writable panes all stand in one place —
-the row stays the single click it was, and the new pane opens where the
-source pane stands.
+Up to five rows. The first is always *here*, where the pane being split
+stands, so the old answer is one key away; under it the host's other
+directories, the ones its panes were busy in most recently, each named
+once and drawn in its own [colour](colours.md). A click, `Enter` or the
+row's number makes the pane there; `Esc` makes nothing.
+
+The directories are the **host's**, not the window's: a pane may start
+in any of them, and a window whose own pane stands outside the host's
+roots still offers them, with *where it stands* as its *here*. The list
+is read from the listing the client already holds — the directories of
+the panes of that host you may type into, which are the only ones it is
+told — so nothing is asked of the hub to draw it and nothing is
+remembered anywhere. Where there is no choice — a host whose agent takes
+no directory, or one with nothing but *here* to offer — the row stays
+the single click it was, and the new pane opens where the source pane
+stands.
 
 **A new session.** At the right of a host's line, `+ session`, for hosts
 whose agent runs with `--allow-sessions`. It opens a one-line form for the
