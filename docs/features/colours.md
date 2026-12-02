@@ -72,11 +72,13 @@ into one group per exact directory, in the order the listing gives:
 
 The heading is the directory, shortened (`~` for the host user's home,
 the last segments when it is long) with the whole path under the
-pointer. The session line, the window row and `+ pane` keep their work
-under the group, so a window whose panes sit in two directories is
-drawn under both, with its own panes under each. A group of one is a
-row with its heading inline, so a listing of many directories is not a
-wall of headings. Panes with no directory go last, under `─ no
+pointer. The session line and the window row keep their work under the group, so
+a window whose panes sit in two directories is drawn under both, with
+its own panes under each. A group of one is a row with its heading
+inline, so a listing of many directories is not a wall of headings; it
+draws no window row of its own. `+ pane` belongs to the window and not
+to a directory, so it is drawn once, under the first group that draws
+that window's row. Panes with no directory go last, under `─ no
 directory ─`.
 
 The strip is never grouped: it stays in the order you put it in, and
@@ -119,10 +121,13 @@ See [`GET /v1/colours`](../protocol/v1.md#get-v1colours) and
 - **Nothing here reaches a host.** The map is read and written on the
   hub; no path of it is ever sent to an agent, resolved, or used to
   open anything.
-- **Grants.** Reading the map wants a read grant, writing it a write
-  grant (`403 read_only` otherwise, as the desk answers). An observer of
-  a share is no principal here: `401`. A share carries no `cwd` and no
-  colours.
+- **Grants.** Reading the map and writing it both want a write grant
+  (`403 read_only` otherwise). The map holds the person's own
+  directories, and the listing gives a path of a host to that pane's
+  writers alone, so a principal that may only read is shown no
+  directory and no map — the formula still colours what it is shown,
+  which is nothing. An observer of a share is no principal here: `401`.
+  A share carries no `cwd` and no colours.
 - **Caps.** At most 200 entries; a key is an absolute path of at most
   1024 bytes with no `..` segment, no empty segment and no control
   character; a value is one of the twelve names or `none`; the body is

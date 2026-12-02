@@ -170,7 +170,9 @@ move **under** the group:
 A window whose panes sit in two directories appears under both groups,
 with only that group's panes under it. The session name stays as the
 line above its windows inside a group, since the address on each row
-already names it.
+already names it. An inline group of one draws no window row, and
+`+ pane` — which belongs to the window, not to a directory — is drawn
+once, under the first group that draws that window's row.
 
 **The strip is not grouped.** It stays in the owner's order, which is
 reorderable by hand and which a grouping would fight; the colour is what
@@ -404,6 +406,31 @@ plan above is written to those answers.
    were: drop the window rows inside a host (loses the window view's
    door), or offer the grouping as a second mode of the list the owner
    switches to (more to build, and two lists to keep).
+
+## 10. Deviations found while building it
+
+- **Reading the map wants a write grant too.** The plan had a read grant
+  read it. Reviewing the diff against AGENTS.md §2 (least privilege, and
+  deny when in doubt) showed what that costs: the listing gives `cwd`
+  for a pane's **writers only**, so a read-only guest is told no
+  directory at all — and the map would have handed it a list of the
+  owner's directory paths it is otherwise never shown, while being of no
+  use to it (it has nothing to colour). `GET /v1/colours` now answers
+  `403 read_only` to a principal with no write grant, the client takes
+  that as "no map and no pick", exactly as it takes a `404`, and the
+  tests check both.
+- **`+ pane` is drawn once per window.** With the grouping, a window
+  whose panes sit in two directories drew its split row twice, which is
+  the same action offered twice. It is now drawn under the first group
+  that draws that window's row; an inline group of one draws neither.
+- **A tab's mark is drawn, not written.** The first cut put the `▌` in
+  the tab as text, which changed what a tab *says*; spec 74 caught it.
+  It is a `::before` of the tab now, so a tab's text is still its pane's
+  name, and the colour rides on `data-colour` and a CSS variable.
+- **The browser spec hands the window back.** Spec 138 opens a tile and
+  the window view, so it ends with `atRest(request, 'work:0')`, as the
+  other specs that size a window do; without it the specs after it
+  measured a window somebody else had resized.
 
 ## Review (after implementation)
 

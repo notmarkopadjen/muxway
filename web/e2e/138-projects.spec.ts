@@ -100,6 +100,11 @@ test.describe(() => {
       const first = /^▦ 0:/;
       await expect(docs.getByTestId('window-row').filter({ hasText: first })).toHaveCount(1);
       await expect(side.getByTestId('window-row').filter({ hasText: first })).toHaveCount(1);
+      // `+ pane` belongs to the window, not to a directory: it is
+      // offered once, under the first group that holds the window.
+      await expect(
+        page.locator(`[data-testid="new-pane"][data-window="${HOST}/work/0"]`),
+      ).toHaveCount(1);
       // The panes with no directory — a pane you may not type in, and
       // the window outside the host's roots — in one last group of their
       // own, which says so and has no colour.
@@ -141,10 +146,10 @@ test.describe(() => {
     await shot(page, info, '138-list');
     await rowOf(page, SHELL0).click();
     await expect(page.getByTestId('pane')).toBeVisible();
-    await expect(tabOf(page, SHELL0).getByTestId('colour-mark')).toHaveAttribute(
-      'data-colour',
-      mark,
-    );
+    // The strip draws the mark rather than writing it, so a tab's text
+    // is still its pane's name.
+    await expect(tabOf(page, SHELL0)).toHaveAttribute('data-colour', mark);
+    await expect(tabOf(page, SHELL0)).toHaveText('bash · test-pane');
     await expect(page.locator(`[data-pane="${SHELL0}"] .mx-tile-head`)).toHaveAttribute(
       'data-colour',
       mark,
@@ -198,7 +203,7 @@ test.describe(() => {
     });
     // A pane is read-only for this principal, so the hub tells it no
     // directory at all: no group, no colour, and the row keeps the ink
-    // it has. The map is still readable, and a pin is still refused.
+    // it has. The map itself is refused it, the pin with it.
     const reader = await browser.newContext({ ignoreHTTPSErrors: true });
     const page2 = await reader.newPage();
     await signIn(page2, RO_TOKEN);
@@ -207,8 +212,8 @@ test.describe(() => {
     await expect(page2.locator('[data-testid="project"][data-dir]')).toHaveCount(0);
     await expect(page2.getByTestId('project-mark')).toHaveCount(0);
     const read = await page2.request.get('/v1/colours', { headers: hdr });
-    expect(read.status()).toBe(200);
-    expect(await read.text()).toContain('mint');
+    expect(read.status()).toBe(403);
+    expect(await read.text()).not.toContain('mint');
     const refused = await page2.request.put('/v1/colours', {
       headers: hdr,
       data: { colours: { [DOCS]: 'cyan' }, rev: 1 },

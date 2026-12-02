@@ -19,7 +19,7 @@ import { PaneTitle } from '../components/PaneTitle';
 import { MailMark } from '../components/TalkMark';
 import { openMailWindow } from '../shell/mailwin';
 import { groupsOf, pullTogether } from '../term/groups';
-import { projectsOf, shortPath } from '../term/projects';
+import { projectsOf, shortPath, type Project } from '../term/projects';
 import { colourOf } from '../term/colour';
 import { usePins } from '../api/colours';
 import { ColourMark, ColourPick, colourStyle } from '../components/Colour';
@@ -262,6 +262,24 @@ function HostTree({
   // what a person means by a project.
   const projects = useMemo(() => projectsOf(panes), [panes]);
   const { pins, pinnable } = usePins();
+  // A group of one is a row with its heading inline, and draws no
+  // window rows of its own.
+  const inline = (proj: Project) => !!proj.dir && proj.panes.length === 1;
+  // `+ pane` belongs to the window, not to a directory: a window whose
+  // panes sit in two directories is drawn under both groups, and the
+  // split row is offered once, under the first group that draws that
+  // window's row.
+  const splitIn = useMemo(() => {
+    const first = new Map<string, string>();
+    for (const proj of projects) {
+      if (!!proj.dir && proj.panes.length === 1) continue;
+      for (const p of proj.panes) {
+        const key = `${p.session}/${p.window_index}`;
+        if (!first.has(key)) first.set(key, proj.dir ?? '');
+      }
+    }
+    return first;
+  }, [projects]);
   // The directory whose colour is being picked, if any.
   const [picking, setPicking] = useState<string | null>(null);
 
@@ -368,7 +386,7 @@ function HostTree({
           const inside = new Set(proj.panes.map((p) => p.address));
           // A group of one is a row with its heading inline, so a
           // listing of many directories is not a wall of headings.
-          const alone = proj.dir && proj.panes.length === 1 ? proj.panes[0] : undefined;
+          const alone = inline(proj) ? proj.panes[0] : undefined;
           return (
             <li key={proj.dir ?? ''} data-testid="project" data-dir={proj.dir}>
               <div
@@ -448,18 +466,19 @@ function HostTree({
                             )}
                           </div>
                           {pullTogether(ps, groups).map((p) => paneRow(p))}
-                          {splitSource(w.panes) && (
-                            <button
-                              type="button"
-                              className="mx-new-row"
-                              data-testid="new-pane"
-                              data-window={`${key}/${s.name}/${w.index}`}
-                              title="one more pane in this window (+)"
-                              onClick={() => onSplit(w.panes)}
-                            >
-                              + pane
-                            </button>
-                          )}
+                          {splitSource(w.panes) &&
+                            splitIn.get(`${s.name}/${w.index}`) === (proj.dir ?? '') && (
+                              <button
+                                type="button"
+                                className="mx-new-row"
+                                data-testid="new-pane"
+                                data-window={`${key}/${s.name}/${w.index}`}
+                                title="one more pane in this window (+)"
+                                onClick={() => onSplit(w.panes)}
+                              >
+                                + pane
+                              </button>
+                            )}
                         </div>
                       ))}
                     </div>

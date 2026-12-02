@@ -21,8 +21,8 @@ func TestSec208_ColoursNeedAGrantAndTakeOnlyPathsAndNames(t *testing.T) {
 	e, _, _ := basic(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	reader := e.token("reader", []string{host + "/*"}, nil)
-	// Nothing yet: an empty map, readable by anyone with a session.
-	r := e.get(reader, "/v1/colours")
+	// Nothing yet: an empty map, for a principal that may write panes.
+	r := e.get(full, "/v1/colours")
 	expect(t, r, http.StatusOK, "the empty map")
 	if !strings.Contains(r.body, `"colours":{}`) || !strings.Contains(r.body, `"rev":0`) {
 		t.Fatalf("the empty map: %s", r.body)
@@ -37,6 +37,9 @@ func TestSec208_ColoursNeedAGrantAndTakeOnlyPathsAndNames(t *testing.T) {
 		}
 	}
 	expect(t, e.putColours(reader, `{"colours":{"/home/alice":"mint"},"rev":0}`), http.StatusForbidden, "a read-only token pins a colour")
+	// The map holds the person's own directories, which a read-only
+	// principal is told nothing of: it is refused the read as well.
+	expect(t, e.get(reader, "/v1/colours"), http.StatusForbidden, "a read-only token reads the map")
 	for name, body := range map[string]string{
 		"a relative path":          `{"colours":{"home/alice":"mint"},"rev":0}`,
 		"a path with ..":           `{"colours":{"/home/../etc":"mint"},"rev":0}`,
@@ -136,8 +139,8 @@ func TestFlow209_ColoursAreSharedTellEveryClientAndSurviveTheHub(t *testing.T) {
 	if r := e.do("GET", other, "/v1/colours", "", "", "If-None-Match", etag); r.status != http.StatusNotModified {
 		t.Fatalf("with the ETag: %d", r.status)
 	}
-	// A read-only principal reads the map and draws by it.
-	if r := e.get(reader, "/v1/colours"); !strings.Contains(r.body, `"mint"`) {
+	// A read-only principal is told neither the paths nor the colours.
+	if r := e.get(reader, "/v1/colours"); r.status != http.StatusForbidden || strings.Contains(r.body, "mint") {
 		t.Fatalf("the reader's map: %d %s", r.status, r.body)
 	}
 	// The event reached the other client: no pane, the revision as its text.

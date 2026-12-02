@@ -36,7 +36,10 @@ export function useColours(enabled = true) {
         const map = await api<ColourMap>('/v1/colours', { conditional: true });
         return { map: { ...NO_COLOURS, ...map }, pinnable: true };
       } catch (err) {
-        if (err instanceof ApiError && err.status === 404)
+        // A hub that does not keep pins (404), and one that keeps them
+        // for writers only (403, this principal may read alone): the
+        // formula stands on its own either way.
+        if (err instanceof ApiError && (err.status === 404 || err.status === 403))
           return { map: NO_COLOURS, pinnable: false };
         throw err;
       }

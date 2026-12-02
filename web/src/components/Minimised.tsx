@@ -3,7 +3,9 @@ import { describe } from '../term/describe';
 import { tabName } from '../term/lens';
 import { Badge, GLYPH } from './Badge';
 import { AgentMark } from './PaneTitle';
-import { ColourMark } from './Colour';
+import { colourStyle } from './Colour';
+import { colourOf } from '../term/colour';
+import { usePins } from '../api/colours';
 
 // The minimised row: the panes parked for later, less the tiles, each a
 // tab painted from the listing with the moon and what waits underneath,
@@ -16,6 +18,7 @@ export function MinimisedRow({
   panes: Pane[];
   onRestore: (address: string) => void;
 }) {
+  const { pins } = usePins();
   if (!panes.length) return null;
   return (
     <div className="mx-minimised" data-testid="minimised">
@@ -26,13 +29,14 @@ export function MinimisedRow({
           className="mx-tab mx-painted"
           data-testid="minimised-tab"
           data-address={p.address}
+          data-colour={colourOf(p.cwd, pins)}
+          style={colourStyle(colourOf(p.cwd, pins))}
           data-state="later"
           onClick={() => onRestore(p.address)}
           title={`${p.address} · minimised for later${
             p.attention ? `, ${p.attention.kind} underneath` : ''
           }; a click wakes it and brings it back`}
         >
-          <ColourMark cwd={p.cwd} />
           <AgentMark agent={describe(p).agent} />
           <Badge attention={p.attention} later />
           {p.attention && (

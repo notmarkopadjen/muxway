@@ -15,9 +15,10 @@ import (
 // the path alone (internal/colour, docs/ui-guideline.md §1.5), so nothing
 // is stored for the usual case. This map is the exception, and it is kept
 // where the desk is — one per hub, so it is the same from the browser and
-// from the phone — and read by every principal with a read grant, written
-// by every principal with a write grant, never shown to an observer of a
-// share and never sent to a host.
+// from the phone — read and written by every principal with a write
+// grant, never shown to a principal that may only read (the listing
+// tells it no directory either), never shown to an observer of a share,
+// and never sent to a host.
 const (
 	coloursBody    = 64 << 10
 	coloursEntries = 200
@@ -53,6 +54,15 @@ func validColours(c *Colours) string {
 }
 
 func (h *Hub) handleColours(w http.ResponseWriter, r *http.Request, t Principal) {
+	// The map holds the person's own directories, and a path of a host is
+	// for that pane's writers: the listing tells a principal that may only
+	// read no `cwd` at all, so the map would hand it paths it is never
+	// shown otherwise, and is of no use to it either. Reading it takes the
+	// grant writing it takes.
+	if len(t.Write) == 0 {
+		fail(w, http.StatusForbidden, "read_only")
+		return
+	}
 	c := h.store.colours()
 	if c.Colours == nil {
 		c.Colours = map[string]string{}

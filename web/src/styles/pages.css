@@ -135,6 +135,13 @@
 .mx-dir-mark {
   letter-spacing: 0;
 }
+/* A tab's and a parked chip's mark is drawn, not written: a tab's text
+   is its pane's name and nothing else. */
+.mx-tab[data-colour]::before {
+  content: '▌';
+  color: var(--mx-dir, var(--mx-ink));
+  margin-right: 2px;
+}
 .mx-project-one {
   gap: 6px;
 }
