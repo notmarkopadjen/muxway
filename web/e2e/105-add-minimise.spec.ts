@@ -68,12 +68,15 @@ test('105 the add menu: + pane, + session, then the other panes by host and sess
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('add-menu')).toHaveCount(0);
   // + pane asks the hub once; the new pane is one more tile, focused.
+  // The focused pane has no directory of its own, so the menu asks where
+  // first (spec 139) and *here* is the first row.
   await page.getByTestId('add').click();
+  await page.getByTestId('add-split').click();
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.getByTestId('add-split').click(),
+    page.getByTestId('where-dir').first().click(),
   ]);
   expect(res.status()).toBe(201);
   const split = ((await res.json()) as { pane: { address: string; pane_id: string } }).pane;

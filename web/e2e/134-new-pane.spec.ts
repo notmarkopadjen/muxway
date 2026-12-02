@@ -32,11 +32,14 @@ const tabAddresses = (page: Page) =>
 // + pane from the add menu, with the pane the hub answered.
 async function addPane(page: Page): Promise<{ address: string; pane_id: string }> {
   await page.getByTestId('add').click();
+  await page.getByTestId('add-split').click();
+  // The host offers a directory the focused pane does not stand in, so
+  // the menu asks where (spec 139); *here* is beside the focused pane.
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.getByTestId('add-split').click(),
+    page.getByTestId('where-dir').first().click(),
   ]);
   expect(res.status()).toBe(201);
   const { pane } = (await res.json()) as { pane: { address: string; pane_id: string } };
@@ -139,11 +142,12 @@ test('134 + session from the pane view, and + pane from the pane list: the new p
   await page.waitForTimeout(2100);
   await page.goto('/');
   await expect(page.getByTestId('panes')).toBeVisible();
+  await page.locator('[data-testid="new-pane"][data-window$="/work/1"]').first().click();
   const [made2] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.locator('[data-testid="new-pane"][data-window$="/work/1"]').first().click(),
+    page.getByTestId('where-dir').first().click(),
   ]);
   expect(made2.status()).toBe(201);
   const pane = ((await made2.json()) as { pane: { address: string; pane_id: string } }).pane;
