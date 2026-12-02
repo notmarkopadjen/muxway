@@ -20,7 +20,11 @@ import { useScreenFont } from '../settings';
 // the answer to the last one is taken, since an answer overtaken by a
 // newer ask gives the size the pane had, not the one it has, and a tile
 // that took it would read the difference as a size the host kept
-// (*held*) and send nothing again. The cell the box is measured by is
+// (*held*) and send nothing again. `held` is the host's own word from
+// that answer (an older agent has none, and the sizes are compared
+// instead), and `answered` says the ask in flight has been answered at
+// all: until it is, nothing is held, however long the host takes.
+// The cell the box is measured by is
 // the chosen font's, so a font changed under an open view is a fit of
 // its own: the box holds other columns and rows at it.
 // `slack` is height the box has
@@ -80,7 +84,14 @@ export function useFit(
   opts: FitOptions = {},
 ) {
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null);
-  const [asked, setAsked] = useState<{ cols: number; rows: number; at: number } | null>(null);
+  const [asked, setAsked] = useState<{ cols: number; rows: number; at: number; n: number } | null>(
+    null,
+  );
+  // The answer to the ask of the same number, with the host's own word
+  // on whether it gave the size. Until the ask in flight is answered the
+  // tile is syncing, not held: a slow agent or a hub that was away is
+  // nobody holding the window.
+  const [answer, setAnswer] = useState<{ n: number; held: boolean } | null>(null);
   const last = useRef<string>('');
   // Which ask is the last one: an answer older than this is dropped.
   const ask = useRef(0);
@@ -113,13 +124,14 @@ export function useFit(
       last.current = key;
       fitted.current = true;
       const mine = ++ask.current;
-      setAsked({ cols, rows, at: Date.now() });
+      setAsked({ cols, rows, at: Date.now(), n: mine });
       const have = kept.has(address) ? known.current?.() : undefined;
       const fromZoom = zoomedHere.has(address);
       kept.add(address);
       if (zoom) zoomedHere.add(address);
       if (spared(have, { cols, rows }, zoom, fromZoom)) {
         setSize({ cols, rows });
+        setAnswer({ n: mine, held: false });
         return;
       }
       resizePane(address, {
@@ -141,6 +153,12 @@ export function useFit(
           if (mine === ask.current) {
             if (!zoom) zoomedHere.delete(address);
             setSize({ cols: r.pane.width, rows: r.pane.height });
+            // The host's word where it has one; an agent without it
+            // leaves the tile to compare the sizes, as before.
+            setAnswer({
+              n: mine,
+              held: r.held ?? (r.pane.width !== cols || r.pane.height !== rows),
+            });
           }
           if (live) done.current?.(r);
         })
@@ -200,5 +218,8 @@ export function useFit(
     }
   }, [enabled, address]);
 
-  return { size, asked, refit };
+  // Whether the ask in flight has been answered, and what the host said
+  // of it: the tile reads *held* from this, never from silence.
+  const answered = !!asked && answer?.n === asked.n;
+  return { size, asked, refit, answered, held: answered && !!answer?.held };
 }

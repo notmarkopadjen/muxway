@@ -52,10 +52,28 @@ export function cellsFor(boxW: number, boxH: number): { cols: number; rows: numb
   return { cols: Math.max(1, Math.floor(boxW / c.w)), rows: Math.max(1, Math.floor(boxH / c.h)) };
 }
 
-// The font size at which cols × rows fill the box, clamped.
+// The least a drawn pane may be scaled to: half the font the person
+// chose. Below that the text stops being text, so the pane is drawn at
+// the floor and clipped (the screen clips sideways already) rather than
+// shrunk out of readability — a pane 143 columns wide in a box that
+// holds 59 was drawn at 6 px before this floor (issue #368).
+export const MIN_FONT_SHARE = 0.5;
+
+// The font size at which cols × rows fill the box, clamped: never under
+// half the chosen size, never over 1.6 times it.
 export function fontFor(cols: number, rows: number, boxW: number, boxH: number, scale = 1): number {
   const c = measureCell();
   const byW = (boxW / cols) * (c.px / c.w);
   const byH = (boxH / rows) * (c.px / c.h);
-  return Math.max(6, Math.min(byW, byH, c.px * 1.6)) * scale;
+  return Math.max(c.px * MIN_FONT_SHARE, Math.min(byW, byH, c.px * 1.6)) * scale;
+}
+
+// Whether a pane of cols × rows drawn in the box is wider or taller than
+// the floor lets it be drawn: the tile says so, since what does not fit
+// is clipped.
+export function clipped(cols: number, rows: number, boxW: number, boxH: number): boolean {
+  const c = measureCell();
+  const byW = (boxW / cols) * (c.px / c.w);
+  const byH = (boxH / rows) * (c.px / c.h);
+  return Math.min(byW, byH) < c.px * MIN_FONT_SHARE;
 }

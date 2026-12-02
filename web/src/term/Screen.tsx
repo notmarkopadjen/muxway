@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { blockAt, blocks } from './blocks';
 import { findFiles, findLinks, findPaths, isChoice } from './links';
-import { fontFor, inner, measureCell } from './measure';
+import { clipped, fontFor, inner, measureCell } from './measure';
 import { findNames, type NameIndex, type NameKind } from './names';
 import { classes, parse, type Span } from './sgr';
 import { useScreenFont } from '../settings';
@@ -244,6 +244,7 @@ export const Screen = memo(function Screen({
   height,
   bounds,
   focused,
+  onClip,
   testId = 'screen',
 }: {
   content: string;
@@ -264,6 +265,10 @@ export const Screen = memo(function Screen({
   nameTitle?: (name: string, kind: NameKind) => string;
   onCopy?: (rows: number) => void;
   onPrompt?: () => void;
+  // Told when the pane is too wide or too tall for the box to draw it
+  // above the font's floor, so what does not fit is clipped: the tile
+  // says so in its header.
+  onClip?: (clipped: boolean) => void;
   cursorRow?: number;
   // The cursor's cell, drawn as a block: where direct typing lands. On a
   // blank row below the text, which the host leaves out, it is drawn on
@@ -334,6 +339,10 @@ export const Screen = memo(function Screen({
   // The view follows the bottom until the person scrolls up, and again
   // once they scroll back down; new content and a new size keep it there.
   const pinned = useRef(true);
+  // The tile is told of the clipping as it is drawn, not as a render of
+  // its own: the ref keeps the effect off the callback's identity.
+  const clip = useRef(onClip);
+  clip.current = onClip;
   const follow = () => {
     const el = box.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
@@ -356,11 +365,13 @@ export const Screen = memo(function Screen({
     const el = box.current;
     if (!el || !cols || !rows) {
       setFont(null);
+      clip.current?.(false);
       return;
     }
     const apply = () => {
       const { w, h } = inner(el);
       setFont(fontFor(cols, rows, w, h, scale));
+      clip.current?.(clipped(cols, rows, w, h));
     };
     apply();
     const ro = new ResizeObserver(apply);

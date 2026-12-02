@@ -462,11 +462,13 @@ func (s Server) SendKey(ctx context.Context, paneID, key string, count int) erro
 // keeps that size until released. A pane the proportions would leave
 // under the floor takes the difference from the panes with room, the
 // zoomed pane's own cell among them; the window grows only when every
-// pane at the floor does not fit it.
-func (s Server) ResizeWindow(ctx context.Context, paneID string, cols, rows int, layout string, zoom bool) error {
+// pane at the floor does not fit it — which is the one case where the
+// window is not the size asked, and held says so.
+func (s Server) ResizeWindow(ctx context.Context, paneID string, cols, rows int, layout string, zoom bool) (bool, error) {
 	if layout == "" {
 		layout, _ = s.WindowLayout(ctx, paneID)
 	}
+	want := Size{cols, rows}
 	// The floor holds here too: the panes with room give what one under
 	// it lacks (lay), and only a window too small for every floor grows.
 	if lw, lh, err := LeastLayout(layout); err == nil {
@@ -474,14 +476,15 @@ func (s Server) ResizeWindow(ctx context.Context, paneID string, cols, rows int,
 	}
 	s.unzoom(ctx, paneID)
 	if _, err := s.run(ctx, "resize-window", "-t", paneID, "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows)); err != nil {
-		return err
+		return false, err
 	}
 	s.lay(ctx, paneID, layout, cols, rows)
+	held := cols != want.Cols || rows != want.Rows
 	if zoom {
 		_, err := s.run(ctx, "resize-pane", "-Z", "-t", paneID)
-		return err
+		return held, err
 	}
-	return nil
+	return held, nil
 }
 
 // unzoom undoes a zoom in the window holding paneID, whichever pane has it.
@@ -502,131 +505,48 @@ const (
 // neighbour does not undo it.
 type Size struct{ Cols, Rows int }
 
-// ResizePane makes one pane cols × rows. On an axis the pane spans, its
-// window is sized, as for a window alone; on an axis it shares, the
-// window grows by what the pane lacks and the pane's own cell takes it,
-// or the neighbours take what it gives up, and any pane left under the
-// floor is grown the same way. A fitted pane left wider or taller than
-// its fit on a shared axis, by a zoom or a neighbour's fit that gave it
-// room, gives the excess back and the window shrinks by as much: a
-// fitted pane never keeps what its client did not ask for, while an
-// unfitted one keeps what it has. The other panes of the window that
-// were fitted (others) are given their sizes again first; this pane is
-// sized last and wins where two cannot both be had, and a few rounds
-// settle the rest.
-func (s Server) ResizePane(ctx context.Context, paneID string, cols, rows int, others map[string]Size) error {
+// ResizePane makes one pane cols × rows. The window is then what the
+// asks of its panes need: this one's, and the fits its siblings' clients
+// last asked for (others). On an axis the pane spans, the window is
+// sized, as for a window alone; on an axis it shares, the panes nobody
+// asked for give what the asks need and take what they give up, and the
+// window grows only when the asks and the floor leave it no room — never
+// by what one fit lacked, which is how a window of three tiles asking 83
+// columns each walked out to 1374 (issue #368). The pane asked for last
+// wins where two asks cannot both be had. The shape is untouched: a pane
+// fit sizes panes, it never moves them. Held says the pane is not at the
+// size asked, so the client is told rather than left to read it from the
+// answer.
+func (s Server) ResizePane(ctx context.Context, paneID string, cols, rows int, others map[string]Size) (bool, error) {
 	// A pane shown beside a sibling is no longer alone: the zoom goes.
 	s.unzoom(ctx, paneID)
-	asks := map[string]Size{paneID: {cols, rows}}
+	layout, err := s.WindowLayout(ctx, paneID)
+	if err != nil {
+		return false, err
+	}
+	asks := map[string]Size{}
 	for id, sz := range others {
 		asks[id] = sz
 	}
-	for round := 0; ; round++ {
-		for id, sz := range others {
-			// A pane gone since its fit is skipped, not an error.
-			_ = s.resizePaneOnce(ctx, id, sz.Cols, sz.Rows)
-		}
-		if err := s.resizePaneOnce(ctx, paneID, cols, rows); err != nil {
-			return err
-		}
-		out, err := s.run(ctx, "list-panes", "-t", paneID, "-F", "#{pane_id} #{pane_width} #{pane_height}")
-		if err != nil {
-			return err
-		}
-		layout, err := s.WindowLayout(ctx, paneID)
-		if err != nil {
-			return err
-		}
-		ww, wh, err := s.windowSize(ctx, paneID)
-		if err != nil {
-			return err
-		}
-		changed, kept := false, true
-		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			var id string
-			var w, h int
-			if _, err := fmt.Sscan(line, &id, &w, &h); err != nil {
-				continue
-			}
-			dw, dh := max(0, floorCols-w), max(0, floorRows-h)
-			// Excess on a shared axis only: a spanning axis is the window's.
-			if sz, ok := asks[id]; ok {
-				if w > sz.Cols && w < ww {
-					dw = sz.Cols - w
-				}
-				if h > sz.Rows && h < wh {
-					dh = sz.Rows - h
-				}
-			}
-			if dw != 0 || dh != 0 {
-				if layout, ww, wh, err = GrowLayout(layout, id, dw, dh); err != nil {
-					return err
-				}
-				changed = true
-			}
-			if sz, ok := others[id]; ok && (w != sz.Cols || h != sz.Rows) {
-				kept = false
-			}
-		}
-		if (!changed && kept) || round == 3 {
-			return nil
-		}
-		if changed {
-			if err := s.ResizeWindow(ctx, paneID, ww, wh, layout, false); err != nil {
-				return err
-			}
-		}
-	}
-}
-
-func (s Server) resizePaneOnce(ctx context.Context, paneID string, cols, rows int) error {
-	out, err := s.run(ctx, "display-message", "-p", "-t", paneID,
-		"#{window_width} #{window_height} #{pane_width} #{pane_height}")
+	// This pane's ask is the last, and wins: a sibling's remembered fit
+	// for it is gone with it.
+	asks[paneID] = Size{cols, rows}
+	fitted, w, h, err := FitLayout(layout, asks, paneID)
 	if err != nil {
-		return err
+		return false, err
 	}
-	var ww, wh, pw, ph int
-	if _, err := fmt.Sscan(string(out), &ww, &wh, &pw, &ph); err != nil {
-		return fmt.Errorf("window size: %q", out)
+	if _, err := s.ResizeWindow(ctx, paneID, w, h, fitted, false); err != nil {
+		return false, err
 	}
-	axis := func(want, pane, window int) int {
-		if pane >= window {
-			return want
-		}
-		if want > pane {
-			return window + want - pane
-		}
-		return window
+	out, err := s.run(ctx, "display-message", "-p", "-t", paneID, "#{pane_width} #{pane_height}")
+	if err != nil {
+		return false, err
 	}
-	nw, nh := axis(cols, pw, ww), axis(rows, ph, wh)
-	if nw != ww || nh != wh {
-		// What the pane lacks on a shared axis goes to its own cell, so the
-		// neighbours keep theirs; a spanning axis scales as a window does.
-		layout, err := s.WindowLayout(ctx, paneID)
-		if err != nil {
-			return err
-		}
-		dw, dh := 0, 0
-		if pw < ww {
-			dw = max(0, nw-ww)
-		}
-		if ph < wh {
-			dh = max(0, nh-wh)
-		}
-		if dw > 0 || dh > 0 {
-			if layout, _, _, err = GrowLayout(layout, paneID, dw, dh); err != nil {
-				return err
-			}
-		}
-		if err := s.ResizeWindow(ctx, paneID, nw, nh, layout, false); err != nil {
-			return err
-		}
+	var pw, ph int
+	if _, err := fmt.Sscan(string(out), &pw, &ph); err != nil {
+		return false, fmt.Errorf("pane size: %q", out)
 	}
-	if pw >= ww && ph >= wh {
-		return nil
-	}
-	_, err = s.run(ctx, "resize-pane", "-t", paneID, "-x", strconv.Itoa(cols), "-y", strconv.Itoa(rows))
-	return err
+	return pw != cols || ph != rows, nil
 }
 
 // WindowLayout is the layout string of the window holding paneID.

@@ -278,16 +278,18 @@ is read-only, which laying the window out does not. The host takes the four fits
 tiles sends at once, then one more a second. With several tiles, each *pane* on the
 host becomes the columns and rows that fit its tile: where it spans its
 window, the window is sized; where it shares the window with neighbours,
-the window grows by what the pane lacks and the pane's own cell takes
-it, so no neighbour is squeezed, or the neighbours take what it gives
-up, and a pane left under 20 columns or 5 rows is grown the same way;
-a fitted pane is never left wider or taller than its tile asked on an
+the host remembers the size each pane of the window was given and sizes
+the window from all of those asks at once: **the window is what the
+asks of its panes need**, never what an earlier fit left behind, so the
+panes nobody asked for give what the asks need and take what they give
+up, no neighbour is squeezed under 20 columns or 5 rows, and the window
+grows only where the asks and that floor leave it no room. The same
+asks give the same window in any order, so three tiles of one window
+settle on a size instead of walking the window outward a fit at a time.
+A fitted pane is never left wider or taller than its tile asked on an
 axis it shares (a zoom, or a neighbour's fit, may have given it room):
 the window shrinks by the excess, so a tile is never drawn scaled for
-room nobody asked for, while a pane nobody fitted keeps what it has;
-the host remembers the size
-each pane of the window was given and gives it again when a sibling is
-fitted, so the second fit does not take the first one's size. Tiles that are every pane of
+room nobody asked for, while a pane nobody fitted keeps what it has. Tiles that are every pane of
 one window fit the window as one, laid out as the tiles are, the way the
 window view does, so each pane is exactly its tile and a divider dragged
 moves the host's split. The layout sent is exact: each pane gets as many
@@ -304,13 +306,26 @@ of the view is fitted this way, not only one: four tiles of two windows
 lay out both. The window with the most tiles (the first tile's on a
 tie) is the one whose layout the tiles also follow back from the host.
 The tiles of a window with a pane you may not write fall back to
-fitting their own pane, and the host sorts the neighbours out, as above. A size the host would not give, because another tile's fit
+fitting their own pane, and the host sorts the neighbours out, as above;
+the tile's *held* says so in its tooltip, since laying a window out
+moves its panes and that needs every one of them writable. A size the host would not give, because another tile's fit
 shares the axis (two tiles whose panes are stacked ask for different
 widths: the later one sets both), leaves that tile saying *held* in its
-header, drawn scaled to its box, until its box changes. Only the answer
+header, drawn scaled to its box, until its box changes. *Held* is the
+host's own word — the answer to a fit says whether the size was given —
+or, from an older agent, a size that came back other than the one
+asked, or a later fit of a tile sharing the axis that moved the pane
+after it. A tile whose ask is still in flight is **never** held,
+however long the answer takes: a slow host, or a hub that was away, is
+nobody holding the window, and the tile waits at the chosen font rather
+than saying a window is held when none is. Only the answer
 to the last size asked says what a tile has: with two fits in flight,
 the one overtaken is dropped, or a tile would read the difference as a
-size the host kept and stay drawn scaled for good. When the size
+size the host kept and stay drawn scaled for good. A tile drawn scaled
+never goes below **half the chosen font**: a pane too big for its box
+at that size is drawn at it and what does not fit is clipped, and the
+size in the header says so (*wider than the tile*) — the font is a
+setting, and scaling may bend it, not erase it. When the size
 the host kept is **another client's** fit (the listing's `sized_by`
 names it: the token's name and the label the client gave itself), the
 header says *held by phone · Pixel 9* instead, and **the client touched

@@ -1,6 +1,8 @@
 package tmux
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,43 +38,6 @@ func TestLayoutPanes(t *testing.T) {
 	}
 }
 
-func TestGrowMovesOnlyTheSiblingsInTheWay(t *testing.T) {
-	s := "dddb,200x50,0,0{100x50,0,0[100x25,0,0,1,100x24,0,26,3],99x50,101,0,2}"
-	// The right pane wider: the left column keeps its width.
-	root, _ := parseLayout(s)
-	if !root.grow(2, 10, 0) {
-		t.Fatal("pane 2 not found")
-	}
-	if got := root.String(); got[5:] != "210x50,0,0{100x50,0,0[100x25,0,0,1,100x24,0,26,3],109x50,101,0,2}" {
-		t.Fatalf("right grown: %s", got)
-	}
-	// The top left pane wider and taller: its column widens, the pane
-	// under it widens with it and moves down, the right pane moves over
-	// and takes the height.
-	root, _ = parseLayout(s)
-	if !root.grow(1, 7, 3) {
-		t.Fatal("pane 1 not found")
-	}
-	if got := root.String(); got[5:] != "207x53,0,0{107x53,0,0[107x28,0,0,1,107x24,0,29,3],99x53,108,0,2}" {
-		t.Fatalf("top left grown: %s", got)
-	}
-	// The bottom left pane taller: the top one stays, the right pane
-	// takes the height.
-	root, _ = parseLayout(s)
-	root.grow(3, 0, 4)
-	if got := root.String(); got[5:] != "200x54,0,0{100x54,0,0[100x25,0,0,1,100x28,0,26,3],99x54,101,0,2}" {
-		t.Fatalf("bottom left grown: %s", got)
-	}
-	// Grown and written, tmux's own checksum: the string round-trips.
-	again, err := parseLayout(root.String())
-	if err != nil || again.String() != root.String() {
-		t.Fatalf("round trip: %v", err)
-	}
-	if root.grow(9, 1, 1) {
-		t.Fatal("a pane not in the layout grew")
-	}
-}
-
 func TestScaleLayoutKeepsProportions(t *testing.T) {
 	// Two stacked panes on the left, one on the right, in a 200x50 window.
 	s := "dddb,200x50,0,0{100x50,0,0[100x25,0,0,1,100x24,0,26,3],99x50,101,0,2}"
@@ -97,27 +62,6 @@ func TestScaleLayoutKeepsProportions(t *testing.T) {
 	}
 	if _, err := ScaleLayout(s, 90, 2); err == nil {
 		t.Fatal("two stacked panes fit in two rows")
-	}
-}
-
-func TestGrowGivesBackWithANegativeDelta(t *testing.T) {
-	s := "dddb,200x50,0,0{100x50,0,0[100x25,0,0,1,100x24,0,26,3],99x50,101,0,2}"
-	// The right pane narrower: it shrinks, the window with it, the left
-	// column keeps its width.
-	got, w, h, err := GrowLayout(s, "%2", -10, 0)
-	if err != nil || w != 190 || h != 50 || got[5:] != "190x50,0,0{100x50,0,0[100x25,0,0,1,100x24,0,26,3],89x50,101,0,2}" {
-		t.Fatalf("right shrunk: %s %dx%d %v", got, w, h, err)
-	}
-	// The top left pane narrower and shorter: its column narrows, the
-	// pane under it narrows with it and moves up, the right pane moves
-	// over and loses the height.
-	got, w, h, err = GrowLayout(s, "%1", -7, -3)
-	if err != nil || w != 193 || h != 47 || got[5:] != "193x47,0,0{93x47,0,0[93x22,0,0,1,93x24,0,23,3],99x47,94,0,2}" {
-		t.Fatalf("top left shrunk: %s %dx%d %v", got, w, h, err)
-	}
-	// A pane cannot give more than it has.
-	if _, _, _, err := GrowLayout(s, "%2", -99, 0); err == nil {
-		t.Fatal("a pane gave every column it had")
 	}
 }
 
@@ -161,5 +105,166 @@ func TestLeastAndScaleFloor(t *testing.T) {
 	}
 	if a, b := root.children[0], root.children[1]; b.w != floorCols || a.w != 100-floorCols-1 || root.w != 100 {
 		t.Fatalf("the narrow pane did not get its floor from the wide one: %s", root.String())
+	}
+}
+
+// sizesOf reads a layout's panes as "%id:WxH", sorted, for a test to
+// name what every pane of a fit became.
+func sizesOf(t *testing.T, layout string) map[string]string {
+	t.Helper()
+	root, err := parseLayout(layout)
+	if err != nil {
+		t.Fatalf("%s: %v", layout, err)
+	}
+	out := map[string]string{}
+	var walk func(c *layoutCell)
+	walk = func(c *layoutCell) {
+		if c.kind == 0 {
+			out["%"+strconv.Itoa(c.id)] = fmt.Sprintf("%dx%d", c.w, c.h)
+			return
+		}
+		for _, child := range c.children {
+			walk(child)
+		}
+	}
+	walk(root)
+	return out
+}
+
+// The window a fit asks for is what the asks need, not what the window
+// was: the issue's five panes, three of them tiles asking 83 columns,
+// gave a window of 1374 columns when every fit grew it by what its own
+// pane lacked. The same asks now give the same window whatever the order
+// and however often they are sent.
+func TestFitLayoutIsTheSameWhateverTheOrder(t *testing.T) {
+	// %1 above a row of %4 and %5 on the left, %6 over %7 on the right —
+	// the shape of the window in the issue, at the size it ran away to.
+	s := "0000,1374x55,0,0{126x55,0,0[126x27,0,0,1,126x27,0,28{1x27,0,28,4,124x27,2,28,5}],1247x55,127,0[1247x27,127,0,6,1247x27,127,28,7]}"
+	asks := map[string]Size{"%1": {83, 57}, "%6": {83, 57}, "%7": {83, 57}}
+	var first string
+	var fw, fh int
+	for _, last := range []string{"%1", "%6", "%7", "%1"} {
+		got, w, h, err := FitLayout(s, asks, last)
+		if err != nil {
+			t.Fatalf("fit last=%s: %v", last, err)
+		}
+		if w > 200 || h > 200 {
+			t.Fatalf("the window ran away: %dx%d (last=%s)", w, h, last)
+		}
+		if first == "" {
+			first, fw, fh = got, w, h
+		} else if got != first || w != fw || h != fh {
+			t.Fatalf("fit last=%s gave %s %dx%d, want %s %dx%d", last, got, w, h, first, fw, fh)
+		}
+		// And again from what it gave: the fit is where it settles.
+		again, aw, ah, err := FitLayout(got, asks, last)
+		if err != nil || again != got || aw != w || ah != h {
+			t.Fatalf("a second fit moved it: %s %dx%d → %s %dx%d (%v)", got, w, h, again, aw, ah, err)
+		}
+	}
+	sizes := sizesOf(t, first)
+	if sizes["%1"] != "83x57" {
+		t.Fatalf("the pane asked for is %s, want 83x57: %v", sizes["%1"], sizes)
+	}
+	// The two panes nobody asked for keep the floor, which the runaway
+	// window broke (a pane one column wide).
+	for _, id := range []string{"%4", "%5"} {
+		var w, h int
+		fmt.Sscanf(sizes[id], "%dx%d", &w, &h)
+		if w < floorCols || h < floorRows {
+			t.Fatalf("%s is %s, under the floor: %v", id, sizes[id], sizes)
+		}
+	}
+}
+
+// Every pane keeps the floor, whatever is asked: a fit that cannot be
+// had squeezes nobody out of sight.
+func TestFitLayoutKeepsTheFloor(t *testing.T) {
+	s := "0000,100x30,0,0{25x30,0,0,1,24x30,26,0,2,24x30,51,0,3,24x30,76,0,4}"
+	for _, ask := range []Size{{500, 300}, {20, 5}, {60, 30}} {
+		got, w, h, err := FitLayout(s, map[string]Size{"%1": ask}, "%1")
+		if err != nil {
+			t.Fatalf("fit %v: %v", ask, err)
+		}
+		for id, size := range sizesOf(t, got) {
+			var cw, ch int
+			fmt.Sscanf(size, "%dx%d", &cw, &ch)
+			if cw < floorCols || ch < floorRows {
+				t.Fatalf("ask %v left %s at %s in %dx%d: %s", ask, id, size, w, h, got)
+			}
+		}
+	}
+}
+
+// A fit moves nothing: the same splits, the same panes in the same
+// places. Moving panes needs a write grant on every one of them, which a
+// pane fit does not ask for.
+func TestFitLayoutKeepsTheShape(t *testing.T) {
+	s := "dddb,200x50,0,0{100x50,0,0[100x25,0,0,1,100x24,0,26,3],99x50,101,0,2}"
+	got, _, _, err := FitLayout(s, map[string]Size{"%3": {60, 20}}, "%3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !SameShape(s, got) {
+		t.Fatalf("the shape changed: %s", got)
+	}
+	before, _ := LayoutPanes(s)
+	after, _ := LayoutPanes(got)
+	if strings.Join(before, " ") != strings.Join(after, " ") {
+		t.Fatalf("the panes moved: %v → %v", before, after)
+	}
+	if _, _, _, err := FitLayout("junk", map[string]Size{}, ""); err == nil {
+		t.Fatal("junk parsed")
+	}
+}
+
+// Where two asks cannot both be had — two panes side by side asking for
+// different heights — the pane asked for last has its size.
+func TestFitLayoutGivesTheLastAskItsSize(t *testing.T) {
+	s := "0000,100x30,0,0{50x30,0,0,1,49x30,51,0,2}"
+	asks := map[string]Size{"%1": {40, 20}, "%2": {40, 30}}
+	got, w, h, err := FitLayout(s, asks, "%2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sizes := sizesOf(t, got); sizes["%2"] != "40x30" || h != 30 || w != 81 {
+		t.Fatalf("last %%2: %v in %dx%d", sizes, w, h)
+	}
+	got, _, h, err = FitLayout(s, asks, "%1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sizes := sizesOf(t, got); sizes["%1"] != "40x20" || h != 20 {
+		t.Fatalf("last %%1: %v in a window %d high", sizes, h)
+	}
+}
+
+// A pane that shares an axis with one nobody asked for: the neighbour
+// gives what the ask needs and takes what it gives up, and the window
+// keeps its size while the neighbour can absorb the difference.
+func TestFitLayoutLetsANeighbourAbsorb(t *testing.T) {
+	// %1 above %2, as a window of 100x30 split once.
+	s := "0000,100x30,0,0[100x15,0,0,1,100x14,0,16,2]"
+	got, w, h, err := FitLayout(s, map[string]Size{"%1": {60, 10}}, "%1")
+	if err != nil || w != 60 || h != 30 {
+		t.Fatalf("narrower and shorter: %dx%d %v", w, h, err)
+	}
+	if sizes := sizesOf(t, got); sizes["%1"] != "60x10" || sizes["%2"] != "60x19" {
+		t.Fatalf("the neighbour did not take the rows: %v", sizesOf(t, got))
+	}
+	// Taller than the window can give: it grows by the difference and the
+	// neighbour keeps what it has.
+	got, w, h, err = FitLayout(got, map[string]Size{"%1": {120, 40}}, "%1")
+	if err != nil || w != 120 || h != 60 {
+		t.Fatalf("taller than the window: %dx%d %v", w, h, err)
+	}
+	if sizes := sizesOf(t, got); sizes["%1"] != "120x40" || sizes["%2"] != "120x19" {
+		t.Fatalf("the neighbour did not keep its rows: %v", sizesOf(t, got))
+	}
+	// Both panes asked for: the window is the asks and nothing more, so a
+	// fitted pane never keeps room its client did not ask for.
+	_, w, h, err = FitLayout(got, map[string]Size{"%1": {60, 10}, "%2": {60, 10}}, "%1")
+	if err != nil || w != 60 || h != 21 {
+		t.Fatalf("both asked: %dx%d %v", w, h, err)
 	}
 }

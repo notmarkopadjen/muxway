@@ -240,6 +240,9 @@ interface TileProps {
   // drawn scaled to its box).
   windowFit: boolean;
   windowFitted: boolean;
+  // Why the tiles of this window are not fitted as one, where they are
+  // several and could have been: the header's *held* says it.
+  windowFitWhy?: string;
   // Alone in the view: the minimise button's words.
   alone: boolean;
   // The only open tile of its window: the tile fits the pane's *window*,
@@ -397,11 +400,16 @@ function Tile(props: TileProps) {
     size: fitted,
     asked,
     refit,
+    answered,
+    held: hostHeld,
   } = useFit(address, fitting, box, sole ? 'window' : 'pane', undefined, sole && zoomable, {
     inset: false,
     slack: props.slack,
     known: () => p && { cols: p.width, rows: p.height, zoomed: p.zoomed },
   });
+  // The pane does not fit the box above the font's floor, so what is
+  // outside it is clipped: the header says so.
+  const [clipped, setClipped] = useState(false);
   // While a fit is in flight the host still answers at its old size; the
   // tile keeps showing the last frame it had rather than that one, for a
   // moment at most, so switching panes does not flash a smaller screen.
@@ -434,17 +442,19 @@ function Tile(props: TileProps) {
     } else if (frame.current) shown = frame.current;
   }
   const sp = shown?.pane;
-  // Held: the host would not give the size asked, since another tile's
-  // fit shares the axis (its answer differs, or the pane was moved after
-  // it). The screen is drawn scaled to the box, and nothing is sent again
-  // until the box changes.
+  // Held: the host would not give the size asked, on the host's own word
+  // (`held` in its answer, or an older agent's answer at another size),
+  // or a later fit of a tile that shares the axis moved the pane after
+  // it. The screen is drawn scaled to the box, and nothing is sent again
+  // until the box changes. A tile whose ask is still in flight is not
+  // held however long the answer takes: a slow agent, or a hub that was
+  // away, is nobody holding the window — that tile says *sync*.
   const held =
     fitting &&
+    answered &&
     !!fitted &&
     !!asked &&
-    (fitted.cols !== asked.cols ||
-      fitted.rows !== asked.rows ||
-      (!settled && Date.now() - sentAt > HOLD_FRAME_MS));
+    (hostHeld || (!settled && Date.now() - sentAt > HOLD_FRAME_MS));
   // Syncing: the size is asked and the pane not yet at it; the header says
   // so and the picture is drawn tuning in, so the held frame does not read
   // as stuck.
@@ -665,6 +675,12 @@ function Tile(props: TileProps) {
               className="mx-size"
               data-testid={focused ? 'pane-size' : undefined}
               data-shown={held || syncing ? '' : undefined}
+              data-clipped={clipped ? '' : undefined}
+              title={
+                clipped
+                  ? 'wider than the tile: the pane is drawn at the smallest readable size and what does not fit is clipped'
+                  : undefined
+              }
             >
               {p.width}×{p.height}
             </span>
@@ -674,7 +690,8 @@ function Tile(props: TileProps) {
                 title={
                   holder.kind === 'other'
                     ? "another client holds this window's size: typing here takes it back"
-                    : "the host could not give this tile's size: another tile's fit shares the axis, or the host's floor"
+                    : props.windowFitWhy ||
+                      "the host could not give this tile's size: another tile's fit shares the axis, or the host's floor"
                 }
                 data-testid="held"
               >
@@ -815,6 +832,7 @@ function Tile(props: TileProps) {
           burn={!pane.isPlaceholderData && hasOwn}
           cols={(fitting && !held) || (windowFit && props.windowFitted) ? undefined : sp?.width}
           rows={(fitting && !held) || (windowFit && props.windowFitted) ? undefined : sp?.height}
+          onClip={setClipped}
           boxRef={box}
           focused={several && focused}
           onClick={() => {
@@ -1715,11 +1733,19 @@ function Tiles({ addresses }: { addresses: string[] }) {
   // tile a window fit covers sends nothing of its own, and one whose
   // group is not fitted yet is drawn scaled to its box.
   const fitted = useMemo(() => {
-    const out = addresses.map(() => ({ covered: false, on: false }));
+    const out = addresses.map(() => ({ covered: false, on: false, why: '' }));
     for (const g of windowGroups) {
       const covered = g === group ? !!oneWindow || someFit : fitsWindow(g);
       const on = g === group ? windowFit : covered;
-      for (const i of g.tiles) out[i] = { covered, on };
+      // Why the tiles of this window are not fitted as one, for the
+      // header: laying a window out moves its panes, which needs every
+      // one of them writable.
+      const why = covered
+        ? ''
+        : !g.writable
+          ? 'a pane of this window is read-only, so its panes cannot be laid out as the tiles are'
+          : 'the host would not lay this window out';
+      for (const i of g.tiles) out[i] = { covered, on, why };
     }
     return out;
   }, [addresses, windowGroups, group, oneWindow, someFit, windowFit, fitsWindow]);
@@ -2071,6 +2097,7 @@ function Tiles({ addresses }: { addresses: string[] }) {
         several={several}
         windowFit={fitted[i].covered}
         windowFitted={fitted[i].on}
+        windowFitWhy={fitted[i].why}
         alone={!several}
         sole={soleOfWindow(a)}
         zoomable={siblings(a)}
