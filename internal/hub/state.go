@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -49,12 +50,13 @@ type User struct {
 }
 
 type stateFile struct {
-	Agents map[string]AgentRecord `json:"agents"`
-	Tokens []Token                `json:"tokens"`
-	Users  []User                 `json:"users,omitempty"`
-	Shares []Share                `json:"shares,omitempty"`
-	Access Access                 `json:"access"`
-	Desk   *Desk                  `json:"desk,omitempty"`
+	Agents  map[string]AgentRecord `json:"agents"`
+	Tokens  []Token                `json:"tokens"`
+	Users   []User                 `json:"users,omitempty"`
+	Shares  []Share                `json:"shares,omitempty"`
+	Access  Access                 `json:"access"`
+	Desk    *Desk                  `json:"desk,omitempty"`
+	Colours *Colours               `json:"colours,omitempty"`
 }
 
 // Store is the hub's state on disk: one JSON file, replaced atomically.
@@ -116,6 +118,46 @@ func (st *Store) setDesk(d Desk) (Desk, error) {
 	}
 	st.s.Desk = &d
 	return d, st.save()
+}
+
+// colours is the map of colours pinned on directories, empty until one
+// is written.
+func (st *Store) colours() Colours {
+	st.mu.RLock()
+	defer st.mu.RUnlock()
+	if st.s.Colours == nil {
+		return Colours{Colours: map[string]string{}}
+	}
+	c := *st.s.Colours
+	c.Colours = maps.Clone(c.Colours)
+	return c
+}
+
+// setColours stores the map as the next revision, when the revision the
+// client read at is still the hub's: a pick made on a map two writes old
+// would throw the other device's entries away. It answers the map as it
+// stands, and whether the write was taken.
+func (st *Store) setColours(c Colours) (Colours, bool, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	var held uint64
+	if st.s.Colours != nil {
+		held = st.s.Colours.Rev
+	}
+	if c.Rev != held {
+		cur := Colours{Colours: map[string]string{}}
+		if st.s.Colours != nil {
+			cur = *st.s.Colours
+			cur.Colours = maps.Clone(cur.Colours)
+		}
+		return cur, false, nil
+	}
+	if c.Colours == nil {
+		c.Colours = map[string]string{}
+	}
+	c.Rev = held + 1
+	st.s.Colours = &c
+	return c, true, st.save()
 }
 
 func (st *Store) agentKey(host string) (ed25519.PublicKey, bool) {

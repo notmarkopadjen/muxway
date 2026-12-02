@@ -19,6 +19,8 @@ const (
 	laterBurst   = 5.0
 	deskRateS    = deskRate // the desk written, per second per principal
 	deskBurstS   = deskBurst
+	coloursRate  = deskRate // the colour map written, per second per principal
+	coloursBurst = deskBurst
 	createBurst  = 1
 	pairAttempts = 3
 )
@@ -135,6 +137,11 @@ func (l *limiter) allowCreate(tokenID string) bool {
 // allowDesk takes one write of the desk.
 func (l *limiter) allowDesk(tokenID string) bool {
 	return l.allowNamed("desk:"+tokenID, deskRateS, deskBurstS)
+}
+
+// allowColours takes one write of the colour map.
+func (l *limiter) allowColours(tokenID string) bool {
+	return l.allowNamed("colours:"+tokenID, coloursRate, coloursBurst)
 }
 
 // allowLater takes one parking or waking of a pane.
