@@ -240,6 +240,9 @@ test('99 two tiles of a window with a read-only pane share a width: the later fi
   await expect.poll(() => page.getByTestId('held').count(), { timeout: 10_000 }).toBe(1);
   const heldTile = page.locator('[data-testid="tile"][data-held]');
   await expect(heldTile).toHaveCount(1);
+  // The header says why this window is not fitted as one: laying it out
+  // would move its panes, and one of them is not the token's to write.
+  await expect(page.getByTestId('held')).toHaveAttribute('title', /read-only/);
   // The held tile is scaled to its box, not cropped.
   await expect(
     heldTile.locator('[data-testid="screen"], [data-testid="cell-screen"]'),
