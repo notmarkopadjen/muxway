@@ -1,16 +1,18 @@
-import { expect, test, type Page } from '@playwright/test';
-import { control, HOST, paneLoaded, settled, SHELL0, shot, signIn } from './fixtures';
-import { say } from './talk';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { paneLoaded, settled, SHELL0, shot, signIn } from './fixtures';
+import { addressOf, closeMade, otherPane, say } from './talk';
 
 // The agents environment (see 109), where panes can talk. A talk group
 // pulls its tabs together on the strip, and the pull is drawn only: the
 // owner's stored order is never rewritten by it, and nothing moves under
 // a pointer that holds a tab, so the pane that was pressed is the pane
 // that is dropped. The keys that walk the strip walk it as it is drawn.
+// The specs before this one leave the window's own panes as they please,
+// so each test splits two fresh panes: with the first pane's tab that is
+// three at least, and the fresh one further along talks to the first.
 test.skip(!process.env.MX_AGENTS, 'needs the agents environment');
 
-// The window's last pane: the one that talks to the first.
-const LAST = `${HOST}/work/0.2`;
+test.afterEach(async ({ request }) => closeMade(request));
 
 const tab = (page: Page, a: string) => page.locator(`[data-testid="tab"][data-address="${a}"]`);
 const tile = (page: Page, a: string) => page.locator(`[data-testid="tile"][data-pane="${a}"]`);
@@ -20,16 +22,28 @@ const order = (page: Page) =>
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-address')!));
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('mx-tab-order'));
 
+// Two fresh panes and the first pane open; the fresh one whose tab is
+// further along the strip is the one that talks.
+async function talker(request: APIRequestContext, page: Page) {
+  const made = [await otherPane(request), await otherPane(request)];
+  await signIn(page);
+  await page.goto(`/p/${SHELL0}`);
+  await paneLoaded(page);
+  await settled(page);
+  const at = async (id: string) => (await order(page)).indexOf(await addressOf(request, id));
+  await expect
+    .poll(async () => Math.min(await at(made[0].id), await at(made[1].id)), { timeout: 10_000 })
+    .toBeGreaterThan(0);
+  const far = (await at(made[0].id)) > (await at(made[1].id)) ? made[0] : made[1];
+  return { id: far.id, address: await addressOf(request, far.id) };
+}
+
 test('141 a group forming under a pressed tab moves nothing: the pane pressed is the pane dropped, and the stored order is the owner’s', async ({
   page,
   request,
 }, info) => {
   await page.setViewportSize({ width: 1400, height: 900 });
-  const last = await control(request, '/pane-id', { target: 'work:0.2' });
-  await signIn(page);
-  await page.goto(`/p/${SHELL0}`);
-  await paneLoaded(page);
-  await settled(page);
+  const { id: last, address: LAST } = await talker(request, page);
   const before = await order(page);
   // The tab next to the first one is the one pressed; the last tab is
   // further along, and a group with the first pane will pull it here.
@@ -87,12 +101,8 @@ test('141 the keys walk the strip as it is drawn: ] takes the pulled neighbour, 
   page,
   request,
 }, info) => {
-  const last = await control(request, '/pane-id', { target: 'work:0.2' });
+  const { id: last, address: LAST } = await talker(request, page);
   await say(request, SHELL0, last, { key: 'C-l' });
-  await signIn(page);
-  await page.goto(`/p/${SHELL0}`);
-  await paneLoaded(page);
-  await settled(page);
   const group = page.getByTestId('tab-group');
   await expect(group).toHaveCount(1, { timeout: 10_000 });
   const drawn = await order(page);
