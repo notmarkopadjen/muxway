@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { Pane } from '../api/types';
 import { describe } from '../term/describe';
 import { groupsOf, pullTogether, runs } from '../term/groups';
 import { tabName, useLens } from '../term/lens';
+import { inOrder } from '../term/order';
 import { colourOf } from '../term/colour';
 import { usePins } from '../api/colours';
 import { LensMark } from './Lens';
@@ -18,8 +19,19 @@ import { openMailWindow } from '../shell/mailwin';
 // `onDragPane` hears the tab's drag start and end, so the view can take
 // the drop as a header's: onto a tile, or a divider.
 // Panes that talk to each other sit side by side inside one frame, like
-// a browser's tab group: a tab is pulled next to its group when the
-// group forms, and let go when the owner drags it out.
+// a browser's tab group: a tab is drawn next to its group while the
+// group lasts, and let go when the owner drags it out. The pull is
+// drawn, never stored: only the owner's own drag or key calls `reorder`.
+// Nothing moves under a pointer that holds a tab: from the press to the
+// release, or the drag's end, the strip keeps the order it had.
+
+// What the page asks of the strip as it is drawn: its order, for the
+// keys that walk it, and one step of a tab along it.
+export type Strip = {
+  order: () => string[];
+  step: (address: string, dir: 1 | -1) => void;
+};
+
 export function Tabs({
   panes,
   open,
@@ -30,6 +42,7 @@ export function Tabs({
   onZoom,
   reorder,
   onDragPane,
+  along,
 }: {
   panes: Pane[];
   open: string[];
@@ -40,17 +53,45 @@ export function Tabs({
   onZoom?: (address: string) => void;
   reorder?: (dragged: string, before: string | null) => void;
   onDragPane?: (address: string | null) => void;
+  along?: RefObject<Strip | null>;
 }) {
   const lens = useLens();
   const { pins } = usePins();
   const strip = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [mark, setMark] = useState<{ address: string; side: 'before' | 'after' } | null>(null);
+  // The order held under a pressed tab, and whether a drag came of the press.
+  const [held, setHeld] = useState<string[] | null>(null);
+  const inDrag = useRef(false);
   const endDrag = () => {
+    inDrag.current = false;
+    setHeld(null);
     setDragging(null);
     setMark(null);
     onDragPane?.(null);
   };
+  const holding = held !== null;
+  useEffect(() => {
+    if (!holding) return;
+    let live = true;
+    const up = () => {
+      inDrag.current = false;
+      setHeld(null);
+    };
+    // A drag takes the pointer away with a cancel and ends with dragend;
+    // a cancel with no drag (a touch that scrolled) is a release.
+    const cancel = () =>
+      setTimeout(() => {
+        if (live && !inDrag.current) setHeld(null);
+      }, 250);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      live = false;
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [holding]);
   useEffect(() => {
     strip.current
       ?.querySelector('[data-focused]')
@@ -89,24 +130,17 @@ export function Tabs({
     pane: p,
   }));
   for (const a of open) if (!rows.some((r) => r.address === a)) rows.push({ address: a });
-  // Groups pulled together; a tab dragged out of its frame stays out
+  // Groups drawn together; a tab dragged out of its frame stays out
   // until a newer message of its group arrives.
   const groups = useMemo(() => groupsOf(panes), [panes]);
-  const loose = useRef(new Map<string, number>());
-  for (const [a, since] of loose.current) {
+  const [away, setAway] = useState<ReadonlyMap<string, number>>(new Map());
+  const loose = new Set<string>();
+  for (const [a, since] of away) {
     const p = panes.find((q) => q.address === a);
-    if (!p?.talk?.length || p.talk.some((tp) => tp.at * 1000 > since)) loose.current.delete(a);
+    if (p?.talk?.length && !p.talk.some((tp) => tp.at * 1000 > since)) loose.add(a);
   }
-  const shown = pullTogether(rows, groups, new Set(loose.current.keys()));
-  // The pull is kept in the owner's order, so it holds once the group ends.
-  useEffect(() => {
-    if (!reorder) return;
-    for (let i = 0; i < shown.length; i++)
-      if (shown[i].address !== rows[i].address) {
-        reorder(shown[i].address, rows[i].address);
-        return;
-      }
-  });
+  const pulled = pullTogether(rows, groups, loose);
+  const shown = held ? inOrder(pulled, held) : pulled;
   const after = (address: string) =>
     shown[shown.findIndex((r) => r.address === address) + 1]?.address ?? null;
   const dropped = (dragged: string, before: string | null) => {
@@ -116,11 +150,27 @@ export function Tabs({
       const rest = shown.filter((r) => r.address !== dragged).map((r) => r.address);
       const at = before === null ? rest.length : rest.indexOf(before);
       const beside = [rest[at - 1], rest[at]].filter((a) => a !== undefined);
-      if (!beside.some((a) => groups.get(a) === g)) loose.current.set(dragged, Date.now());
-      else loose.current.delete(dragged);
+      const out = !beside.some((a) => groups.get(a) === g);
+      setAway((was) => {
+        const now = new Map(was);
+        if (out) now.set(dragged, Date.now());
+        else now.delete(dragged);
+        return now;
+      });
     }
     reorder?.(dragged, before);
   };
+  if (along)
+    along.current = {
+      order: () => shown.map((r) => r.address),
+      step: (address, dir) => {
+        const order = shown.map((r) => r.address);
+        const i = order.indexOf(address);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= order.length) return;
+        dropped(address, dir > 0 ? (order[j + 1] ?? null) : order[j]);
+      },
+    };
   const tab = ({ address, pane }: { address: string; pane?: Pane }) => {
     const st = pane ? lens.status(pane) : 'quiet';
     const isOpen = open.includes(address);
@@ -142,11 +192,14 @@ export function Tabs({
         data-dragging={dragging === address ? '' : undefined}
         data-drop={mark?.address === address ? mark.side : undefined}
         draggable={!!reorder}
+        onPointerDown={reorder && (() => setHeld(shown.map((r) => r.address)))}
         onDragStart={
           reorder &&
           ((e) => {
             e.dataTransfer.setData('text/plain', '');
             e.dataTransfer.effectAllowed = 'move';
+            inDrag.current = true;
+            if (!held) setHeld(shown.map((r) => r.address));
             setDragging(address);
             onDragPane?.(address);
           })

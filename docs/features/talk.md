@@ -99,11 +99,16 @@ talk hue, a red that leans toward each theme's ink and stays apart from
 the alert red, like a browser's tab group:
 
 - *The strip.* The tabs of a group sit side by side inside one frame.
-  When a group forms, or a pane joins one, its tab is pulled next to
-  the group's earliest tab and the owner's order of everything else
-  holds; the pull is kept in the owner's order, so the tabs stay where
-  they are when the group ends. A tab dragged out of its frame is let
-  go until the next message of its group. Two groups next to each
+  When a group forms, or a pane joins one, its tab is drawn next to
+  the group's earliest tab and everything else keeps its place. The
+  pull is drawn only: the owner's order is theirs, nothing but their own
+  drag or `}` `{` writes it, and when the group ends the tabs are back
+  where the owner had them. `]` `[` and `}` `{` walk the strip as it is
+  drawn. Nothing moves under a pointer that holds a tab: from the press
+  to the release, or to the end of the drag, the strip keeps the order
+  it had, so the tab pressed is the tab dragged; a group that formed
+  meanwhile is drawn once the tab is let go. A tab dragged out of its
+  frame is let go until the next message of its group. Two groups next to each
   other keep air between their frames.
 - *The tiles.* Every open tile of a group is framed; two of them beside
   each other have the divider between them painted with the chain at

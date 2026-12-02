@@ -440,7 +440,9 @@ view, each live and typable. The page is the Android client's pane view:
   move the focused pane's tab one place. The order is kept in the
   browser: the dragged tabs come first in that order, every other pane
   follows in listing order, a new pane comes last, and a pane that goes
-  away takes its place back when the same address returns. The window
+  away takes its place back when the same address returns. A talk
+  group draws its tabs together without writing that order, and the
+  strip holds still under a pressed tab (see [talk](talk.md)). The window
   view keeps the host's order. **Drag a tab down onto the view** and it
   lays its pane out as a dragged header does (below): with one tile
   open, drop it on the right part of the screen for two columns or the
@@ -942,7 +944,7 @@ pane's cursor is a block). See [direct typing](direct.md).
 | `r` | fit again: this client's size, after another client sized the window |
 | `]` / `[` | next / previous pane: the tile, or with one tile open the strip's neighbour shown in it (window view: pane), coming round at either end; a parked pane is passed over |
 | `Ctrl+]` / `Ctrl+[`, `Cmd+]` / `Cmd+[` | the same from anywhere: the line, direct typing (which stays on) and the window view; never sent to the pane (see [direct typing](direct.md)) |
-| `}` / `{` | move the focused pane's tab one place right / left along the strip (or drag it); the order is kept in the browser |
+| `}` / `{` | move the focused pane's tab one place right / left along the strip as it is drawn (or drag it); the order is kept in the browser |
 | `1`–`4`, `l`, `=`, `x`, `F`, `z`, `w` | tiles: focus one, next arrangement, equal shares, close (the pane on its host, asking, where allowed), fit all, zoom (one pane alone, or the window's panes side by side; or double-click the header or the tab), the mirror layout |
 | `Enter` | tiles: with several open, the focused one alone (as `z`) |
 | `N` | name the focused pane: its alias, `a-z 0-9 -` up to 32, the name everywhere and an address for agents (`host/@name`); `Enter` saves, `Esc` leaves, empty takes it away (see [what a pane is called](#what-a-pane-is-called)) |
