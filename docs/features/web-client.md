@@ -36,7 +36,9 @@ nothing but the hub to talk to.
    main · 2 panes · mirror layout ▸`, that opens the
    [window view](#the-window-view). Under a window where you may type, a
    dim `+ pane` row splits it (beside on a wide pane, below on a tall
-   one) and opens the new pane; at the right of a host's line,
+   one) and opens the new pane; where there is more than one directory
+   to start it in, the row first asks which (see [new
+   panes](new-panes.md)). At the right of a host's line,
    `+ session` asks for a name and opens the new session's pane, on hosts
    whose agent allows it (see [new panes and sessions](new-panes.md)).
    An online host that lists nothing says so and how to change it: the
@@ -550,7 +552,11 @@ sequenceDiagram
   its glyph and name with the place dimmed after it. The focused pane
   and the open tiles are not listed. An entry the token or the host does
   not allow is dimmed with the reason, *read only* or *no sessions
-  here*. `+ pane` and `+ session` ask the hub and open the new pane
+  here*. `+ pane` opens the same question the list's row asks, *+ pane
+  in…*, where the host offers more than one directory: up to five, the
+  focused pane's own first and marked *here*, each in its directory's
+  colour, `1`–`5` or a click to pick and `Esc` to make nothing.
+  `+ pane` and `+ session` ask the hub and open the new pane
   beside the others; a pick asks nothing and becomes one more tile,
   focused. With four tiles open the menu's heading says *four open: a
   pick replaces <the focused pane>* and the pick swaps into the focused
@@ -913,7 +919,7 @@ pane's cursor is a block). See [direct typing](direct.md).
 | `p` | selector: go to a pane or window, or start a session on a host |
 | `I` / `o` | the [inbox](inbox.md): every pane that waits for you, oldest first, the parked ones last; `Enter` opens the selected one (and wakes it) / open the oldest waiting pane that is not parked |
 | `d` | minimise: park the focused tile's pane, or the selected row's, for [later](notifications.md#later); the tile leaves for the row above the keys and its tab for the row's, with `☾`, and no toast, flash or notification calls for it; a click on it there, opening it, typing, an answer or a mail wakes it; off on a read-only pane and on a host older than the mark. The window view: park or wake the focused cell's pane, whose cell stays |
-| `+` | the list: one more pane in the selected row's window; it opens. Tiles: the add menu |
+| `+` | the list: one more pane in the selected row's window; it opens. Where the host offers more than one directory the row asks *+ pane in…* first: `1`–`5` pick one, `↑` `↓` and `Enter` walk the list, `Esc` makes nothing. Tiles: the add menu |
 | `-` | tiles: minimise the focused tile, as `d` does; a click on its tab in the row, or its entry in the add menu, wakes it and brings it back; on the last tile the next awake pane takes the tile, or, with none, the view goes back to the list |
 | `S` | a new session on the selected row's host (or the first that allows it): a one-line form, `Enter` starts, `Esc` cancels |
 | `f` | fit: the host pane (window view: the window) follows the box |

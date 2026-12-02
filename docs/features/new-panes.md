@@ -11,8 +11,31 @@ allowed it, and **close a pane** where the owner allowed that too.
 type, a dim `+ pane` row; a click splits the window's active pane (or the
 first one you may type into) and opens the new pane. The split goes beside
 on a wide window and below on a tall one, as the host shows it. The new
-pane runs the host's shell in the source pane's directory; the command row
-then offers `claude` and the rest. Keyboard: `+` on a selected row.
+pane runs the host's shell; the command row then offers `claude` and the
+rest. Keyboard: `+` on a selected row.
+
+**Where it starts.** Where there is a choice to make, `+ pane` asks it
+first:
+
+```
++ pane in…
+  1 ▌ ~/src/app/docs    here
+  2 ▌ ~/src/other
+  3 ▌ ~/src/app
+  esc
+```
+
+Up to five directories, the pane being split standing in the first and
+marked *here*, the rest in the order their windows were last busy, each
+named once and drawn in its own [colour](colours.md). A
+click, `Enter` or the row's number makes the pane there; `Esc` makes
+nothing. The list is read from the listing the client already holds —
+the directories of the panes of that host you may type into — so
+nothing is asked of the hub to draw it and nothing is remembered
+anywhere. Where there is no choice — a host whose agent takes no
+directory, or a window whose writable panes all stand in one place —
+the row stays the single click it was, and the new pane opens where the
+source pane stands.
 
 **A new session.** At the right of a host's line, `+ session`, for hosts
 whose agent runs with `--allow-sessions`. It opens a one-line form for the
@@ -45,18 +68,28 @@ sequenceDiagram
     participant C as Client
     participant H as Hub
     participant A as Agent
-    C->>H: POST /v1/windows/{host}/{session}/{window}/panes {"direction": "v"}
-    H->>H: a pane in the window the principal may type into?
-    H->>A: split {pane, direction}
-    A->>A: split-window, copy a pane-level mark
+    C->>C: + pane → the directories this host is working in
+    C->>H: POST /v1/windows/{host}/{session}/{window}/panes {"direction": "v", "dir": "…"}
+    H->>H: a pane in the window the principal may type into? the directory's shape?
+    H->>A: split {pane, direction, path}
+    A->>A: the path resolves under a --preview root?
+    A->>A: split-window -c, copy a pane-level mark
     A-->>H: the new pane as listed
     H->>H: write grant covers its address? else kill-pane
     H-->>C: 201 {"pane": {...}}
     C->>C: open it
 ```
 
-The agent splits the pane with `split-window -d -c <its directory>`, so
-the host's focus stays where it was. A mark set on the source pane itself
+The agent splits the pane with `split-window -d -c <directory>`, so the
+host's focus stays where it was: the directory the request named, or the
+source pane's own when it named none. A directory a client names has to
+resolve under one of the agent's `--preview` roots, the same boundary
+that decides which directories a listing names to a client at all, and
+anything else is `bad_input` with nothing made. It reaches tmux as the
+argument of `-c`, never through a shell, and nothing is typed into any
+pane. A host whose agent takes a directory says so with `cwd` in
+`GET /v1/hosts`, so a client never believes a pane opened somewhere it
+did not. A mark set on the source pane itself
 is copied onto the new pane; a mark on the window or session already
 covers it (see [exposing panes](exposing-panes.md)). The hub then checks
 the principal's write grant against the new pane's address and, when it
@@ -121,6 +154,14 @@ sequenceDiagram
   as the host's user in a window the token may already write to: the same
   power as typing `tmux split-window` into that pane. The grant check on
   the new address keeps a one-pane token a one-pane token.
+- A client may start a pane only in a directory the owner already
+  consented to show it. The path is checked twice: the hub takes an
+  absolute, clean path of at most 1024 bytes and refuses one outright
+  where the agent does not say it takes one; the agent resolves it under
+  the preview roots, symbolic links followed, hidden directories refused
+  unless the owner allowed them. A refusal is the code `bad_input` and
+  nothing else, so a probe learns no more than the preview endpoints
+  already answer to the same token.
 - A new session is a shell where nothing was exposed, so it needs the
   owner's `--allow-sessions`, a write grant for the name, and it is
   marked by the agent where the owner can see it.
@@ -129,8 +170,9 @@ sequenceDiagram
   nothing attaches.
 - Caps: 8 panes per window, 32 live sessions per host started this way,
   one creation per two seconds per principal, a refused one included.
-- Every creation is audited on both sides: who, host, window or name,
-  result and the new pane's id; never a pane's content.
+- Every creation is audited on both sides: who, host, window or name, the
+  directory asked for, result and the new pane's id; never a pane's
+  content.
 - The undo, `kill-pane`, is the hub's alone and reaches only a pane the
   agent made within the last 30 seconds.
 - `last` tells a client that a session has no other pane, exposed or
