@@ -304,11 +304,46 @@ identifiers.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations from the plan, and why:
+
+- **`FitLayout` reads the layout as rigid and elastic cells**, which §2.2
+  describes in words but not in those terms: a pane with an ask is rigid
+  at it, a pane without one keeps what it has and gives or takes what
+  the asks need; a split along its own axis is elastic when any child is
+  (the slack goes there), across it when every child is. The rule that
+  came out of it is the one the plan asked for — the window is a
+  function of the asks, the layout and the unfitted panes' sizes, and
+  the same asks give the same window in any order.
+- **`GrowLayout`, `layoutCell.grow` and `layoutCell.shift` are gone**
+  with the loop that used them, along with their two unit tests. The
+  plan did not say to remove them; nothing else called them.
+- **`gofmt` realigned a struct's comment column in `internal/agent/
+  agent.go`.** The file was not gofmt-clean on `main` (`make lint` runs
+  `go vet`, not `gofmt`), so writing it back formatted it. Whitespace
+  only.
+- **No state diagram was replaced in `docs/features/web-client.md`**:
+  the page has none. The prose says it instead, and the plan's own §2.1
+  diagram records the fault.
+- **A pane-scope fit now almost never answers `held`**, because the pane
+  asked for last gets its ask by construction; the flag earns its keep
+  at window scope (the floor forcing a larger window) and for older
+  agents' clients. Test 11 therefore pins it at window scope. The
+  tile's *held* for a pane a later sibling's fit moved is still the
+  client's own reading, which is what the guideline says.
+- **Test 5 (no secret in any answer or log)** is the suite's own
+  `TestSec15_NoSecretInAnyLog`, which searches every log of the run for
+  every secret it made; test 236 adds that both audit lines carry
+  `held=true` once and nothing else.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+[Run 20261202-171627-abc2cd3](https://github.com/notmarkopadjen/muxway/issues/378):
+**passed**, 333 tests, 0 failed, at `abc2cd3` (the commits after it are
+comments and this page). The run holds the logs of every component, the
+browser specs' screenshots — `140-sync-no-answer.png`,
+`140-font-floor.png`, `99-held.png` among them — and their traces.
