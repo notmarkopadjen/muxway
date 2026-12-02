@@ -10,6 +10,7 @@ import {
   sendInput,
   typeLine,
   useAllPanes,
+  usePanesFetchedAt,
   useChanges,
   useHosts,
   useInput,
@@ -106,6 +107,17 @@ import {
 } from '../api/desk';
 import { setLastPlace, setTabOrder as keepTabOrder } from '../settings';
 import { forgetMade, madeLast } from '../term/made';
+import {
+  follow,
+  identityOf,
+  keep,
+  learn,
+  noTiles,
+  rekey,
+  sameIdentity,
+  type Identity,
+  type Tiles as Following,
+} from '../term/follow';
 
 // Tiles as they were, kept across the navigation a change of count makes:
 // the tiles a zoom came from, to go back to, and what a closed tile left.
@@ -136,19 +148,6 @@ const HOLD_FRAME_MS = 3000;
 // by pane: an address is a position, and the host renumbers panes when
 // one closes, so a frame is used only for the pane it was taken from.
 const frames = new Map<string, PaneContent>();
-
-// Which pane a tile shows: the host's id, with the hub the pane came
-// from. A tile learns it from the listing when it opens (or from its
-// first frame when the listing has no entry yet) and keeps it: a frame
-// of any other pane is never drawn in it.
-export interface Identity {
-  hub?: string;
-  host: string;
-  pane_id: string;
-}
-export const identityOf = (p: Pane): Identity => ({ hub: p.hub, host: p.host, pane_id: p.pane_id });
-const sameIdentity = (a: Identity, b: Identity) =>
-  (a.hub ?? '') === (b.hub ?? '') && a.host === b.host && a.pane_id === b.pane_id;
 
 // How long the CRT warm-up plays over a tile once its first frame is in.
 const WARMUP_MS = 600;
@@ -340,25 +339,30 @@ function Tile(props: TileProps) {
   const box = useRef<HTMLDivElement>(null);
   // A frame is the tile's own when it is its pane's. Without an identity
   // yet, the first frame names the pane.
+  // Only a frame fetched since the tile opened says so: one the page
+  // kept for the address may be of the pane that sat there before the
+  // host renumbered the window, or of one that is gone.
+  const [born] = useState(() => Date.now());
+  const fetched = pane.dataUpdatedAt >= born;
   const learnt = useRef<Identity | null>(null);
   const identity = props.identity ?? learnt.current;
   const mine = (f: PaneContent | undefined): f is PaneContent =>
     !!f && (!identity || sameIdentity(identityOf(f.pane), identity));
   useEffect(() => {
-    if (!props.identity && !learnt.current && pane.data)
+    if (!props.identity && !learnt.current && pane.data && fetched)
       learnt.current = identityOf(pane.data.pane);
-  }, [props.identity, pane.data]);
+  }, [props.identity, pane.data, fetched]);
   const data = mine(pane.data) ? pane.data : undefined;
   const p = data?.pane;
-  // The first frame drawn confirms which pane this is.
+  // The first frame fetched and drawn confirms which pane this is.
   const { onIdentity } = props;
   const confirmed = useRef(false);
   useEffect(() => {
-    if (p && !confirmed.current) {
+    if (p && fetched && !confirmed.current) {
       confirmed.current = true;
       onIdentity(identityOf(p));
     }
-  }, [p, onIdentity]);
+  }, [p, fetched, onIdentity]);
   const stranger = !!pane.data && !data;
   const { onStranger } = props;
   useEffect(() => {
@@ -1012,29 +1016,30 @@ function WindowFit({
   return null;
 }
 
-function Tiles({ addresses }: { addresses: string[] }) {
+function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) {
   const n = addresses.length;
   const several = n > 1;
   const navigate = useNavigate();
   const toast = useToast();
   const all = useAllPanes(true);
-  // Which pane each tile is for, learnt from the listing when the tile
+  // Which pane each tile is for (`tiles`, the view's and not this
+  // mount's: see term/follow), learnt from the listing when the tile
   // opens; the tiles follow their panes when the host renumbers them,
-  // and close when their pane is in no listing while its host is.
-  const identities = useRef(new Map<string, { id: Identity; confirmed: boolean }>());
-  // The tiles whose read found no pane at their address: the listing
+  // and close when their pane is in no listing while its host is. A tile
+  // whose read found no pane at its address is `missing`: the listing
   // says whether the pane moved or is gone.
-  const missing = useRef(new Set<string>());
   const [missingTick, setMissingTick] = useState(0);
   const strangerAt = useRef(0);
   const listed = all.data;
+  // When the listing was last fetched, the same or not: one fetched since
+  // a tile opened speaks for that tile.
+  const listedAt = usePanesFetchedAt();
+  const fresh = (a: string) =>
+    (queryClient.getQueryState(keys.panesOf(splitAddress(a).hub))?.dataUpdatedAt ?? 0) >
+    (tiles.opened.get(a) ?? Infinity);
+  useEffect(() => keep(tiles, addresses, Date.now()), [addresses]);
   useEffect(() => {
-    if (!listed) return;
-    for (const a of addresses) {
-      if (identities.current.has(a)) continue;
-      const e = listed.find((q) => q.address === a);
-      if (e) identities.current.set(a, { id: identityOf(e), confirmed: false });
-    }
+    if (listed) learn(addresses, tiles.known, listed, fresh);
   }, [listed, addresses]);
   const [focusedIndex, setFocusedIndex] = useState(() => {
     const at = focusNext ? addresses.indexOf(focusNext) : -1;
@@ -1217,93 +1222,34 @@ function Tiles({ addresses }: { addresses: string[] }) {
     go(rest);
   };
   // The listing moved or lost a tile's pane: the tile goes with it, or
-  // goes. A pane in no listing is gone when its read found no pane at
-  // the address, or when its host is listed without it (another pane
-  // sits at the address now). That holds for a pane a frame confirmed;
-  // an identity the listing alone gave may have come from a listing a
-  // second stale, so a later listing naming another pane at the address
-  // corrects it rather than closing a tile just opened. A tile whose
-  // pane the view never knew goes on its read alone, as before.
+  // goes (term/follow has the rules). What the pass learnt is kept in the
+  // view before the route changes, so the tiles mounted for the new route
+  // are told which panes they are for.
   useEffect(() => {
     if (!listed) return;
-    // One pass over the tiles, one route for all of them: a kill both
-    // takes a pane away and renumbers its neighbours, and two moves made
-    // one after the other would undo each other.
-    const next: string[] = [];
-    const gone: string[] = [];
-    const moved = new Map<string, { id: Identity; confirmed: boolean }>();
-    let changed = false;
-    for (const a of addresses) {
-      const entry = identities.current.get(a);
-      if (!entry) {
-        if (missing.current.has(a)) {
-          gone.push(a);
-          changed = true;
-        } else next.push(a);
-        continue;
-      }
-      const { id, confirmed } = entry;
-      const now = listed.find((q) => sameIdentity(identityOf(q), id));
-      if (!confirmed) {
-        const at = listed.find((q) => q.address === a);
-        if (at && !sameIdentity(identityOf(at), id))
-          identities.current.set(a, { id: identityOf(at), confirmed: false });
-        else if (!at && !now && missing.current.has(a)) {
-          gone.push(a);
-          changed = true;
-          continue;
-        }
-        next.push(a);
-        continue;
-      }
-      if (now && now.address !== a) {
-        // Another tile is already this pane, where it went: the key is a
-        // stale one from a route the view changed itself (a pane split
-        // beside an open one, a swap), and the pane here is the listing's.
-        const holder = identities.current.get(now.address);
-        if (addresses.includes(now.address) && holder && sameIdentity(holder.id, id)) {
-          const at = listed.find((q) => q.address === a);
-          if (at) identities.current.set(a, { id: identityOf(at), confirmed: false });
-          else identities.current.delete(a);
-          next.push(a);
-          continue;
-        }
-        identities.current.delete(a);
-        missing.current.delete(a);
-        moved.set(now.address, entry);
-        next.push(now.address);
-        changed = true;
-        continue;
-      }
-      const hostListed = listed.some((q) => (q.hub ?? '') === (id.hub ?? '') && q.host === id.host);
-      if (!now && (hostListed || missing.current.has(a))) {
-        gone.push(a);
-        changed = true;
-        continue;
-      }
-      next.push(a);
+    const f = follow(addresses, tiles.known, tiles.missing, listed, fresh);
+    tiles.known = f.known;
+    tiles.missing = f.missing;
+    if (!f.changed) return;
+    for (const [to, was] of f.from) {
+      const at = tiles.opened.get(was);
+      if (at !== undefined) tiles.opened.set(to, at);
     }
-    if (!changed) return;
-    for (const a of gone) {
-      identities.current.delete(a);
-      missing.current.delete(a);
-      toast.push({ kind: 'gone', title: `${a} is gone` });
-    }
-    for (const [a, e] of moved) identities.current.set(a, e);
-    const rest = [...new Set(next)];
+    for (const a of f.gone) toast.push({ kind: 'gone', title: `${a} is gone` });
+    const rest = f.route;
     if (!rest.length) {
       navigate({ to: '/' });
       return;
     }
-    if (gone.length === 1 && layout === 'custom' && rest.length > 1)
+    if (f.gone.length === 1 && layout === 'custom' && rest.length > 1)
       carried = {
         panes: rest,
         layout,
-        custom: prune(shape, addresses.indexOf(gone[0])),
+        custom: prune(shape, addresses.indexOf(f.gone[0])),
         weights: {},
       };
     void go(rest);
-  }, [listed, addresses, missingTick]);
+  }, [listed, listedAt, addresses, missingTick]);
   // A parked pane's tile leaves the arrangement, as a closed one; its tab
   // is the row's. The last tile makes way: the next awake pane of the
   // strip takes it, or, with none, the view goes back to the list, the
@@ -1670,13 +1616,8 @@ function Tiles({ addresses }: { addresses: string[] }) {
     // would name one pane twice is not taken. The tiles' identities move
     // with their panes, so a later renumbering finds each tile's own.
     if (new Set(next).size === next.length && next.join() !== addresses.join()) {
-      const moved = addresses.map((a, i) => [next[i], identities.current.get(a)] as const);
-      for (const a of addresses) {
-        identities.current.delete(a);
-        missing.current.delete(a);
-      }
       // The host named the panes by id in its answer: these are confirmed.
-      for (const [a, e] of moved) if (e) identities.current.set(a, { ...e, confirmed: true });
+      rekey(tiles, addresses, next, true);
       navigate({ to: '/p/$', params: { _splat: routeFor(next) }, replace: true });
     }
   };
@@ -2111,7 +2052,7 @@ function Tiles({ addresses }: { addresses: string[] }) {
         onFocus={() => setFocusedIndex(i)}
         onClose={() => closeTile(a)}
         onGone={() => {
-          missing.current.add(a);
+          tiles.missing.add(a);
           setMissingTick((t) => t + 1);
           void qc.invalidateQueries({ queryKey: keys.panesOf() });
         }}
@@ -2122,8 +2063,8 @@ function Tiles({ addresses }: { addresses: string[] }) {
           strangerAt.current = Date.now();
           void qc.invalidateQueries({ queryKey: keys.panesOf() });
         }}
-        identity={identities.current.get(a)?.id}
-        onIdentity={(id) => identities.current.set(a, { id, confirmed: true })}
+        identity={tiles.known.get(a)?.id}
+        onIdentity={(id) => tiles.known.set(a, { id, confirmed: true })}
         onMinimise={() => minimise(a)}
         hostParks={hostParks(a)}
         hostCloses={hostCloses(a)}
@@ -2263,6 +2204,8 @@ function Tiles({ addresses }: { addresses: string[] }) {
               const kept = addresses.map(
                 (x, i) => (ids[i] && list.find((q) => q.pane_id === ids[i])?.address) || x,
               );
+              // What is known of each tile goes with it.
+              rekey(tiles, addresses, kept, false);
               if (kept.length < MAX_TILES) {
                 focusNext = a;
                 go([...kept.filter((x) => x !== a), a]);
@@ -2475,6 +2418,9 @@ function Tiles({ addresses }: { addresses: string[] }) {
 export function PanePage() {
   const { _splat: splat = '' } = useParams({ strict: false });
   const parsed = useMemo(() => parseRoute(splat), [splat]);
+  // What the view knows about its tiles outlives a change in their
+  // number, which mounts them anew.
+  const [tiles] = useState(noTiles);
   if ('error' in parsed) {
     return (
       <div className="mx-empty mx-bad" data-testid="pane-error">
@@ -2482,5 +2428,5 @@ export function PanePage() {
       </div>
     );
   }
-  return <Tiles key={parsed.addresses.length} addresses={parsed.addresses} />;
+  return <Tiles key={parsed.addresses.length} addresses={parsed.addresses} tiles={tiles} />;
 }

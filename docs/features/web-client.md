@@ -464,7 +464,15 @@ view, each live and typable. The page is the Android client's pane view:
   frame arrives. When the host renumbers a tile's pane, the tile
   **follows it** to its new address (the route changes, the focus and
   the arrangement stay); when the pane is gone, the tile closes with a
-  word, and no other tile changes pane.
+  word, and no other tile changes pane: one pane killed closes one
+  tile. What says which pane a tile is for is something fetched since
+  the tile opened: a frame, a listing, or the host's answer to a fit. A
+  tile added to a view that already held a listing takes that listing's
+  word provisionally, and the next listing settles it; a frame the page
+  kept for an address says nothing, since it may be of the pane that
+  sat there before. All of this belongs to the pane view and not to one
+  layout of its tiles, so it is still known after the number of tiles
+  changes (the rules are `web/src/term/follow.ts`).
 - **Tiles** share the area in one of the Android arrangements: two panes
   have a `row` and a `column`; three add `main-left` (a main pane with
   the others stacked beside it) and `main-top`; four add a `grid`. `▦`,
