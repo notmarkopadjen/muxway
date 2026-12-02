@@ -201,11 +201,41 @@ environment. Nothing of a real machine.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Three deviations, all found while writing the tests:
+
+1. **The directories are the host's, not the window's.** The plan read
+   as though the choice belonged to the window being split. It does not:
+   a pane may start in any directory the client was told about on that
+   host, so a window whose own panes stand outside the roots offers them
+   too.
+2. **The first row is always *here*.** Where the client was told no
+   directory for the source pane, *here* is drawn as `where it stands`
+   with no path and splits without a `dir`. Without it the question
+   would have taken away the one answer `+ pane` always had.
+3. **`dir` is read as a pointer on the hub**, so `"dir": ""` is
+   `bad_input` rather than silently the old behaviour. `null` is as if
+   absent.
+
+The second of these made `+ pane` ask in four browser specs that made a
+pane from a pane standing outside the roots (90, 98, 105, 134); each now
+picks *here*, which is what they always meant.
 
 ## Test run
 
-To be linked once the suite has run.
+[Run 20261202-140258-4f3e4d2](https://github.com/notmarkopadjen/muxway/issues/376):
+327 tests, 0 failed, at `4f3e4d2`, with the three screenshots of the
+question — the list under `+ pane`, the pane standing where it was
+picked, and the same question inside the add menu.
+
+Two earlier full runs failed and neither was this feature's doing. The
+first lost spec 63, which fails the same way on `main` when it is run
+alone (a fraction compared against a 0.001 bound), and spec 136 behind
+it. The second lost ten specs to two panes left alive in `work:1` after
+a kill through the test's control server did not land under load; spec
+139 now polls the listing until the panes it made are gone, and asks
+again for any that are not, so it cannot be the spec that leaves one.
