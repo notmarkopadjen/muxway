@@ -168,3 +168,46 @@ func TestCwdFor(t *testing.T) {
 		t.Errorf("without roots: %q", got)
 	}
 }
+
+// The directory a split may name: under a root, resolved; anything else
+// refused with the one code, and no roots means no directory at all.
+func TestSplitDir(t *testing.T) {
+	root, _, other := listingRoot(t)
+	a := &Agent{cfg: Config{Preview: []string{root}}}
+	docs := filepath.Join(root, "docs")
+	src := tmux.Pane{Command: "bash", Path: docs}
+	for _, c := range []struct{ path, want, code string }{
+		{"", "", ""},
+		{root, root, ""},
+		{docs, docs, ""},
+		{filepath.Join(root, "link-in"), docs, ""},
+		{other, "", wire.ErrBadInput},
+		{filepath.Join(root, "link-out"), "", wire.ErrBadInput},
+		{filepath.Join(root, ".git"), "", wire.ErrBadInput},
+		{filepath.Join(root, "notes.md"), "", wire.ErrBadInput},
+		{filepath.Join(root, "nothere"), "", wire.ErrBadInput},
+		{"plans", "", wire.ErrBadInput},
+		{docs + "/../..", "", wire.ErrBadInput},
+		{docs + "/", "", wire.ErrBadInput},
+		{"~", "", wire.ErrBadInput},
+		{"docs\x00", "", wire.ErrBadInput},
+		{"/" + strings.Repeat("d", wire.MaxPathBytes), "", wire.ErrBadInput},
+	} {
+		dir, code := a.splitDir(src, c.path)
+		if dir != c.want || code != c.code {
+			t.Errorf("%q: %q %q, want %q %q", c.path, dir, code, c.want, c.code)
+		}
+	}
+	// A pane whose directory is unknown, and an agent with no roots: a
+	// split may name nothing.
+	if _, code := a.splitDir(tmux.Pane{Command: "bash"}, docs); code != wire.ErrBadInput {
+		t.Errorf("without the source's own directory: %q", code)
+	}
+	none := &Agent{}
+	if _, code := none.splitDir(src, docs); code != wire.ErrBadInput {
+		t.Errorf("without roots: %q", code)
+	}
+	if dir, code := none.splitDir(src, ""); dir != "" || code != "" {
+		t.Errorf("without roots and without a directory: %q %q", dir, code)
+	}
+}

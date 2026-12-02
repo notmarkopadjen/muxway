@@ -46,13 +46,22 @@ func (h *Hub) handleSplit(w http.ResponseWriter, r *http.Request, t Principal) {
 	host, session, window := r.PathValue("host"), r.PathValue("session"), r.PathValue("window")
 	var in struct {
 		Direction string `json:"direction"`
+		// Dir, a directory of the host, is where the new pane starts; the
+		// agent resolves it under its preview roots. Absent: the source
+		// pane's own directory, as a split has always done. Present, it
+		// is a path: an empty one is a client's mistake, not a shrug.
+		Dir *string `json:"dir"`
 	}
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	if !wire.ValidDirection(in.Direction) {
+	if !wire.ValidDirection(in.Direction) || (in.Dir != nil && !wire.ValidAbsPath(*in.Dir)) {
 		fail(w, http.StatusBadRequest, "bad_input")
 		return
+	}
+	dir := ""
+	if in.Dir != nil {
+		dir = *in.Dir
 	}
 	if !hostName.MatchString(host) || !t.canSeeHost(host) || !nameSeg.MatchString(session) || !nameSeg.MatchString(window) {
 		fail(w, http.StatusNotFound, "not_found")
@@ -92,6 +101,9 @@ func (h *Hub) handleSplit(w http.ResponseWriter, r *http.Request, t Principal) {
 		}
 	}
 	attrs := []any{"token", t.ID, "method", t.Method, "host", host, "session", session, "window", window, "direction", in.Direction}
+	if dir != "" {
+		attrs = append(attrs, "dir", dir)
+	}
 	if !found {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -101,7 +113,14 @@ func (h *Hub) handleSplit(w http.ResponseWriter, r *http.Request, t Principal) {
 		fail(w, http.StatusForbidden, "read_only")
 		return
 	}
-	resp, err := a.request(r.Context(), wire.Request{Op: wire.OpSplit, Actor: t.ID, Pane: src.PaneID, Direction: in.Direction})
+	// An agent older than this would ignore the directory and open the
+	// pane where the source stands: a client is told no instead.
+	if dir != "" && !a.takesCwd(r.Context()) {
+		h.log.Info("audit split", append(attrs, "result", "bad_input")...)
+		fail(w, http.StatusBadRequest, "bad_input")
+		return
+	}
+	resp, err := a.request(r.Context(), wire.Request{Op: wire.OpSplit, Actor: t.ID, Pane: src.PaneID, Direction: in.Direction, Path: dir})
 	a.forget()
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "host_offline")

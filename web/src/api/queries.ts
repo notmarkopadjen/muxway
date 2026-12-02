@@ -752,17 +752,20 @@ export function resizePane(address: string, body: Resize): Promise<{ pane: Pane;
 }
 
 // splitWindow asks the host for one more pane in a window, beside ("h") or
-// below ("v") the pane it is split from; the answer is the new pane.
+// below ("v") the pane it is split from; the answer is the new pane. With
+// dir, an absolute path of the host under its preview roots, the new pane
+// starts there instead of where the pane it is split from stands.
 export function splitWindow(
   host: string,
   session: string,
   window: number,
   direction: 'h' | 'v',
   hub?: string,
+  dir?: string,
 ): Promise<{ pane: Pane }> {
   return api<{ pane: Pane }>(`/v1/windows/${host}/${session}/${window}/panes`, {
     method: 'POST',
-    body: JSON.stringify({ direction }),
+    body: JSON.stringify(dir ? { direction, dir } : { direction }),
     hub: hub ? originOfHub(hub) : undefined,
   }).then((r) => ({ pane: claim(joinAddress(hub, r.pane.address), r.pane) }));
 }

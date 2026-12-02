@@ -74,11 +74,16 @@ test('98 new pane: + pane splits the window and opens the new pane; + on a selec
     'data-address',
     `${HOST}/work/1.0`,
   );
+  // The selected row's pane stands outside the host's preview roots and
+  // the host has a directory to offer, so `+` asks where (spec 139):
+  // `1` is *here*, where the pane being split stands.
+  await page.keyboard.press('+');
+  await expect(page.getByTestId('where')).toBeVisible();
   const [res2] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.keyboard.press('+'),
+    page.keyboard.press('1'),
   ]);
   expect(res2.status()).toBe(201);
   const made2 = ((await res2.json()) as { pane: { address: string; pane_id: string } }).pane;

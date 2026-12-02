@@ -118,6 +118,7 @@ export interface Host {
   ask?: boolean; // the agent takes answers to questions
   mail?: boolean; // the agent holds mail for its panes
   dir?: boolean; // the agent lists directories under its roots for writers
+  cwd?: boolean; // a split may name the directory the new pane starts in
   later?: boolean; // the agent parks panes for later
   rename?: boolean; // the agent names panes for writers
   hub?: string; // as on a pane

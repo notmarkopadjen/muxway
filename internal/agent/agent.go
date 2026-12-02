@@ -417,6 +417,7 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		resp.Inbox = a.cfg.Inbox != ""
 		resp.Preview = len(a.cfg.Preview) > 0
 		resp.Dir = resp.Preview
+		resp.Cwd = resp.Preview
 		resp.Ask = true
 		resp.Mailbox = true
 		resp.Later = true
@@ -842,7 +843,10 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) string {
 
 // split puts one more pane beside or below a writable one, up to eight in
 // the window. The new pane is answered as listed, exposed or not, so the
-// hub can judge it.
+// hub can judge it. A request may name the directory it starts in: an
+// absolute path, which has to resolve under one of the owner's preview
+// roots, the same boundary that decides which directories a listing
+// names at all. Without one the new pane starts where the source stands.
 func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string) {
 	if !wire.ValidDirection(req.Direction) {
 		return nil, wire.ErrBadInput
@@ -853,6 +857,10 @@ func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string
 	}
 	if p.Mode != tmux.ModeWrite {
 		return nil, wire.ErrReadOnly
+	}
+	dir, code := a.splitDir(p, req.Path)
+	if code != "" {
+		return nil, code
 	}
 	panes, err := a.list(ctx)
 	if err != nil {
@@ -867,7 +875,7 @@ func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string
 	if n >= wire.MaxPanesPerWindow {
 		return nil, wire.ErrTooMany
 	}
-	id, err := a.tmux.Split(ctx, p.PaneID, req.Direction == "h")
+	id, err := a.tmux.Split(ctx, p.PaneID, req.Direction == "h", dir)
 	if err != nil {
 		return nil, wire.ErrTmux
 	}
@@ -1275,6 +1283,11 @@ func (a *Agent) audit(req wire.Request, code string, extra ...any) {
 	}
 	if req.Direction != "" {
 		attrs = append(attrs, "direction", req.Direction)
+	}
+	// The directory a split was asked for: a path of this host, as the
+	// preview's own audit records one, never anything from a pane.
+	if req.Op == wire.OpSplit && req.Path != "" {
+		attrs = append(attrs, "dir", req.Path)
 	}
 	if req.Name != "" {
 		attrs = append(attrs, "name", req.Name)

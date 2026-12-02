@@ -218,6 +218,14 @@ button:disabled {
   border: 0;
   border-top: 1px solid var(--mx-ink-faint);
 }
+/* The same list inside the add menu: the menu gives it its own room. */
+.mx-menu .mx-where {
+  margin: 0;
+  padding: 4px 10px;
+}
+.mx-menu .mx-where-row {
+  padding: 0;
+}
 .mx-add-menu {
   max-height: 70vh;
   overflow: hidden auto;

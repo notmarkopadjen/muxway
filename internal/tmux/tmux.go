@@ -806,13 +806,17 @@ func (s Server) CurrentPath(ctx context.Context, paneID string) (string, error) 
 }
 
 // Split makes one more pane out of paneID's room, beside it or below,
-// in the same directory, without taking the host's focus. A mark set on
-// the pane itself goes onto the new one; one on the window or session
-// covers it already. Returns the new pane's id.
-func (s Server) Split(ctx context.Context, paneID string, beside bool) (string, error) {
-	dir, err := s.CurrentPath(ctx, paneID)
-	if err != nil {
-		return "", err
+// without taking the host's focus. The new pane starts in dir, or in the
+// source pane's own directory when dir is empty. A mark set on the pane
+// itself goes onto the new one; one on the window or session covers it
+// already. Returns the new pane's id.
+func (s Server) Split(ctx context.Context, paneID string, beside bool, dir string) (string, error) {
+	if dir == "" {
+		d, err := s.CurrentPath(ctx, paneID)
+		if err != nil {
+			return "", err
+		}
+		dir = d
 	}
 	args := []string{"split-window", "-d", "-t", paneID, "-P", "-F", "#{pane_id}"}
 	if dir != "" {

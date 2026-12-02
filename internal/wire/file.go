@@ -110,6 +110,29 @@ func ValidPath(path string) bool {
 	return !strings.ContainsFunc(path, func(r rune) bool { return r < 0x20 || r == 0x7f })
 }
 
+// ValidAbsPath says whether a path names one place on the host without
+// being resolved: absolute, of the shape ValidPath takes, with no empty
+// segment and no `.` or `..` segment, and no trailing slash but for the
+// root itself. A client sends one when it names a directory it was told
+// about, so one path is one shape.
+func ValidAbsPath(path string) bool {
+	if !strings.HasPrefix(path, "/") || !ValidPath(path) {
+		return false
+	}
+	if path == "/" {
+		return true
+	}
+	if strings.HasSuffix(path, "/") {
+		return false
+	}
+	for _, seg := range strings.Split(path[1:], "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // ValidFile says whether data is what its type claims: a known binary
 // type must sniff as itself, a known text type must be UTF-8 without
 // control bytes but tab, newline and return, and JSON must parse. Any

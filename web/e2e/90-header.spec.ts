@@ -126,6 +126,10 @@ test('90 + splits the focused pane and opens the new one beside it', async ({
   await expect(page.getByTestId('add-menu')).toBeVisible();
   await shot(page, info, '90-add');
   await page.getByTestId('add-split').click();
+  // The focused pane stands outside the host's preview roots, so the
+  // menu asks where the new one starts (spec 139): *here*, the first
+  // row, is beside it, as this spec has always meant.
+  await page.getByTestId('where-dir').first().click();
   await expect(page.getByTestId('tile')).toHaveCount(2, { timeout: 8000 });
   const made = (await page.getByTestId('tile').nth(1).getAttribute('data-pane'))!;
   expect(made).toMatch(new RegExp(`^${HOST}/work/1\\.1$`));

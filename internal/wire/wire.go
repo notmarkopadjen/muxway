@@ -81,7 +81,8 @@ type Request struct {
 	Ext  string `json:"ext,omitempty"`
 	Data []byte `json:"data,omitempty"`
 	// Path of a file to preview, as a pane printed it; or of a change to
-	// diff, as the status listed it.
+	// diff, as the status listed it; or, with a split, the directory the
+	// new pane starts in, which the agent resolves under its roots.
 	Path string `json:"path,omitempty"`
 	// Choice, with answer, is the answer picked among the question's choices.
 	Choice string `json:"choice,omitempty"`
@@ -203,8 +204,10 @@ type Response struct {
 	Binary  bool     `json:"binary,omitempty"`
 	Cut     bool     `json:"cut,omitempty"`
 	// Dir, with a list, says the agent lists directories under its roots;
-	// Listing is one of them.
+	// Listing is one of them. Cwd says a split may name the directory the
+	// new pane starts in, under the same roots.
 	Dir     bool     `json:"dir,omitempty"`
+	Cwd     bool     `json:"cwd,omitempty"`
 	Listing *Listing `json:"listing,omitempty"`
 	// Rename, with a list, says the agent names panes for writers.
 	Rename bool `json:"rename,omitempty"`

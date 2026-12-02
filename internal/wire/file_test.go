@@ -2,6 +2,7 @@ package wire
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -134,6 +135,22 @@ func TestNamedExt(t *testing.T) {
 	for ext, typ := range map[string]string{"png": "image/png", "jpeg": "image/jpeg", "jpg": "image/jpeg", "pcap": "", "": ""} {
 		if got := FileTypeByExt(ext); got != typ {
 			t.Errorf("FileTypeByExt(%q) = %q, want %q", ext, got, typ)
+		}
+	}
+}
+
+// One place of the host, in one shape: absolute, clean, bounded.
+func TestValidAbsPath(t *testing.T) {
+	for _, p := range []string{"/", "/home/alice", "/home/alice/src/app", "/a b/it's", "/ünï"} {
+		if !ValidAbsPath(p) {
+			t.Errorf("%q refused", p)
+		}
+	}
+	for _, p := range []string{"", ".", "docs", "home/alice", "/home/alice/", "/home//alice",
+		"/home/alice/.", "/home/alice/..", "/../etc", "/home/\x00", "/home/\n", "~", "~/src",
+		"/" + strings.Repeat("d", MaxPathBytes)} {
+		if ValidAbsPath(p) {
+			t.Errorf("%q taken", p)
 		}
 	}
 }
