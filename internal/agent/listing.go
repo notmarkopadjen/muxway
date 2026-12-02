@@ -100,6 +100,25 @@ func (a *Agent) cwdFor(p tmux.Pane) string {
 	return dir
 }
 
+// splitDir is the directory a new pane starts in: the one the request
+// named, resolved under the roots as a preview is, or nothing at all
+// when it named none, which leaves the new pane where its source
+// stands. A path the roots do not cover is the one code, as every
+// refusal here is.
+func (a *Agent) splitDir(src tmux.Pane, path string) (string, string) {
+	if path == "" {
+		return "", ""
+	}
+	if len(a.cfg.Preview) == 0 || !wire.ValidAbsPath(path) {
+		return "", wire.ErrBadInput
+	}
+	dir, err := resolveDir(a.cfg.Preview, a.cfg.PreviewHidden, src.Path, "", path)
+	if err != nil {
+		return "", wire.ErrBadInput
+	}
+	return dir, ""
+}
+
 // listDir answers the entries of a directory for a writer of a pane,
 // with the resolved directory for the audit log, or a code. Every
 // refusal is the one code.

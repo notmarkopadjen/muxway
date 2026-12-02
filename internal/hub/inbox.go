@@ -47,7 +47,7 @@ func textFlags(v hostView) string {
 	for _, x := range []struct {
 		on   bool
 		name string
-	}{{v.Sessions, "sessions"}, {v.Close, "close"}, {v.Preview, "preview"}, {v.Repeat, "repeat"}, {v.Ask, "ask"}, {v.Mail, "mail"}, {v.Later, "later"}, {v.Dir, "dir"}, {v.Rename, "rename"}, {v.Keys == 2, "keys2"}} {
+	}{{v.Sessions, "sessions"}, {v.Close, "close"}, {v.Preview, "preview"}, {v.Repeat, "repeat"}, {v.Ask, "ask"}, {v.Mail, "mail"}, {v.Later, "later"}, {v.Dir, "dir"}, {v.Cwd, "cwd"}, {v.Rename, "rename"}, {v.Keys == 2, "keys2"}} {
 		if x.on {
 			f = append(f, x.name)
 		}

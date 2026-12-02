@@ -79,19 +79,5 @@ func ValidName(name string) bool {
 // never resolved, opened or sent to a host, but it is kept, so it is
 // kept in one shape only.
 func ValidPath(path string) bool {
-	if !strings.HasPrefix(path, "/") || !wire.ValidPath(path) {
-		return false
-	}
-	if path == "/" {
-		return true
-	}
-	if strings.HasSuffix(path, "/") {
-		return false
-	}
-	for _, seg := range strings.Split(path[1:], "/") {
-		if seg == "" || seg == "." || seg == ".." {
-			return false
-		}
-	}
-	return true
+	return wire.ValidAbsPath(path)
 }
