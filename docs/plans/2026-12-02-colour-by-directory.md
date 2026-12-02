@@ -427,6 +427,17 @@ plan above is written to those answers.
   the tab as text, which changed what a tab *says*; spec 74 caught it.
   It is a `::before` of the tab now, so a tab's text is still its pane's
   name, and the colour rides on `data-colour` and a CSS variable.
+- **Two run directories may share an entry.** The browser spec asked
+  that the two directories it makes carry two different hues, which one
+  run in twelve fails by the table's own arithmetic. It asks each
+  heading for its own path's entry instead; that two *fixed* paths
+  differ is the unit tests' business.
+- **The suite's watchdog was raised to an hour.** The run before this
+  work took 1796 seconds of the 1800 the `go test -timeout` allowed, so
+  it had twelve seconds left; the first run with this feature's five
+  tests reached the watchdog and died with no result for the tests it
+  had not reached. The watchdog is there for a hung test, not as a
+  budget, so `scripts/e2e.sh` now allows an hour.
 - **The browser spec hands the window back.** Spec 138 opens a tile and
   the window view, so it ends with `atRest(request, 'work:0')`, as the
   other specs that size a window do; without it the specs after it

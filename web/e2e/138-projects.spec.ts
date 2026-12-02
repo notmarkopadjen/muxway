@@ -79,9 +79,10 @@ test.describe(() => {
       const side = groupOf(page, SIDE);
       await expect(docs).toHaveCount(1, { timeout: 15_000 });
       await expect(side).toHaveCount(1);
-      // Each heading carries its own directory's colour, and two
-      // directories are two colours.
-      expect(colourOfPath(DOCS)).not.toBe(colourOfPath(SIDE));
+      // Each heading carries its own directory's colour. (Whether these
+      // two run directories fall on two entries is the table's business:
+      // one path in twelve shares another's, which the unit tests cover
+      // with fixed paths.)
       await expect(docs.getByTestId('colour-mark')).toHaveAttribute(
         'data-colour',
         colourOfPath(DOCS),
