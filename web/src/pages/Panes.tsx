@@ -23,6 +23,8 @@ import { projectsOf, shortPath, type Project } from '../term/projects';
 import { colourOf } from '../term/colour';
 import { usePins } from '../api/colours';
 import { ColourMark, ColourPick, colourStyle } from '../components/Colour';
+import { WhereList } from '../components/Where';
+import { asks, recentDirs } from '../term/where';
 import { useToast } from '../components/Toast';
 import { label } from '../term/describe';
 import { mayWriteOn } from '../term/grants';
@@ -213,6 +215,8 @@ function HostTree({
   onSplit,
   onNaming,
   register,
+  asking,
+  onAsking,
 }: {
   hub?: string;
   host: Host;
@@ -223,9 +227,13 @@ function HostTree({
   canStart: boolean;
   onOpen: (address: string) => void;
   onPick: (address: string) => void;
-  onSplit: (panes: Pane[]) => void;
+  onSplit: (panes: Pane[], dir?: string) => void;
   onNaming: (host: string | null) => void;
   register: (host: string, panes: Pane[]) => void;
+  // The window whose `+ pane` is asking where, as `<host>/<session>/<window>`,
+  // and the way to ask or to stop asking.
+  asking: string | null;
+  onAsking: (window: string | null) => void;
 }) {
   const tree = useTree(host.name, host.online, hub);
   const navigate = useNavigate();
@@ -282,6 +290,13 @@ function HostTree({
   }, [projects]);
   // The directory whose colour is being picked, if any.
   const [picking, setPicking] = useState<string | null>(null);
+  // Where a new pane in this window could start: the directories of the
+  // panes shown for this host, the source pane's own first. With one, or
+  // on a host whose agent takes no directory, `+ pane` asks nothing.
+  const where = (ps: Pane[]) => {
+    const dirs = recentDirs({ panes, source: splitSource(ps) });
+    return { dirs, asks: asks(dirs, host) };
+  };
 
   // One pane's row, drawn the same under a window and inline beside a
   // group's heading. The tree bar at its left carries the directory's
@@ -468,16 +483,37 @@ function HostTree({
                           {pullTogether(ps, groups).map((p) => paneRow(p))}
                           {splitSource(w.panes) &&
                             splitIn.get(`${s.name}/${w.index}`) === (proj.dir ?? '') && (
-                              <button
-                                type="button"
-                                className="mx-new-row"
-                                data-testid="new-pane"
-                                data-window={`${key}/${s.name}/${w.index}`}
-                                title="one more pane in this window (+)"
-                                onClick={() => onSplit(w.panes)}
-                              >
-                                + pane
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  className="mx-new-row"
+                                  data-testid="new-pane"
+                                  data-window={`${key}/${s.name}/${w.index}`}
+                                  data-asks={where(w.panes).asks ? '' : undefined}
+                                  title={
+                                    where(w.panes).asks
+                                      ? 'one more pane in this window, in a directory of your choice (+)'
+                                      : 'one more pane in this window (+)'
+                                  }
+                                  onClick={() =>
+                                    where(w.panes).asks
+                                      ? onAsking(`${key}/${s.name}/${w.index}`)
+                                      : onSplit(w.panes)
+                                  }
+                                >
+                                  + pane
+                                </button>
+                                {asking === `${key}/${s.name}/${w.index}` && (
+                                  <WhereList
+                                    dirs={where(w.panes).dirs}
+                                    onPick={(dir) => {
+                                      onAsking(null);
+                                      onSplit(w.panes, dir);
+                                    }}
+                                    onClose={() => onAsking(null)}
+                                  />
+                                )}
+                              </>
                             )}
                         </div>
                       ))}
@@ -535,6 +571,8 @@ export function PanesPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [naming, setNaming] = useState<string | null>(null);
+  // The window whose `+ pane` is asking where the new pane starts.
+  const [asking, setAsking] = useState<string | null>(null);
   const filterRef = useRef<HTMLInputElement>(null);
   const [panesOf, setPanesOf] = useState<Map<string, Pane[]>>(new Map());
   const register = useMemo(
@@ -620,9 +658,10 @@ export function PanesPage() {
   );
 
   // One more pane in the window these panes make up; the new one opens.
+  // With a directory it starts there, else where the source pane stands.
   const splitting = useRef(false);
   const split = useCallback(
-    async (panes: Pane[]) => {
+    async (panes: Pane[], dir?: string) => {
       const src = splitSource(panes);
       if (!src || splitting.current) return;
       splitting.current = true;
@@ -633,6 +672,7 @@ export function PanesPage() {
           src.window_index,
           splitDirection(src),
           src.hub,
+          dir,
         );
         qc.invalidateQueries({ queryKey: keys.tree(src.host, src.hub) });
         qc.invalidateQueries({ queryKey: keys.panesOf(src.hub) });
@@ -693,7 +733,20 @@ export function PanesPage() {
         const siblings = (panesOf.get(hostKey(current.hub, current.host)) ?? []).filter(
           (p) => p.session === current.session && p.window_index === current.window_index,
         );
-        void split(siblings);
+        // The same question the row asks: where there is a choice of
+        // directory, the list opens under that window's row.
+        const host = (hosts.data ?? []).find(
+          (h) => h.name === current.host && h.hub === current.hub,
+        );
+        const dirs = recentDirs({
+          panes: panesOf.get(hostKey(current.hub, current.host)) ?? [],
+          source: splitSource(siblings),
+        });
+        if (asks(dirs, host))
+          setAsking(
+            `${hostKey(current.hub, current.host)}/${current.session}/${current.window_index}`,
+          );
+        else void split(siblings);
       } else if (ev.key === 'S') {
         const host = (hosts.data ?? []).find(
           (h) =>
@@ -770,9 +823,11 @@ export function PanesPage() {
                 canStart={canStart(h)}
                 onOpen={openOne}
                 onPick={pick}
-                onSplit={(panes) => void split(panes)}
+                onSplit={(panes, dir) => void split(panes, dir)}
                 onNaming={setNaming}
                 register={register}
+                asking={asking}
+                onAsking={setAsking}
               />
             );
           })}

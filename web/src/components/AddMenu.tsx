@@ -7,6 +7,8 @@ import type { Pane } from '../api/types';
 import { shownName, useHubs } from '../hubs';
 import { SessionForm, splitDirection } from '../pages/Panes';
 import { addRows } from '../term/addmenu';
+import { asks, recentDirs } from '../term/where';
+import { WhereList } from './Where';
 import { describe } from '../term/describe';
 import { tabName, useLens } from '../term/lens';
 import { LensMark } from './Lens';
@@ -34,6 +36,8 @@ export function AddMenu({
 }) {
   const [isOpen, setOpen] = useState(false);
   const [naming, setNaming] = useState(false);
+  // `+ pane` asking where the new pane starts.
+  const [asking, setAsking] = useState(false);
   // The menu hangs from the button's left edge, or its right edge when
   // the button sits too far right for that.
   const [flip, setFlip] = useState(false);
@@ -77,19 +81,28 @@ export function AddMenu({
         setOpen(true);
       } else if (ev.key === 'Escape' && isOpen) {
         ev.stopImmediatePropagation();
-        setOpen(false);
-        setNaming(false);
+        close();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   });
   if (!pane) return null;
+  // Where one more pane could start: the directories of this host's panes
+  // the token may type into, the focused pane's own first. With one, or
+  // on a host whose agent takes no directory, `+ pane` asks nothing and
+  // the pane opens where the focused one stands, as it always did.
+  const dirs = recentDirs({ panes: all.data ?? [], source: pane });
+  const where = asks(
+    dirs,
+    (hosts.data ?? []).find((h) => h.name === pane.host && h.hub === pane.hub),
+  );
   const close = () => {
     setOpen(false);
     setNaming(false);
+    setAsking(false);
   };
-  const split = async () => {
+  const split = async (dir?: string) => {
     if (busy.current) return;
     busy.current = true;
     close();
@@ -100,6 +113,7 @@ export function AddMenu({
         pane.window_index,
         splitDirection(pane),
         pane.hub,
+        dir,
       );
       qc.invalidateQueries({ queryKey: keys.panesOf(pane.hub) });
       noteMade(made.pane.pane_id);
@@ -162,19 +176,32 @@ export function AddMenu({
               eight open: a pick replaces {tabName(pane)}
             </div>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void split()}
-            disabled={!rows.pane.on}
-            title={rows.pane.on ? undefined : rows.pane.why}
-            data-testid="add-split"
-          >
-            + pane{' '}
-            <span className="mx-dim">
-              {rows.pane.on ? `beside ${tabName(pane)} on ${pane.host}` : rows.pane.why}
-            </span>
-          </button>
+          {asking && rows.pane.on ? (
+            <WhereList
+              dirs={dirs}
+              onPick={(dir) => void split(dir)}
+              onClose={() => setAsking(false)}
+            />
+          ) : (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => (where ? setAsking(true) : void split())}
+              disabled={!rows.pane.on}
+              title={rows.pane.on ? undefined : rows.pane.why}
+              data-testid="add-split"
+              data-asks={where ? '' : undefined}
+            >
+              + pane{' '}
+              <span className="mx-dim">
+                {!rows.pane.on
+                  ? rows.pane.why
+                  : where
+                    ? `beside ${tabName(pane)}, in a directory of your choice`
+                    : `beside ${tabName(pane)} on ${pane.host}`}
+              </span>
+            </button>
+          )}
           {naming && rows.session.on ? (
             <SessionForm
               host={pane.host}
