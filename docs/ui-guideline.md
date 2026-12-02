@@ -99,15 +99,22 @@ nothing reported, and `◆` for the inbox where the other clients fly
 
 ```
 ── alice-laptop ──────────────────────── + session · online ──
-  [ ] * ⟳ fixing the build     alice-laptop/work/0.0   working
-  [ ]   bash                   alice-laptop/work/0.1
-  │  + pane
+  ▌ ~/src/muxway
+    ▦ 0: work · 2 panes · mirror layout ▸
+    [ ] * ⟳ fixing the build     alice-laptop/work/0.0   working
+    [ ]   bash                   alice-laptop/work/0.1
+    │  + pane
+  ▌ ~/src/app · [ ] * claude     alice-laptop/side/0.0   waiting
+  ─ no directory ─
+    [ ]   bash                   alice-laptop/work/1.0
 ```
 
 | Element | Shared behaviour |
 |---|---|
 | grouping | by hub, then by host, host state (`online`, `offline`, `nothing exposed`) on the group's line; offline hosts dimmed. With one hub the hub level is not drawn; with several every hub the client holds a credential for is listed, its name on its own line (`═══ work ═══`), a hub that cannot be reached or is not signed in with the reason beside its name and nothing under it (web: a *sign in* link to that hub's own page). Panes of two hubs never mix inside a host group: a host is listed under the hub it belongs to. The glasses draw a line per online host (`── name · state ──`, `+ session` on it) and keep offline hosts in the hint; MIDP a line per host (`= name state`) on the 2.0 build |
-| row | write mark `*`, the lens glyph, the name, `✉ n` while mail waits, the place, the lens word; the rows of a group of §1.2 kept together, framed (web, Android), behind a bar (glasses) or an edge column (MIDP) |
+| row | the directory's mark `▌` in its colour (§1.5, nothing for a pane without a directory), the write mark `*`, the lens glyph, the name, `✉ n` while mail waits, the place, the lens word; the rows of a group of §1.2 kept together, framed (web, Android), behind a bar (glasses) or an edge column (MIDP) |
+| project | inside a host, the panes are gathered into one group per directory (`cwd` in the listing, the exact path: two subdirectories of one repository are two groups, and the same path on two hosts is two groups, since the grouping never crosses a host — decided by the owner on 2026-12-01). The group's heading is the directory, shortened as a folder is shortened elsewhere (`~` for the home directory, the last segments when it is long, the whole path under the pointer), drawn in the directory's colour after a `▌` in the same colour. The panes keep the order the listing gives; a session line and its window rows sit under the group they belong to, a window whose panes are in two directories under both. A group of one is a row with its heading inline, not a block, so many directories are not a wall of headings, and it draws no window row of its own; `+ pane` belongs to the window and not to a directory, so it is drawn once, under the first group that draws that window's row. Panes with no directory (a pane you may not write, or a host with no preview roots) go in one last group under `─ no directory ─`, keeping the ink they have. The strip is never grouped: it stays in the owner's order, and the colour is what ties a tab back to its project there |
+| colour | a directory's colour is worked out from its path alone (§1.5), so every client paints the same pane the same colour with nothing stored and nothing agreed. The owner may pin a directory's colour by hand (`GET`/`PUT /v1/colours`, one map per hub): the pick is on the group heading's `▌` — the twelve entries by name in their hue, *as the path says*, and *no colour*. A client whose hub answers `404` draws the formula's colours and offers no pick |
 | open | a tap or click opens the pane alone |
 | pick | several panes, up to four, open side by side: Android hold, web `[ ]` box or `space`, the glasses hold then a tap per pane (three at most, their columns); a bar under the list offers *clear* and *open N side by side* (the glasses: two rows); with a pick on, a tap adds or removes |
 | `+ pane` | a dim row under a window's panes when one of them is writable; a tap splits the window (beside on a wide pane, below on a tall one) and opens the new pane |
@@ -214,6 +221,72 @@ draw across a divider: the frame around a group's tabs, tiles and rows,
 the chain on the header and the divider, the mail counts, the messages
 window's names and the count beside the brand carry it, and nothing
 else does. No message is a notification: nothing pops up for one.
+
+**The directory is the fourth exception** (decided by the owner on
+2026-12-01 and 2026-12-02): a pane takes a colour from the directory it
+runs in, so several agent sessions tell themselves apart at a glance.
+The colour is worked out from the path alone, by this formula, and
+nothing is stored for it — two clients that never met agree:
+
+```
+colour(path):
+    p = path with one trailing "/" removed, unless p is "/"
+    h = FNV-1a, 32-bit, over the UTF-8 bytes of p
+    entry = TABLE[h mod 12]
+```
+
+FNV-1a, 32 bit: `h = 2166136261`; for each byte `b`: `h ^= b`,
+`h = (h * 16777619) mod 2^32`. Nothing else is normalised: no case
+folding, no `~` expansion, no symbolic link resolved. The path is the
+listing's `cwd` as it stands.
+
+| # | Name | Amber and green | Paper |
+|---|---|---|---|
+| 0 | `gold` | `#ffc247` | `#8a6b00` |
+| 1 | `lemon` | `#e8e24a` | `#6f6a00` |
+| 2 | `lime` | `#9ee04a` | `#4e7a12` |
+| 3 | `green` | `#4ad07a` | `#0b5d2a` |
+| 4 | `mint` | `#3fd6b0` | `#0a5f55` |
+| 5 | `cyan` | `#3ad6ff` | `#0b5f73` |
+| 6 | `azure` | `#4aa8ff` | `#0b4f8a` |
+| 7 | `blue` | `#7a8cff` | `#33408f` |
+| 8 | `violet` | `#b07aff` | `#5b2d8a` |
+| 9 | `magenta` | `#e36bd8` | `#8a2a7a` |
+| 10 | `pink` | `#ff7ab0` | `#9a2a55` |
+| 11 | `tan` | `#c8a06a` | `#6b4f1f` |
+
+The two dark themes share one set: both are a bright ink on near-black.
+Paper takes the dark set of the same hues, at the contrast the rest of
+the page keeps. The band from red to red-orange is left out on purpose:
+the talk hue means two panes chained and the alert red means an error,
+and neither may be read as a directory; no entry is a theme's own ink
+either, so *no colour* stays legible as itself.
+
+Worked examples, which every client's tests check:
+
+| Path | FNV-1a | `mod 12` | Entry |
+|---|---|---|---|
+| `/home/alice/src/muxway` | `0x97146dcd` | 5 | `cyan` |
+| `/home/alice/src/muxway/web` | `0xb9a82070` | 8 | `violet` |
+| `/home/alice/src/app` | `0x6d61a597` | 3 | `green` |
+| `/home/alice` | `0x9b3a5b7a` | 6 | `azure` |
+| `/` | `0x2a0c975e` | 2 | `lime` |
+| `/srv/www` | `0x3128c48f` | 11 | `tan` |
+| `/home/bob/notes` | `0x6312890b` | 7 | `blue` |
+
+The colour is drawn as tinted **ink**, never a block of ground, and
+never the only sign of anything: the pane list's group heading and its
+`▌`, a `▌` before a row's write mark, a `▌` before a tab's name and
+before a parked chip's, and the left edge of a tile header and of a
+window view's cell header as a rule two pixels wide. The screen, the
+lens glyph and word, the talk frame and the alert are untouched; a talk
+frame and a colour mark sit on one row without fighting, the frame being
+the border and the mark a glyph inside it. A pane with no directory
+keeps the ink it has. A monochrome client (the glasses, MIDP) shows the
+entry's index (`1`…`12`, one more than the table's) or its letter
+(`a`…`l`) where a hue would be. The owner may pin a directory's colour
+by hand, or take its colour away (`none`); the map is the hub's, one per
+hub, and follows the person to every client (§1.3).
 
 Pixel font (Press Start 2P) for the brand and panel titles, monospace
 for everything else. Effects, on by default and off by a setting: glow,

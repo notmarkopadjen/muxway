@@ -37,7 +37,10 @@ go test -race -count=1 ./internal/agent/ ./internal/hub/ > "$run/logs/race.log" 
     || { echo "race detector: see $run/logs/race.log" >&2; exit 1; }
 
 set +e
-MUXWAY_RUN_DIR="$run" go test -tags e2e -count=1 -json -timeout 30m ./... > "$run/test.json"
+# The timeout is a watchdog for a hung test, not a budget: the suite
+# itself takes about half an hour, and a run that reaches the watchdog
+# dies with no result for the tests it had not reached yet.
+MUXWAY_RUN_DIR="$run" go test -tags e2e -count=1 -json -timeout 60m ./... > "$run/test.json"
 set -e
 "$run/gojunit" "$run" < "$run/test.json" && status=0 || status=$?
 rm -f "$run/gojunit"

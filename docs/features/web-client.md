@@ -11,10 +11,16 @@ nothing but the hub to talk to.
 1. **Sign in**: with the identity provider the hub owner configured, or by
    pasting a token once. The token is sent to the hub and forgotten; a
    session cookie takes its place. See [signing in](sign-in.md).
-2. **Panes**: every host you may reach, with its sessions, windows and
-   panes, laid out as the Android client lays them out. A row has a pick
+2. **Panes**: every host you may reach, its panes gathered by the
+   directory they run in — one group per exact directory inside a host,
+   its heading in that directory's own
+   [colour](colours.md), the session line and the window rows under it,
+   and the panes with no directory last under `─ no directory ─`. A row
+   has a pick
    box, `*` when you may type there, what runs in the pane with its
-   state, and the address; offline hosts are dimmed. A badge marks a pane
+   state, and the address, its tree bar in the directory's colour;
+   offline hosts are dimmed. A click on a group heading's `▌` pins that
+   directory's colour, which the hub keeps for every client. A badge marks a pane
    that needs you: `?` question, `!` permission, `z` idle, `✓` done, and
    the word follows (`! permission`); an AI agent's pane that is busy
    shows `⟳ working` (see [the lens](#the-lens)). A click opens the pane.

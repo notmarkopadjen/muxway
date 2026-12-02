@@ -72,6 +72,9 @@ import { requestPalette } from '../term/intent';
 import { setHeading } from '../shell/heading';
 import { InHeader } from '../shell/HeaderSlot';
 import { Tools } from '../components/Tools';
+import { colourOf } from '../term/colour';
+import { usePins } from '../api/colours';
+import { colourStyle } from '../components/Colour';
 
 // Equal shares in every split, in the browser; the host follows.
 function equalised(a: Arrangement, tree: Node): Arrangement {
@@ -153,6 +156,7 @@ function Tree(props: TreeProps) {
   const pointer = useRef('mouse');
   const lens = useLens();
   const moving = useMoving();
+  const { pins } = usePins();
   const own = node.kind === 'pane' ? panes.get(node.id)?.pane : undefined;
   const counting = !!own && own.mode === 'write' && previews;
   const ch = useChanges(own?.address ?? '', counting, 10_000);
@@ -189,6 +193,8 @@ function Tree(props: TreeProps) {
         <div
           className="mx-cell-head mx-painted"
           data-state={state}
+          data-colour={colourOf(p.cwd, pins)}
+          style={colourStyle(colourOf(p.cwd, pins))}
           onClick={() => onFocus(node.id)}
           onDoubleClick={() => onZoom(node.id)}
         >

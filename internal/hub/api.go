@@ -44,6 +44,8 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("GET /v1/events", h.withPrincipal(h.handleEvents))
 	mux.HandleFunc("GET /v1/desk", h.withPrincipal(h.handleDesk))
 	mux.HandleFunc("PUT /v1/desk", h.withPrincipal(h.handlePutDesk))
+	mux.HandleFunc("GET /v1/colours", h.withPrincipal(h.handleColours))
+	mux.HandleFunc("PUT /v1/colours", h.withPrincipal(h.handlePutColours))
 	mux.HandleFunc("GET /v1/inbox", h.withPrincipal(h.handleInbox))
 	mux.HandleFunc("GET /v1/talk", h.withPrincipal(h.handleTalk))
 	mux.HandleFunc("GET /v1/transcribe", h.withPrincipal(h.handleTranscribeProbe))
@@ -415,9 +417,10 @@ func (h *Hub) handleEvents(w http.ResponseWriter, r *http.Request, t Principal) 
 		fail(w, http.StatusBadRequest, "bad_parameter")
 		return
 	}
-	// The desk's event is everyone's: it names no pane.
+	// The desk's event is everyone's: it names no pane. So is the colour
+	// map's, which names no path.
 	visible := func(e event) bool {
-		return e.Kind == deskKind || (t.canSeeHost(e.Host) && t.canRead(e.Host, e.Pane))
+		return e.Kind == deskKind || e.Kind == coloursKind || (t.canSeeHost(e.Host) && t.canRead(e.Host, e.Pane))
 	}
 	deadline := time.Now().Add(time.Duration(wait) * time.Second)
 	events, next := h.events.after(cursor, limit, visible)
@@ -429,7 +432,7 @@ func (h *Hub) handleEvents(w http.ResponseWriter, r *http.Request, t Principal) 
 	}
 	var out []EventView
 	for _, e := range events {
-		if e.Kind == deskKind {
+		if e.Kind == deskKind || e.Kind == coloursKind {
 			out = append(out, EventView{Seq: e.Seq, At: e.At, Kind: e.Kind, Text: e.Text})
 			continue
 		}

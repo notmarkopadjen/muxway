@@ -44,6 +44,14 @@ func wireDeskEvent(rev uint64) wire.Event {
 	return wire.Event{Kind: deskKind, Text: strconv.FormatUint(rev, 10)}
 }
 
+// The colour map changed: an event with no pane, its text the map's
+// revision.
+const coloursKind = "colours"
+
+func wireColoursEvent(rev uint64) wire.Event {
+	return wire.Event{Kind: coloursKind, Text: strconv.FormatUint(rev, 10)}
+}
+
 func (l *eventLog) add(host string, ev wire.Event) event {
 	l.mu.Lock()
 	defer l.mu.Unlock()

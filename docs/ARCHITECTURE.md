@@ -107,6 +107,11 @@ flowchart LR
   client sees them, and an alias is an address (`host/@name`); see
   [features/notifications.md](features/notifications.md#later) and
   [features/web-client.md](features/web-client.md#what-a-pane-is-called).
+- **Colour by directory**: a pane takes a colour from the directory it
+  runs in, worked out from the path alone by a formula every client
+  implements, and the pane list is grouped by it inside each host; a
+  colour pinned by hand is the one thing stored, per hub, under
+  `/v1/colours`; see [features/colours.md](features/colours.md).
 - **Share**: a writer makes a read-only link with a password for one
   person, who observes the pane in a browser without a token; see
   [features/share.md](features/share.md) and the trust boundaries below.

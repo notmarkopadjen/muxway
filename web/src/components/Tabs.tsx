@@ -3,8 +3,11 @@ import type { Pane } from '../api/types';
 import { describe } from '../term/describe';
 import { groupsOf, pullTogether, runs } from '../term/groups';
 import { tabName, useLens } from '../term/lens';
+import { colourOf } from '../term/colour';
+import { usePins } from '../api/colours';
 import { LensMark } from './Lens';
 import { AgentMark } from './PaneTitle';
+import { colourStyle } from './Colour';
 import { MailMark } from './TalkMark';
 import { openMailWindow } from '../shell/mailwin';
 
@@ -39,6 +42,7 @@ export function Tabs({
   onDragPane?: (address: string | null) => void;
 }) {
   const lens = useLens();
+  const { pins } = usePins();
   const strip = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [mark, setMark] = useState<{ address: string; side: 'before' | 'after' } | null>(null);
@@ -128,6 +132,8 @@ export function Tabs({
         className="mx-tab mx-painted"
         data-testid="tab"
         data-address={address}
+        data-colour={colourOf(pane?.cwd, pins)}
+        style={colourStyle(colourOf(pane?.cwd, pins))}
         data-open={isOpen ? '' : undefined}
         data-focused={address === focused ? '' : undefined}
         data-hidden={isHidden ? '' : undefined}

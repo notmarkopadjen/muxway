@@ -36,6 +36,11 @@ export function useEventStream(onEvent: (e: Event, live: boolean) => void, enabl
               if (own && live) qc.invalidateQueries({ queryKey: keys.desk });
               continue;
             }
+            // A directory's colour was pinned on another client.
+            if (raw.kind === 'colours') {
+              if (own && live) qc.invalidateQueries({ queryKey: keys.colours });
+              continue;
+            }
             const e = own ? raw : { ...raw, address: joinAddress(name, raw.address) };
             if (live) {
               qc.invalidateQueries({ queryKey: keys.tree(e.host, name) });

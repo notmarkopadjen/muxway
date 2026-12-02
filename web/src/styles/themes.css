@@ -77,3 +77,20 @@
   --mx-tint-info: #0b4f8a;
   --mx-tint-act: #9a5b00;
 }
+
+/* Paper takes the dark set of the same hues, at the contrast the rest
+   of the page keeps. */
+:root[data-theme='paper'] {
+  --mx-dir-gold: #8a6b00;
+  --mx-dir-lemon: #6f6a00;
+  --mx-dir-lime: #4e7a12;
+  --mx-dir-green: #0b5d2a;
+  --mx-dir-mint: #0a5f55;
+  --mx-dir-cyan: #0b5f73;
+  --mx-dir-azure: #0b4f8a;
+  --mx-dir-blue: #33408f;
+  --mx-dir-violet: #5b2d8a;
+  --mx-dir-magenta: #8a2a7a;
+  --mx-dir-pink: #9a2a55;
+  --mx-dir-tan: #6b4f1f;
+}
