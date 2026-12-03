@@ -601,7 +601,11 @@ sequenceDiagram
   the row. So does a pane parked from anywhere else, the list's `d`, the
   inbox row, the phone, `muxway client later` or the MCP tool: a tile
   whose pane another client parked leaves for the row within a listing's
-  read, on every client. A click on the row's tab wakes the pane and
+  read, on every client. **A mark is its pane's, not its address's:**
+  the host renumbers a window's panes when the view arranges it, and a
+  parked pane numbered onto an address a tile held closes no tile and
+  is not woken; a mark asked for here stays with the pane it was asked
+  for, wherever it is numbered next. A click on the row's tab wakes the pane and
   brings the tile back, focused, as does its entry in the add menu; with
   four tiles open it takes the focused tile's place. The row's tab also
   drags into the view, as a tab of the strip does, and the drop wakes

@@ -24,7 +24,11 @@ export interface Known {
 }
 
 // What the pane view knows about its tiles, by address: which pane each
-// is for, whose read found no pane at the address, and when each opened.
+// is for, whose read found no pane at the address, when each opened, and
+// which addresses the tiles have `left`: their panes were followed to
+// other addresses and the route has not changed yet. Until it does, the
+// route still names an address no tile is at, and the pane the host has
+// numbered there is nobody's: nothing is learnt for it.
 // It belongs to the view and not to one mount of its tiles: a change in
 // the number of tiles mounts them anew, and what was just learnt about a
 // renumbering must outlive the route change it causes.
@@ -32,17 +36,33 @@ export interface Tiles {
   known: Map<string, Known>;
   missing: Set<string>;
   opened: Map<string, number>;
+  left: Set<string>;
 }
-export const noTiles = (): Tiles => ({ known: new Map(), missing: new Set(), opened: new Map() });
+export const noTiles = (): Tiles => ({
+  known: new Map(),
+  missing: new Set(),
+  opened: new Map(),
+  left: new Set(),
+});
 
 // The route is these addresses now: the ones new to it opened at `now`,
 // and what was known of an address no longer in it is dropped, so an
-// address opened again later starts clean.
+// address opened again later starts clean, and no address
+// of it is one the tiles have left: whatever the route is now, it is the
+// one the tiles are in.
 export function keep(t: Tiles, addresses: string[], now: number) {
   for (const a of addresses) if (!t.opened.has(a)) t.opened.set(a, now);
   for (const a of [...t.opened.keys()]) if (!addresses.includes(a)) t.opened.delete(a);
   for (const a of [...t.known.keys()]) if (!addresses.includes(a)) t.known.delete(a);
   for (const a of [...t.missing]) if (!addresses.includes(a)) t.missing.delete(a);
+  t.left.clear();
+}
+
+// The route is about to change from one set of addresses to another: the
+// ones it drops are left, and one it takes was not.
+export function leaving(t: Tiles, from: string[], to: string[]) {
+  for (const a of from) if (!to.includes(a)) t.left.add(a);
+  for (const a of to) t.left.delete(a);
 }
 
 // The tiles went from one route to another, place by place, with their
@@ -60,18 +80,25 @@ export function rekey(t: Tiles, from: string[], to: string[], confirmed: boolean
     if (e) t.known.set(a, confirmed ? { ...e, confirmed: true } : e);
     if (at !== undefined) t.opened.set(a, at);
   }
+  leaving(
+    t,
+    from,
+    to.filter((a) => a !== undefined),
+  );
 }
 
 // A tile with no identity yet takes the listing's pane at its address;
 // `fresh` says whether the listing was fetched since that tile opened.
+// An address the tiles have left has no tile to learn for.
 export function learn(
   addresses: string[],
   known: Map<string, Known>,
   listed: Pane[],
   fresh: (address: string) => boolean,
+  left?: Set<string>,
 ) {
   for (const a of addresses) {
-    if (known.has(a)) continue;
+    if (known.has(a) || left?.has(a)) continue;
     const e = listed.find((q) => q.address === a);
     if (e) known.set(a, { id: identityOf(e), confirmed: fresh(a) });
   }

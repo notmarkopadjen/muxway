@@ -93,6 +93,15 @@ A mark belongs to a pane, and a pane is its identity (`hub`, `host`,
    at the moment the owner acts (the address they clicked is the pane
    they saw).
 
+3. **`term/follow.ts`, found while building (see the review).** A fit's
+   answer updates the listing and moves what is known of the tiles to
+   their new addresses at once, and the route follows a render later.
+   In between the route still names an address no tile is at, and
+   `learn` gave it the listing's pane there: the parked one, which the
+   marks pass then woke as "a tile opened parked". The view now notes
+   the addresses its tiles have `left` (`rekey`, and the follow pass),
+   learns nothing for them, and forgets them when the route changes.
+
 No stored data changes: both maps are in memory and are cleared with the
 frames, as now.
 
@@ -168,8 +177,24 @@ Fixtures and the spec use the test environment's `alice-laptop` and
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
+- [x] Diff matches the plan, deviations explained here:
+  - **A second cause, section 2.2 point 3.** With the marks pass judging
+    by identity the tiles held, and the parked pane was still woken,
+    100 ms after the arranging fit answered and before any listing was
+    fetched. The audit log placed it; `learn` on an address the tiles
+    had just left was the cause. Fixed in `term/follow` with unit tests.
+  - **The reproduction.** Opening some of a window's panes arranges the
+    window at once, so a pane parked afterwards is already in its place
+    and nothing is renumbered. Spec 144 parks the pane first and opens
+    the tiles after: the arrangement then numbers it onto a tile's
+    address in the listing that first shows the tiles. All four tests
+    were run against a build without the fix and failed there, each
+    with a tile lost; the minimise test too, which shows the `parking`
+    half was a live fault and not only a reading of the code.
+  - **The reader's test** opens the same six tiles as the writer, so the
+    parked pane lands on one of the reader's addresses.
+- [x] Security rules (AGENTS.md section 2) hold: no new request, one
+  write the page made unasked is gone
 - [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
 - [ ] Docs and diagrams updated
 

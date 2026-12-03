@@ -112,12 +112,14 @@ import {
   identityOf,
   keep,
   learn,
+  leaving,
   noTiles,
   rekey,
   sameIdentity,
   type Identity,
   type Tiles as Following,
 } from '../term/follow';
+import { paneKey, reconcile } from '../term/later';
 
 // Tiles as they were, kept across the navigation a change of count makes:
 // the tiles a zoom came from, to go back to, and what a closed tile left.
@@ -132,12 +134,14 @@ let carried: Kept | null = null;
 // The pane to focus once the tiles of a new count are up.
 let focusNext: string | null = null;
 // The later marks this client asked the host for and the listing has not
-// shown yet, by address: a pane minimised is the row's at once and one
-// brought back a tile at once, whatever the next listing still says.
+// shown yet, by pane (term/later's key, never the address: the host
+// renumbers): a pane minimised is the row's at once and one brought
+// back a tile at once, whatever the next listing still says.
 const parking = new Map<string, boolean>();
-// The tiles the listing has shown awake. One the listing then says is
-// parked was parked by another client and goes to the row; a tile never
-// seen awake was opened parked, and is woken.
+// The panes of the tiles the listing has shown awake, by the same key.
+// One the listing then says is parked was parked by another client and
+// goes to the row; a tile never seen awake was opened parked, and is
+// woken.
 const awakeTiles = new Set<string>();
 
 // How long a tile shows its last frame while the host catches up with a fit.
@@ -1039,7 +1043,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     (tiles.opened.get(a) ?? Infinity);
   useEffect(() => keep(tiles, addresses, Date.now()), [addresses]);
   useEffect(() => {
-    if (listed) learn(addresses, tiles.known, listed, fresh);
+    if (listed) learn(addresses, tiles.known, listed, fresh, tiles.left);
   }, [listed, addresses]);
   const [focusedIndex, setFocusedIndex] = useState(() => {
     const at = focusNext ? addresses.indexOf(focusNext) : -1;
@@ -1063,24 +1067,27 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
   const setLater = (a: string, on: boolean) => {
     const p = (all.data ?? []).find((q) => q.address === a);
     if (!p || p.mode !== 'write' || !hostParks(a)) return;
+    // The mark is the pane's the owner saw at the address, wherever the
+    // host numbers it next.
+    const k = paneKey(p);
     if (!!p.later === on) {
-      if (parking.delete(a)) setParkTick((t) => t + 1);
+      if (parking.delete(k)) setParkTick((t) => t + 1);
       return;
     }
-    parking.set(a, on);
+    parking.set(k, on);
     setParkTick((t) => t + 1);
     later.mutate(
       { address: a, later: on },
       {
         onError: (err) => {
-          parking.delete(a);
+          parking.delete(k);
           setParkTick((t) => t + 1);
           toast.push({ kind: 'later', title: a, text: String(err) });
         },
       },
     );
   };
-  const isLater = useCallback((p: Pane) => parking.get(p.address) ?? !!p.later, [parkTick]);
+  const isLater = useCallback((p: Pane) => parking.get(paneKey(p)) ?? !!p.later, [parkTick]);
   // The minimised row: the panes parked for later, less the tiles here,
   // oldest parking first, read from the listing like the strip.
   const minimised = useMemo(
@@ -1237,6 +1244,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     }
     for (const a of f.gone) toast.push({ kind: 'gone', title: `${a} is gone` });
     const rest = f.route;
+    leaving(tiles, addresses, rest);
     if (!rest.length) {
       navigate({ to: '/' });
       return;
@@ -1275,7 +1283,8 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
   // leaves for the row.
   const minimise = (a: string) => {
     if (!canPark(a)) return;
-    awakeTiles.delete(a);
+    const p = (all.data ?? []).find((q) => q.address === a);
+    if (p) awakeTiles.delete(paneKey(p));
     setLater(a, true);
     leave(a);
   };
@@ -1293,34 +1302,23 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
   // The listing confirms the marks asked for, which are then forgotten;
   // a tile it shows awake is noted; a tile it says is parked goes to the
   // row when another client parked it, and is woken when this view opened
-  // it parked (a reader's stays, with the mark).
+  // it parked (a reader's stays, with the mark). A tile is judged by its
+  // own pane, never by whichever pane the host has numbered to its
+  // address (term/later has the rules); this runs after the pass that
+  // follows the tiles, so it reads what that pass just learnt.
   useEffect(() => {
     if (!listed) return;
-    let changed = false;
-    for (const [a, on] of parking) {
-      const p = listed.find((q) => q.address === a);
-      if (p && !!p.later === on) {
-        parking.delete(a);
-        changed = true;
-      }
-    }
-    for (const a of awakeTiles) if (!addresses.includes(a)) awakeTiles.delete(a);
-    for (const a of addresses) {
-      const p = listed.find((q) => q.address === a);
-      if (!p) continue;
-      if (!p.later) {
-        awakeTiles.add(a);
-        continue;
-      }
-      if (parking.get(a) === false) continue;
-      if (awakeTiles.has(a)) {
-        awakeTiles.delete(a);
-        leave(a);
-        break;
-      }
-      if (p.mode === 'write' && hostParks(a)) setLater(a, false);
-    }
-    if (changed) setParkTick((t) => t + 1);
+    const r = reconcile(
+      addresses,
+      tiles.known,
+      listed,
+      awakeTiles,
+      parking,
+      (p) => p.mode === 'write' && hostParks(p.address),
+    );
+    if (r.leave) leave(r.leave);
+    else for (const a of r.wake) setLater(a, false);
+    if (r.settled) setParkTick((t) => t + 1);
   }, [listed, addresses]);
   const answer = async (a: string, yes: boolean) => {
     setAsking(null);
