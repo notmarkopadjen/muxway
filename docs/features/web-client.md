@@ -152,6 +152,72 @@ Green and paper, and the phone layout:
 ![the paper theme](images/web-paper.png)
 ![the phone layout](images/web-phone.png)
 
+## Status cards
+
+With many agents open the question is not *which panes exist* but
+*which ones want me*. Below the list, the panes it shows are read once
+more by status, one card per status that has panes:
+
+```
+┌─ ! waiting · 1 ───────┐ ┌─ ⟳ working · 1 ────────┐ ┌─ ☾ sleeping · 2 ──────┐ ┌─ · quiet · 3 ─────────┐
+│ ▌ * ? claude  alice-… │ │ ▌ * ⟳ fixing…  alice-… │ │ ▌ * ☾ deploy  alice-… │ │ ▌ * claude    alice-… │
+└───────────────────────┘ └────────────────────────┘ │   * ☾ · ! logs  bob-… │ │ ▌ * codex     alice-… │
+                                                     └───────────────────────┘ │   * claude    bob-…   │
+                                                                               └───────────────────────┘
+```
+
+- **waiting**: a pane asking for something, the longest wait first;
+  **working**: a turn running; **sleeping**: the panes parked for
+  [later](notifications.md#later), the longest parked first; **quiet**:
+  a pane with a harness that is neither running nor asking. A plain
+  shell is in no card, and a status with no panes has no card.
+- The cards follow the filter, since they read the list as it is shown.
+- **A click on a card** opens its panes as tiles in an even split: side
+  by side up to three (stacked on a tall screen), a grid from four. It
+  replaces the view. **`Shift`+click** keeps the panes the desk holds
+  and brings the card's in after them.
+- Eight panes open at most, either way. A bigger card opens its first
+  eight, says so on its heading and names the rest in a toast.
+- **A click on a row** opens that pane alone.
+- The **sleeping** card wakes what it opens, as opening a parked pane
+  from the list does; with a read-only token the tiles open with their
+  `☾` mark and nothing is sent.
+- There is no key for the cards: `I` already answers *what wants me*
+  from anywhere. `Tab` and `Enter` reach them as they reach any button.
+
+The click is a shortcut and not a mode: the route is the panes joined
+and the arrangement the even one for their count, so from there the
+tiles are dragged, split and closed as in any view.
+
+```mermaid
+sequenceDiagram
+    participant O as owner
+    participant L as list page
+    participant V as pane view
+    participant H as hub
+    O->>L: click the card "waiting" (3 panes)
+    L->>L: first eight of the card, even arrangement for 3
+    opt the card is "sleeping", write grant
+        L->>H: POST /v1/panes/{address}/later {"later": false} (one per pane)
+    end
+    L->>V: navigate /p/a,b,c carrying the arrangement
+    V->>H: reads, fits, desk (as for any view)
+    O->>V: drags, splits, closes as always
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> list: the cards read the listing
+    list --> view: click (replace)
+    list --> view: Shift+click (the desk's panes + the card's)
+    list --> view: click on a row (that pane alone)
+    view --> list: back, and the cards are read again
+```
+
+Nothing here reaches the hub that the list does not already send: the
+cards hold only panes the token lists, and the one write, the wake, is
+the request a click on a parked row sends, under the same grant.
+
 ## What a pane is called
 
 Everywhere a pane is named, in the list, the pane header, the tab title,
