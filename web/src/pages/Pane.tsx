@@ -2127,7 +2127,9 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
           if (!addresses.includes(from)) {
             // From the strip, a pane not open: the middle gives it this
             // tile's place, as a tab click does; an edge brings it in
-            // beside, while there is room for one more.
+            // beside, while there is room for one more. A chip of the
+            // minimised row comes the same way, woken as it is placed.
+            setLater(from, false);
             if (zone === 'swap' || n >= MAX_TILES) {
               touch();
               setFocusedIndex(i);
@@ -2353,13 +2355,21 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
                   setDragging(null);
                   if (addresses.includes(from)) lay(addresses.indexOf(from), key, wrap, first);
                   else if (n >= MAX_TILES) refused(`up to ${MAX_TILES} panes side by side`);
-                  else bring(from, (leaf) => across(shape, leaf, key, wrap, first));
+                  else {
+                    setLater(from, false);
+                    bring(from, (leaf) => across(shape, leaf, key, wrap, first));
+                  }
                 }
               : undefined
           }
         />
       </div>
-      <MinimisedRow panes={minimised} onRestore={restore} />
+      <MinimisedRow
+        panes={minimised}
+        onRestore={restore}
+        canDrag={canPark}
+        onDragPane={setDragging}
+      />
       <InputPanel
         pane={focusedPane}
         writable={writable}
