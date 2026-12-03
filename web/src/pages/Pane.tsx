@@ -194,6 +194,13 @@ export function openingDesk(d: Desk) {
   focusNext = d.focused && panes.includes(d.focused) ? d.focused : null;
 }
 
+// openingEven lays out the tiles a status card is about to open: the
+// even arrangement for their count, whatever the view used last.
+export function openingEven(panes: string[], layout: Layout) {
+  carried = { panes, layout, custom: null, weights: {} };
+  focusNext = null;
+}
+
 // The pane view, as the Android client has it: a strip of every pane the
 // token may read, painted with its state; one to eight of them open as
 // tiles in an arrangement of the browser's own; one input line and one
