@@ -68,7 +68,7 @@ const KEYS: [string, string][] = [
   ],
   [
     '1 – 8 / l / = / x / z / w',
-    "tiles: focus one, next arrangement, equal shares, close the pane on its host (asks y / n; elsewhere the tile), zoom (one pane alone and back; or double-click a tile's header or its tab), the mirror layout; Shift+click a tab to open it beside; drag a header onto a tile's middle to swap, onto its edge to split",
+    "tiles: focus one, next arrangement (with one tile: the strip's panes laid out as tiles), equal shares, close the pane on its host (asks y / n; elsewhere the tile), zoom (one pane alone and back; or double-click a tile's header or its tab), the mirror layout; Shift+click a tab to open it beside; drag a header onto a tile's middle to swap, onto its edge to split",
   ],
   [
     '+ / -',

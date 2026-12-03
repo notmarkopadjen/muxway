@@ -7,6 +7,7 @@ import {
   HIDDEN_COLS,
   close,
   fromHost,
+  laidOut,
   rects,
   nearWeights,
   sameTree,
@@ -359,5 +360,29 @@ describe('some of a window as tiles', () => {
     expect(l).toMatch(/,0,0,13[,}\]]/);
     expect(l).toMatch(/,0,0,14[,}\]]/);
     expect(l).not.toMatch(/,0,0,11[,}\]]/);
+  });
+});
+
+describe('laying out the strip', () => {
+  const strip = Array.from({ length: 11 }, (_, i) => `h/s/0.${i}`);
+  it('is the strip when it fits', () => {
+    expect(laidOut(strip.slice(0, 8), strip[3])).toEqual(strip.slice(0, 8));
+    expect(laidOut([strip[0]], strip[0])).toEqual([strip[0]]);
+  });
+  it('takes eight along the strip from the pane shown', () => {
+    expect(laidOut(strip, strip[0])).toEqual(strip.slice(0, 8));
+    expect(laidOut(strip, strip[2])).toEqual(strip.slice(2, 10));
+  });
+  it("comes round past the end, in the strip's order", () => {
+    expect(laidOut(strip, strip[9])).toEqual([...strip.slice(0, 6), strip[9], strip[10]]);
+  });
+  it('keeps the pane shown when the strip lacks it', () => {
+    expect(laidOut(strip.slice(0, 3), 'h/s/9.9')).toEqual(['h/s/9.9', ...strip.slice(0, 3)]);
+    const many = laidOut(strip, 'h/s/9.9');
+    expect(many).toHaveLength(8);
+    expect(many[0]).toBe('h/s/9.9');
+  });
+  it('honours another cap', () => {
+    expect(laidOut(strip, strip[10], 2)).toEqual([strip[0], strip[10]]);
   });
 });
