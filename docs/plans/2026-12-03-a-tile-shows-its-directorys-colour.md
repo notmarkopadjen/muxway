@@ -106,11 +106,24 @@ The spec's screenshots are of the test environment's synthetic panes.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+  - The header's tint is a layer (`background-image`) over the header's
+    own raised ground, not a `background` of its own: the header's
+    ground rule comes later in the stylesheet and would have replaced
+    it, and mixing into the ground would have changed a header without
+    a colour.
+  - The screen's glow is kept in a variable (`--mx-vignette`) so the
+    focused screen's stronger glow carries it too.
+- [x] Security rules (AGENTS.md section 2) hold: styles only, no value
+  from the hub or a host reaches a style
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+- Android parity: [muxway-android#127](https://github.com/notmarkopadjen/muxway-android/issues/127)
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Spec 147 passed on its own in the main environment at `3747b02` (three
+tests; screenshots `147-tile-colour`, `147-tile-colour-paper`,
+`147-cell-colour`). The whole suite is run by the `e2e` workflow on
+[pull request #407](https://github.com/notmarkopadjen/muxway/pull/407),
+and recorded as a test run on main after the merge.
