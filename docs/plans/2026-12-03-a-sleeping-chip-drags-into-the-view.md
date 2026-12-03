@@ -178,4 +178,7 @@ is left as it is.
 
 ## Test run
 
-RUNLINK
+Run [#393](https://github.com/notmarkopadjen/muxway/issues/393): **passed**, 333 tests, 0 failed, 0 skipped, at `f923b06`
+(`test-runs/20261203-041426-f923b06`). Spec 143's screenshots:
+`143-reader`, `143-chip-edge`, `143-chip-middle`, `143-chip-across`,
+`143-chip-eight`.
