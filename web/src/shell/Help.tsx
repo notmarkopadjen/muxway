@@ -3,6 +3,7 @@ import {
   cycleOpenMode,
   getFont,
   getMotion,
+  getNarrow,
   getNames,
   getNotify,
   getOpenWith,
@@ -12,10 +13,12 @@ import {
   setOpenCommand,
   toggleMotion,
   toggleNames,
+  toggleNarrow,
   toggleNotify,
   toggleSuggest,
   cycleTheme,
   useHelper,
+  useNarrow,
   useSettings,
 } from '../settings';
 import { forgetRecent, useRecent } from '../term/commands';
@@ -129,6 +132,7 @@ const OBSERVER_KEYS = new Set(['t', 'm', '?']);
 export function Help({ onClose, observer }: { onClose: () => void; observer?: boolean }) {
   useSettings();
   const helper = useHelper();
+  useNarrow();
   const recent = useRecent();
   const keys = observer ? KEYS.filter(([k]) => OBSERVER_KEYS.has(k)) : KEYS;
   return (
@@ -163,6 +167,14 @@ export function Help({ onClose, observer }: { onClose: () => void; observer?: bo
                 </button>
                 <button type="button" onClick={() => toggleSuggest()} data-testid="suggest">
                   suggest: {getSuggest() ? 'on' : 'off'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleNarrow()}
+                  title="after a week the rows under the input line show only the buttons pressed in the last seven days; … shows them all"
+                  data-testid="narrow"
+                >
+                  narrow: {getNarrow() ? 'on' : 'off'}
                 </button>
                 <button
                   type="button"
