@@ -16,19 +16,23 @@ export function CommandBar({
   row,
   disabled,
   onRun,
+  only,
 }: {
+  // The commands to draw, for the narrowed footer; without it, the row's.
+  only?: Command[];
   row: Row;
   disabled: boolean;
   onRun: (c: Command) => void;
 }) {
   const [pressed, setPressed] = useState<string | null>(null);
-  const fixed = row.kind === 'shell' ? SHELL_COMMANDS.length : row.commands.length;
+  const commands = only ?? row.commands;
+  const fixed = !only && row.kind === 'shell' ? SHELL_COMMANDS.length : commands.length;
   return (
     <div className="mx-cmdbar" data-testid="cmdbar" data-kind={row.kind}>
       <span className="mx-cmdmark" title={ROW_NAMES[row.kind]}>
         {row.kind === 'shell' ? '$' : <AgentMark agent={row.kind} />}
       </span>
-      {row.commands.map((c, i) => (
+      {commands.map((c, i) => (
         <span key={c.text}>
           {i === fixed && <span className="mx-cmdsep">│</span>}
           <button

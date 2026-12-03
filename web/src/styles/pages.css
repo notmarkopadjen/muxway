@@ -601,6 +601,49 @@
 .mx-cmdbar button[data-tone]:focus-visible {
   border-color: var(--mx-ink);
 }
+/* The footer after its first week: one row of the buttons pressed in the
+   last seven days, the program's commands, a bar, the keys; … stays at
+   the row's end while the row scrolls, and brings back both rows. */
+.mx-footline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.mx-footline > .mx-keybar,
+.mx-footrow {
+  flex: 1;
+  min-width: 0;
+}
+.mx-footrow {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.mx-footrow::-webkit-scrollbar {
+  display: none;
+}
+.mx-footrow > .mx-keybar,
+.mx-footrow > .mx-cmdbar {
+  display: contents;
+}
+.mx-footrow > .mx-cmdsep {
+  flex: none;
+  color: var(--mx-ink-faint);
+}
+.mx-footmore {
+  flex: none;
+  font-size: 12px;
+  padding: 1px 7px;
+}
+.mx-footmore[aria-pressed='true'] {
+  border-color: var(--mx-ink);
+  box-shadow: var(--mx-glow-box);
+}
 .mx-readonly {
   color: var(--mx-ink-dim);
 }

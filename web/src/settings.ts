@@ -183,6 +183,19 @@ export function toggleSuggest(): boolean {
   write('mx-suggest', next ? 'on' : 'off');
   return next;
 }
+// The footer narrows to the buttons pressed in the last week (see
+// term/used.ts); off shows both rows in full, always.
+export function getNarrow(): boolean {
+  return read('mx-narrow') !== 'off';
+}
+export function toggleNarrow(): boolean {
+  const next = !getNarrow();
+  write('mx-narrow', next ? 'on' : 'off');
+  return next;
+}
+export function useNarrow(): boolean {
+  return useSyncExternalStore(subscribe, getNarrow);
+}
 export function useHelper(): { names: boolean; open: OpenWith; suggest: boolean } {
   const raw = useSyncExternalStore(
     subscribe,

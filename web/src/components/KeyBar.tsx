@@ -9,11 +9,20 @@ export function group(k: Key): 'edit' | 'nav' | 'ctrl' | 'fn' {
   return NAV.has(k) ? 'nav' : 'edit';
 }
 
-export function KeyBar({ onKey, disabled }: { onKey: (k: Key) => void; disabled: boolean }) {
+// `only` is the keys to draw, for the narrowed footer; without it, all.
+export function KeyBar({
+  onKey,
+  disabled,
+  only,
+}: {
+  onKey: (k: Key) => void;
+  disabled: boolean;
+  only?: readonly Key[];
+}) {
   const [pressed, setPressed] = useState<Key | null>(null);
   return (
     <div className="mx-keybar" data-testid="keybar">
-      {KEYS.map((k) => (
+      {(only ?? KEYS).map((k) => (
         <button
           key={k}
           type="button"

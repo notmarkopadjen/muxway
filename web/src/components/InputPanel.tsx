@@ -24,6 +24,8 @@ import { commandsFor, isShell, remember, useRecent, type Command } from '../term
 import { complete, completions } from '../term/complete';
 import { splitText } from '../term/direct';
 import { meter, Recorder, RecorderError } from '../term/recorder';
+import { narrowed, pressed as countPress, useUsed } from '../term/used';
+import { useNarrow } from '../settings';
 import { CommandBar } from './CommandBar';
 import { Completions } from './Completions';
 import { KeyBar } from './KeyBar';
@@ -146,6 +148,17 @@ export function InputPanel({
   const [sending, setSending] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const row = pane ? commandsFor(pane, recent) : null;
+  // The footer: both rows in full, or after a week one row of the
+  // buttons pressed in the last seven days, with … for the rest. The
+  // week is counted back from when the view opened or the program in
+  // the pane changed, so the row only grows while it is looked at.
+  const used = useUsed();
+  const narrow = useNarrow();
+  const kind = row?.kind;
+  const [at, setAt] = useState(() => Date.now());
+  useEffect(() => setAt(Date.now()), [kind]);
+  const few = narrowed(used, row, at, narrow);
+  const [all, setAll] = useState(false);
   const list = pane && writable && !closed ? completions(pane, text, caret, recent, words) : [];
   const picked = Math.min(pick, Math.max(list.length - 1, 0));
   // The ghost word on the line: the rest of a known line, with the caret
@@ -440,6 +453,7 @@ export function InputPanel({
     field.current?.focus();
   };
   const run = (c: Command) => {
+    if (row) countPress(row.kind, c.text);
     if (c.send) void line(c.text);
     else {
       wantCaret.current = c.text.length;
@@ -447,6 +461,22 @@ export function InputPanel({
       field.current?.focus();
     }
   };
+  const key = (k: Key) => {
+    countPress('keys', k);
+    void send({ key: k });
+  };
+  const more = (
+    <button
+      type="button"
+      className="mx-footmore"
+      aria-pressed={all}
+      onClick={() => setAll(!all)}
+      title={all ? 'show only the buttons used this week' : 'show every key and command'}
+      data-testid="footmore"
+    >
+      …
+    </button>
+  );
   const select = (e: SyntheticEvent<HTMLTextAreaElement>) => {
     const at = e.currentTarget.selectionStart;
     if (at !== caret) setCaret(at);
@@ -642,8 +672,32 @@ export function InputPanel({
         )}
       </Closing>
       <div className="mx-below" ref={below}>
-        <KeyBar onKey={(k) => void send({ key: k })} disabled={!writable} />
-        {row && <CommandBar row={row} disabled={!writable} onRun={run} />}
+        {few && !all ? (
+          <div className="mx-footline">
+            <div className="mx-footrow" data-testid="footrow">
+              {row && few.commands.length > 0 && (
+                <>
+                  <CommandBar row={row} only={few.commands} disabled={!writable} onRun={run} />
+                  <span className="mx-cmdsep">│</span>
+                </>
+              )}
+              <KeyBar onKey={key} disabled={!writable} only={few.keys} />
+            </div>
+            {more}
+          </div>
+        ) : (
+          <>
+            {few ? (
+              <div className="mx-footline">
+                <KeyBar onKey={key} disabled={!writable} />
+                {more}
+              </div>
+            ) : (
+              <KeyBar onKey={key} disabled={!writable} />
+            )}
+            {row && <CommandBar row={row} disabled={!writable} onRun={run} />}
+          </>
+        )}
         {children}
       </div>
     </>
