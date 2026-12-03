@@ -34,7 +34,7 @@ import { MAX_TILES, routeFor } from '../term/tiles';
 import { joinAddress, shownName } from '../hubs';
 import { hostState } from '../term/hoststate';
 import { deskPanes, noteDesk, useDesk, type Desk } from '../api/desk';
-import { openingDesk, openingEven } from './Pane';
+import { openingDesk, openingEven, wakingOnOpen } from './Pane';
 import { Cards } from '../components/Cards';
 import { cardsOf, even, opening, type Card } from '../term/cards';
 import { noteMade } from '../term/made';
@@ -596,21 +596,29 @@ export function PanesPage() {
   // Later: d parks the selected pane on its host, or wakes it; opening a
   // parked pane wakes it too.
   const later = useLater();
+  // `opening`: the pane is about to be a tile, and the view is told the
+  // wake is already asked for.
   const setLater = useCallback(
-    (address: string, on: boolean) => {
+    (address: string, on: boolean, opening = false) => {
       const p = [...panesOf.values()].flat().find((q) => q.address === address);
       const host = p && hosts.data?.find((h) => h.name === p.host && h.hub === p.hub);
       if (!p || p.mode !== 'write' || !host?.later || !!p.later === on) return;
+      if (opening) wakingOnOpen(p);
       later.mutate(
         { address, later: on },
-        { onError: (err) => toast.push({ kind: 'later', title: address, text: String(err) }) },
+        {
+          onError: (err) => {
+            if (opening) wakingOnOpen(p, true);
+            toast.push({ kind: 'later', title: address, text: String(err) });
+          },
+        },
       );
     },
     [panesOf, hosts.data, later, toast],
   );
   const openOne = useCallback(
     (address: string) => {
-      setLater(address, false);
+      setLater(address, false, true);
       open([address]);
     },
     [setLater, open],
@@ -635,7 +643,7 @@ export function PanesPage() {
       const mine = card.panes.map((p) => p.address);
       const { addresses, left } = opening(mine, held);
       if (!addresses.length) return;
-      for (const a of mine) if (addresses.includes(a)) setLater(a, false);
+      for (const a of mine) if (addresses.includes(a)) setLater(a, false, true);
       if (left)
         toast.push({
           kind: card.kind,

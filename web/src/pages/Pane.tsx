@@ -194,6 +194,15 @@ export function openingDesk(d: Desk) {
   focusNext = d.focused && panes.includes(d.focused) ? d.focused : null;
 }
 
+// The list woke a parked pane as it opened it: the view about to open
+// counts the mark as asked for, so the tile is not drawn parked and the
+// wake is not sent a second time. `failed` takes it back when the hub
+// refused, and the listing decides.
+export function wakingOnOpen(p: Pane, failed = false) {
+  if (failed) parking.delete(paneKey(p));
+  else parking.set(paneKey(p), false);
+}
+
 // openingEven lays out the tiles a status card is about to open: the
 // even arrangement for their count, whatever the view used last.
 export function openingEven(panes: string[], layout: Layout) {

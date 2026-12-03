@@ -29,6 +29,10 @@ test('40 hostile names, content and event text render as text', async ({ page, r
   await expect(page.getByText('<script>alert(2)</script>')).toBeVisible();
   await control(request, '/notify', { pane, kind: 'question', text: '<b>bold?</b> & "quoted"' });
   await expect(page.getByTestId('toast')).toContainText('<b>bold?</b> & "quoted"');
+  // The waiting card draws the same pane: its title is text there too.
+  const asked = page.locator(`[data-testid="card-row"][data-address="${SHELL0}"]`);
+  await expect(asked).toContainText(bad);
+  expect(await asked.locator('img').count()).toBe(0);
   await openPane(page, SHELL0);
   await expect(page.getByTestId('screen')).toContainText(bad);
   await expect(page.locator('.mx-screen .fg1')).toContainText('red');
