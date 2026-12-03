@@ -203,9 +203,22 @@
 }
 
 /* A tile's and a cell's header take the directory's colour as an edge. */
+/* A tile carries its directory's colour (the tile and the cell set
+   --mx-dir): a rule at the header's left, the header's ground tinted,
+   and a glow inside the screen's edges (--mx-vignette, below) that
+   leaves the middle of the screen the theme's ground. Without a colour
+   all three are transparent. */
 .mx-tile-head,
 .mx-cell-head {
   border-left: 2px solid var(--mx-dir, transparent);
+}
+/* The tint is a layer over the header's own ground; a waiting header's
+   paint, a later rule, takes it away. */
+.mx-tile > .mx-tile-head,
+.mx-cell > .mx-cell-head {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--mx-dir, transparent) 18%, transparent) 0 0
+  );
 }
 .mx-session {
   color: var(--mx-accent);
@@ -307,7 +320,8 @@
   overflow: hidden auto;
   scrollbar-gutter: stable;
   border: 1px solid var(--mx-ink-dim);
-  box-shadow: var(--mx-glow-box);
+  --mx-vignette: inset 0 0 35px color-mix(in srgb, var(--mx-dir, transparent) 30%, transparent);
+  box-shadow: var(--mx-glow-box), var(--mx-vignette);
   background: #000;
   padding: var(--mx-gap);
   min-height: 0;
@@ -786,7 +800,7 @@
 }
 .mx-screen.mx-focused {
   border-color: var(--mx-ink);
-  box-shadow: var(--mx-glow-box-strong);
+  box-shadow: var(--mx-glow-box-strong), var(--mx-vignette);
 }
 .mx-divider {
   position: absolute;

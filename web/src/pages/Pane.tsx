@@ -618,7 +618,10 @@ function Tile(props: TileProps) {
       data-syncing={syncing ? '' : undefined}
       data-moving={moving.on ? '' : undefined}
       data-zooming={moving.zoom === address ? '' : undefined}
-      style={moving.on ? { viewTransitionName: nameFor(address, moving.zoom) } : undefined}
+      style={{
+        ...colourStyle(colourOf(p?.cwd, pins)),
+        ...(moving.on ? { viewTransitionName: nameFor(address, moving.zoom) } : undefined),
+      }}
       onDragOver={(e) => {
         if (dragging && dragging !== address) {
           e.preventDefault();
@@ -645,7 +648,6 @@ function Tile(props: TileProps) {
         data-state={st === 'quiet' ? undefined : st}
         data-mode={p?.mode}
         data-colour={colourOf(p?.cwd, pins)}
-        style={colourStyle(colourOf(p?.cwd, pins))}
         onClick={props.onFocus}
         onDoubleClick={() => p && props.onZoom(p)}
         draggable={several}

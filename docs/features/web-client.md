@@ -624,7 +624,14 @@ sequenceDiagram
 - A tile's **header** is painted like its tab and names the pane, its
   address, its size, its mode and the lens's word; the focused tile has
   the thick border, the bold name and the accent bar along its header's
-  top, the same bar as under its tab. At its right, before `_` and `×`,
+  top, the same bar as under its tab. **A tile shows its directory's
+  [colour](colours.md)** in three places: a rule at the header's left,
+  a light tint on the header's ground, and a glow of the colour inside
+  the screen's edges, which leaves the middle of the screen the theme's
+  ground so a program's own colours read as they are. A waiting header
+  keeps the warning's paint; a pane without a directory, or with its
+  colour taken away, is drawn plain. The window view's cells are drawn
+  the same way. At its right, before `_` and `×`,
   a writable tile on a host with preview roots counts the repository's
   changes (`⎇ +3 ~5 −1`, `⎇ ✓` when clean, nothing outside a
   repository); a click on the count opens the changes window (see
