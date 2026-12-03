@@ -153,11 +153,29 @@ A new browser spec, `web/e2e/143-chip-drop.spec.ts`.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations, all in the spec:
+
+- Test 7 drops the chip on the strip and on the keys. "Let go on its own
+  row" is not driven: a press and release on the chip itself is a click,
+  which wakes the pane by design.
+- Test 8 builds its eight tiles from window 0, with the parked pane
+  alone in window 1. With tiles from the parked pane's own window the
+  host renumbers that window under the view and a tile closes or the
+  parked pane is woken: an older fault, written up as
+  [#392](https://github.com/notmarkopadjen/muxway/issues/392) and not
+  touched here.
+- Test 9 watches the new tile with a `MutationObserver` from before the
+  drop until the listing confirms, rather than one check after it.
+- Test 10 is specs 105, 118 and 131, unchanged.
+
+The owner's answer to the plan's open point: a reader's click on a chip
+is left as it is.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+RUNLINK

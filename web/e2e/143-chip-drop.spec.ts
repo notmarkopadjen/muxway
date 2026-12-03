@@ -252,6 +252,8 @@ test('143 eight open: a chip on a divider is refused and stays parked; on a tile
 }, info) => {
   test.skip(ARRANGE, 'the main environment');
   await page.setViewportSize({ width: 1400, height: 900 });
+  // Window 0 is given back as it was found: the splits re-tile it.
+  const before = await control(request, '/layout', { target: 'work:0' });
   try {
     // Eight panes of window 0, and the logs pane alone in its window
     // parked: no fit of the tiles touches the parked pane's window.
@@ -305,6 +307,10 @@ test('143 eight open: a chip on a divider is refused and stays parked; on a tile
     await expect(page.getByTestId('panes')).toBeVisible();
   } finally {
     for (const id of made.splice(0).reverse()) await control(request, '/kill-pane', { target: id });
+    await control(request, '/select-layout', { target: 'work:0', layout: before });
   }
   await atRest(request, 'work:0', 'work:1');
+  await expect
+    .poll(() => control(request, '/layout', { target: 'work:0' }), { timeout: 10_000 })
+    .toBe(before);
 });
