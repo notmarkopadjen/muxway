@@ -195,9 +195,12 @@ Fixtures and the spec use the test environment's `alice-laptop` and
     parked pane lands on one of the reader's addresses.
 - [x] Security rules (AGENTS.md section 2) hold: no new request, one
   write the page made unasked is gone
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+[Run 20261203-082645-d136ec8](https://github.com/notmarkopadjen/muxway/issues/396):
+passed at `d136ec8`, 333 tests, 0 failed; 189 browser specs passed,
+spec 144's four among them, with their screenshots and traces in the
+run directory.
