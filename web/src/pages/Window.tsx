@@ -185,7 +185,10 @@ function Tree(props: TreeProps) {
         data-state={state}
         data-focused={focused === node.id ? '' : undefined}
         data-moving={moving.on ? '' : undefined}
-        style={moving.on ? { viewTransitionName: nameFor(node.id) } : undefined}
+        style={{
+          ...colourStyle(colourOf(p.cwd, pins)),
+          ...(moving.on ? { viewTransitionName: nameFor(node.id) } : undefined),
+        }}
         onPointerDownCapture={(e) => {
           pointer.current = e.pointerType;
         }}
@@ -194,7 +197,6 @@ function Tree(props: TreeProps) {
           className="mx-cell-head mx-painted"
           data-state={state}
           data-colour={colourOf(p.cwd, pins)}
-          style={colourStyle(colourOf(p.cwd, pins))}
           onClick={() => onFocus(node.id)}
           onDoubleClick={() => onZoom(node.id)}
         >
