@@ -228,4 +228,10 @@ Deviations:
 
 ## Test run
 
-Not run yet.
+Run [#400](https://github.com/notmarkopadjen/muxway/issues/400): **passed**, 333 tests, 0 failed, 0 skipped, at `6da7846`
+(`test-runs/20261203-120455-6da7846`). Spec 145's screenshots:
+`145-reader`, `145-cards`, `145-three`, `145-shift`, `145-eight`.
+
+The run before it, [#399](https://github.com/notmarkopadjen/muxway/issues/399) at `fe6c616`, failed in spec 99 with the
+machine's disk full (`ENOSPC`), not on an assertion; spec 145 passed in
+it.
