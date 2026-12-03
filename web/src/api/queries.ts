@@ -7,7 +7,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { inboxOrder } from '../term/order';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { api, ApiError, target } from './client';
 import { joinAddress, originOfHub, splitAddress, useHubs, type Hub } from '../hubs';
 import { noteOwn, noteTouch } from '../term/lens';
@@ -487,6 +487,21 @@ export function useAllPanes(enabled: boolean) {
       data: lists[0]?.data === undefined ? undefined : lists.flatMap((l) => l.data ?? []),
     }),
     [lists],
+  );
+}
+
+// When a listing was last fetched, of whichever hub: it changes with
+// every fetch, also one that brought the same panes, which the listing
+// itself does not (the same data keeps its reference).
+export function usePanesFetchedAt(): number {
+  const qc = useQueryClient();
+  const cache = qc.getQueryCache();
+  return useSyncExternalStore(
+    (changed) => cache.subscribe(changed),
+    () =>
+      cache
+        .findAll({ queryKey: keys.panesOf() })
+        .reduce((at, q) => Math.max(at, q.state.dataUpdatedAt), 0),
   );
 }
 
