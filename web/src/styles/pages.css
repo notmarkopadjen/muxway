@@ -212,13 +212,25 @@
 .mx-cell-head {
   border-left: 2px solid var(--mx-dir, transparent);
 }
-/* The tint is a layer over the header's own ground; a waiting header's
-   paint, a later rule, takes it away. */
+/* The tint is a layer over the header's own ground, with a line of the
+   colour under it. A working pane steps back: a fainter ground and a
+   fainter glow in its screen, so what waits is what the eye finds. */
 .mx-tile > .mx-tile-head,
 .mx-cell > .mx-cell-head {
   background-image: linear-gradient(
-    color-mix(in srgb, var(--mx-dir, transparent) 18%, transparent) 0 0
+    color-mix(in srgb, var(--mx-dir, transparent) 34%, transparent) 0 0
   );
+  border-bottom: 1px solid var(--mx-dir, transparent);
+}
+.mx-tile > .mx-tile-head[data-state='working'],
+.mx-cell > .mx-cell-head[data-state='working'] {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--mx-dir, transparent) 12%, transparent) 0 0
+  );
+}
+.mx-tile:has(> .mx-tile-head[data-state='working']) .mx-screen,
+.mx-cell:has(> .mx-cell-head[data-state='working']) .mx-screen {
+  --mx-vignette: inset 0 0 35px color-mix(in srgb, var(--mx-dir, transparent) 14%, transparent);
 }
 .mx-session {
   color: var(--mx-accent);
@@ -1230,20 +1242,30 @@ button.mx-window:focus-visible {
 .mx-minimised .mx-tab {
   border-style: dashed;
 }
-/* The focused tab: thick border, bold name, a bar in the accent under it
-   (its tile's header carries the same bar along its top), and the other
-   tabs step back a little, their paint still readable; a waiting tab never
-   dims and flashes its edge now and then (motion.css). */
-.mx-tab[data-focused] {
-  border-width: 2px;
-  border-bottom: 4px solid var(--mx-accent);
-  padding: 1px 7px 0;
-  font-weight: bold;
-  text-shadow: var(--mx-glow-text-strong);
-  box-shadow: var(--mx-glow-box-strong);
+/* The strip says three things, none of them with a filled tab or a bold
+   name. In the view: a box on a ground of the directory's colour. Not in
+   the view: no box, the mark and the name, stepped back. Waiting, in the
+   view or not: a glow in the theme's ink, the name written bright and
+   the badge a filled chip; it never dims, and its edge flashes now and
+   then (motion.css). The focused tab has the accent's bar under it, as
+   its tile's header has along its top. */
+.mx-tabs .mx-tab {
+  background: transparent;
+  border-color: transparent;
 }
-.mx-tabs .mx-tab:not([data-focused]):not([data-state='waiting']) {
-  opacity: 0.7;
+.mx-tabs .mx-tab[data-open] {
+  background: var(--mx-bg-raised);
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--mx-dir, transparent) 34%, transparent) 0 0
+  );
+  border-color: var(--mx-dir, var(--mx-ink));
+}
+.mx-tab[data-focused] {
+  border-bottom: 4px solid var(--mx-accent);
+  padding-bottom: 0;
+}
+.mx-tabs .mx-tab:not([data-open]):not([data-state='waiting']) {
+  opacity: 0.6;
 }
 /* A pane hidden from the window view: its tab stays, dimmed, and brings it back. */
 .mx-tab[data-hidden] {
@@ -1252,40 +1274,52 @@ button.mx-window:focus-visible {
   color: var(--mx-ink-dim);
   text-shadow: none;
 }
+/* Waiting is never a filled ground: a tab, a tile's header and a cell's
+   glow, and the name is the brightest thing on them. */
 .mx-tab[data-state='waiting'],
 .mx-tile-head[data-state='waiting'],
 .mx-cell-head[data-state='waiting'] {
-  background: var(--mx-warn);
-  color: var(--mx-bg);
-  text-shadow: none;
+  --mx-wait-glow:
+    0 0 10px 1px var(--mx-warn), inset 0 0 8px color-mix(in srgb, var(--mx-warn) 45%, transparent);
+  box-shadow: var(--mx-wait-glow);
+}
+.mx-tile-head[data-state='waiting'],
+.mx-cell-head[data-state='waiting'] {
+  position: relative;
+  z-index: 1;
+}
+.mx-tile[data-focused] .mx-tile-head[data-state='waiting'] {
+  box-shadow:
+    inset 0 4px 0 var(--mx-accent),
+    var(--mx-wait-glow);
 }
 .mx-tab[data-state='waiting'] {
   outline: 3px solid transparent;
   outline-offset: 2px;
 }
-/* A working pane is not painted: its ring and word say it. On a painted
-   tab or header everything is drawn in the background colour. */
-.mx-painted[data-state='waiting'] .mx-badge,
-.mx-painted[data-state='waiting'] .mx-title,
-.mx-painted[data-state='waiting'] .mx-title-status,
-.mx-painted[data-state='waiting'] .mx-title-folder,
-.mx-painted[data-state='waiting'] .mx-size,
-.mx-painted[data-state='waiting'] .mx-dim,
-.mx-painted[data-state='waiting'] .mx-mode,
-.mx-painted[data-state='waiting'] .mx-attention,
-.mx-painted[data-state='waiting'] .mx-mark {
+.mx-tab[data-state='waiting'] .mx-tab-name,
+.mx-tile-head[data-state='waiting'] .mx-title-name,
+.mx-cell-head[data-state='waiting'] .mx-title-name {
+  color: var(--mx-ink-bright);
+  text-shadow: 0 0 6px var(--mx-warn);
+}
+:root[data-theme='paper'] .mx-tab[data-state='waiting'] .mx-tab-name,
+:root[data-theme='paper'] .mx-tile-head[data-state='waiting'] .mx-title-name,
+:root[data-theme='paper'] .mx-cell-head[data-state='waiting'] .mx-title-name {
+  text-shadow: none;
+}
+/* The badge of a waiting pane is a filled chip, the one filled thing. */
+.mx-painted[data-state='waiting'] .mx-badge {
+  background: var(--mx-warn);
   color: var(--mx-bg);
+  border-color: var(--mx-warn);
+  padding: 0 3px;
   text-shadow: none;
   filter: none;
 }
-.mx-painted[data-state='waiting'] .mx-badge {
-  border-color: var(--mx-bg);
-}
-.mx-tile-head[data-state='waiting'] .mx-mode.write,
-.mx-tile-head[data-state='waiting'] button,
-.mx-cell-head[data-state='waiting'] button {
-  color: var(--mx-bg);
-  text-shadow: none;
+.mx-painted[data-state='waiting'] .mx-mark {
+  color: var(--mx-warn);
+  filter: none;
 }
 .mx-tile {
   display: grid;
@@ -2351,9 +2385,6 @@ button.mx-window:focus-visible {
   padding: 0 6px;
   color: var(--mx-talk);
 }
-.mx-painted[data-state='waiting'] .mx-talk-link {
-  color: var(--mx-bg);
-}
 /* mail waiting for a pane's process: the envelope and the count */
 .mx-mail-count {
   flex: none;
@@ -2362,10 +2393,6 @@ button.mx-window:focus-visible {
   font-family: var(--mx-mono);
   white-space: nowrap;
   text-shadow: 0 0 6px var(--mx-talk);
-}
-.mx-painted[data-state='waiting'] .mx-mail-count {
-  color: var(--mx-bg);
-  text-shadow: none;
 }
 /* the frame on the strip: one around the run of a group's tabs, a step
    stronger than the divider, with air between two groups */

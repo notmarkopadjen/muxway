@@ -3,6 +3,7 @@
   --mx-bg: #050806;
   --mx-bg-raised: #0a120c;
   --mx-ink: #39ff14;
+  --mx-ink-bright: #e9ffe0;
   --mx-ink-dim: #1f8f14;
   --mx-ink-faint: #0f4a0c;
   --mx-glow: rgba(57, 255, 20, 0.85);
@@ -22,6 +23,7 @@
   --mx-bg: #f1ead8;
   --mx-bg-raised: #e8dfc8;
   --mx-ink: #1f2a1f;
+  --mx-ink-bright: #000000;
   --mx-ink-dim: #5a6a5a;
   --mx-ink-faint: #b9b39f;
   --mx-glow: rgba(31, 42, 31, 0.25);
