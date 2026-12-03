@@ -151,11 +151,32 @@ are of the test environment. No real host, person, service or secret.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+  - Test 1 said the reader's page sends no write. It sends no wake and
+    no input, but the view asks a fit for a window its tiles fill, for
+    a reader as for anyone, and the hub answers 403. That is the view's
+    behaviour before this change (spec 145 leaves fits out of its count
+    for the same reason); the spec asserts that every non-read the page
+    sent is a resize the hub refused.
+  - Test 9 is spec 100's existing read-only case, which still passes
+    unchanged; no second copy was written.
+  - Test 8 runs in the arrange environment (`TestUI_Arrange` now takes
+    spec 146 too), the only one where every other pane can be parked.
+  - Spec 90 asserted `▦` disabled with one tile; it now asserts it
+    enabled there and leaves `⊞` and `↺` disabled.
+  - The help overlay's line for the tiles' keys says what `l` does with
+    one tile; the plan did not list it.
+- [x] Security rules (AGENTS.md section 2) hold: no new request, no
+  write, panes from the token's own listing only
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+- Android parity: [muxway-android#126](https://github.com/notmarkopadjen/muxway-android/issues/126)
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+[Run 20261203-151711-7455f99](https://github.com/notmarkopadjen/muxway/issues/403): passed at `7455f99`, 333 tests,
+0 failed, 0 skipped. Spec 146 ran in the main environment (the reader,
+the strip laid out, more than eight) and in the arrange environment
+(nothing else in the strip). Two earlier runs of the day were red: one
+on spec 90, which asserted the button disabled with one tile and was
+updated, and one each on specs 62 and 131, which passed when run again.
