@@ -187,25 +187,44 @@ Unit: `web/src/term/cards.test.ts`. Browser: `web/e2e/145-cards.spec.ts`.
 
 ## Open points for the owner
 
-1. **The sleeping card wakes its panes.** Looking at three sleeping
-   panes through the card ends their sleep, and the card is gone when
-   the owner comes back. It is what opening them by hand does, and the
-   alternative (a writer's tile that stays parked) undoes the rule of
-   2026-11-11 that a parked pane is never a tile. Proposed: wake.
-2. **Shift adds to the desk.** On the list page nothing is open, so
-   *what is already open* is read as the desk. Proposed as written.
-3. **Even from four is the grid**, not a row of eight narrow columns.
-4. **Parity issues**: Android only, proposed. The glasses and MIDP show
-   one to three panes and have the inbox for *what wants me*.
+All four approved as written on 2026-12-03: the sleeping card wakes its
+panes; Shift adds to the desk; even from four is the grid; parity
+issues for Android only.
 
 ---
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations:
+
+- **One wake, not two.** A parked pane opened from the list was woken
+  twice: by the list as it opened it, and by the view, which wakes a
+  tile it finds parked. The list now tells the view the mark is asked
+  for (`wakingOnOpen` in `Pane.tsx`, the view's own `parking`), so the
+  sleeping card sends one request per pane as the plan says and the
+  tile is never drawn parked. The same holds for a parked row of the
+  list and of a card, which go through the same call.
+- `opening` takes the addresses and not the card, and `openingEven`
+  takes a `Layout`.
+- Test 3 is the pane's hostile title in the waiting card (`40-hostile`).
+  A directory comes from the host's own shell and the environment has
+  no way to set a hostile one; it is drawn by the same `ColourMark` the
+  list uses.
+- Test 9 does not leave a view in `main-left` first: the view keeps no
+  arrangement once it is left, so there is nothing to fall back to. The
+  grid is shown by Shift's five tiles and by the card of nine.
+- Tests 8 and 11 open the *quiet* card, of panes made for the spec
+  (three, then nine): the environment's own panes are three.
+- Test 15 changes the arrangement of the opened view with `l`; no tile
+  is dragged, the drags being specs 97, 113 and 143.
+- The spec reads the cards again after every view: a view of some of a
+  window's panes lays the window out, and the host numbers its panes
+  anew.
 
 ## Test run
 
