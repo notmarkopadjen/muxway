@@ -172,12 +172,13 @@ test('90 the pane buttons are the same nine in every view, disabled where they d
     'zoom',
     'go to',
   ];
-  // One tile: nothing to arrange or even out, the host's layout is the window view's.
+  // One tile: nothing to even out, the host's layout is the window view's;
+  // the arrangement button lays out the strip (#380, spec 146).
   await page.goto(`/p/${SHELL0}`);
   await settled(page);
   expect(await labels()).toEqual(ALL);
-  for (const id of ['arrange', 'equal', 'reset']) await expect(page.getByTestId(id)).toBeDisabled();
-  for (const id of ['direct', 'share', 'zoom', 'open-palette'])
+  for (const id of ['equal', 'reset']) await expect(page.getByTestId(id)).toBeDisabled();
+  for (const id of ['arrange', 'direct', 'share', 'zoom', 'open-palette'])
     await expect(page.getByTestId(id)).toBeEnabled();
   // Two tiles of different windows: the arrangement is the browser's own.
   await page.goto(`/p/${SHELL0},${LOGS}`);
