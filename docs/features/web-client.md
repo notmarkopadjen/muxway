@@ -1112,7 +1112,7 @@ pane's cursor is a block). See [direct typing](direct.md).
 | `H` | hubs: the other hubs this browser knows; `go` is that hub's own page and sign-in, once; the list then shows every hub's panes |
 | `?` then `font` | screen font: 11 to 20 px, the cell fit sizes the host by; changing it fits every pane shown again, since the same box holds other columns and rows at it |
 | `m` | effects on / off |
-| `?` then `notifications`, `names`, `suggest`, `forget`, `a file opens with` | the settings in the help overlay: browser notifications on / off, the shell helper's names and ghost word, forgetting the lines this browser sent, and what a click on a file name does |
+| `?` then `notifications`, `names`, `suggest`, `narrow`, `forget`, `a file opens with` | the settings in the help overlay: browser notifications on / off, the shell helper's names and ghost word, the footer narrowing to the buttons used last week, forgetting the lines this browser sent, and what a click on a file name does |
 | `?` | help |
 
 Everything is reachable by touch too; on a phone the list and the pane
@@ -1294,6 +1294,14 @@ and fails if the committed output differs from the sources.
 - Completion is a list in the client plus your own recent shell lines;
   nothing from a pane, a title or the hub enters it, and it never sends by
   itself: `Enter` sends what is typed.
+- The narrowed footer cannot be made to send anything new. `mx-used` is
+  read back as a filter over the client's own lists: a name in it that
+  is not one of the keys or one of that program's commands is dropped
+  when it is read and never becomes a button. It holds the names of
+  buttons and times, never a typed or sent line, a pane, a host or a
+  token; someone at the same browser can read from it which buttons
+  were clicked in the last week. A reader's buttons are disabled and
+  count nothing.
 - The command row sends what you could type: a fixed string from the
   client's own list, or a line you sent before, and `Enter`, to the
   focused pane, under the same write grant and audit as the input line.
@@ -1349,6 +1357,87 @@ completion list above the line; a Codex or an Antigravity pane gets its
 slash commands as a Claude pane does, with the mark at the row's head,
 and the completion list offers them while the first word is typed. The tints are theme tokens
 (`--mx-tint-*` in `web/src/styles/themes.css`), one set per theme.
+
+### After a week the footer narrows
+
+Two rows are some seventy buttons, and most are never pressed. A
+browser's first week shows them all. From then on the footer is **one
+row** of the buttons clicked in the last seven days: the commands of
+the program in the focused pane first, a bar, then the keys. `Escape`
+and `Enter` are always there.
+
+![the narrowed footer on a Claude Code pane](images/web-footer-narrowed.png)
+
+`…` at the end of the row brings back both rows in full, and they stay
+until `…` is clicked again. A button clicked there is in the row
+afterwards, so nothing is ever more than one click away.
+
+![both rows again after …](images/web-footer-show-all.png)
+
+- Commands count per program: `/clear` clicked in Claude Code says
+  nothing for Codex or a shell. A pane with a program the client has no
+  commands for shows the keys alone.
+- The lines sent to a shell (the buttons after the bar of the shell's
+  row) are not counted: they are under `…`.
+- A week in which nothing was clicked shows everything again.
+- The week is read when the view opens or the program in the pane
+  changes. While the view stays open the row only grows.
+- Only clicks on the two rows count: not the keyboard window (`⌨`), the
+  completions above the line, or keys typed on a keyboard.
+- *narrow* in the help overlay (`?`) turns it off: both rows, always.
+  Clicks are still counted meanwhile.
+
+What was clicked is kept in the browser's local storage as `mx-used`:
+when this browser first ran a client that narrows, and for each button
+the time of its last click. It is never sent to the hub, and signing
+out leaves it, so a sign-in does not start the week again.
+
+```json
+{
+  "since": 1796256000000,
+  "keys": { "Tab": 1796688000000, "C-c": 1796774400000 },
+  "commands": {
+    "claude": { "/clear": 1796688000000 },
+    "codex": {},
+    "antigravity": {},
+    "shell": { "git status": 1796601600000 }
+  }
+}
+```
+
+```mermaid
+stateDiagram-v2
+    full: full · two rows, no …
+    narrowed: narrowed · one row, commands │ keys …
+    all: all · two rows, … lit
+    [*] --> full: first week, narrow off, or nothing clicked in the week
+    [*] --> narrowed: a week has passed and something was clicked
+    narrowed --> all: click …
+    all --> narrowed: click …
+    all --> all: a click · its button joins the narrowed row
+    narrowed --> full: narrow set off
+    all --> full: narrow set off
+    full --> narrowed: narrow set on, a week passed, something clicked
+```
+
+```mermaid
+sequenceDiagram
+    participant O as owner
+    participant F as footer
+    participant S as local storage (mx-used)
+    participant H as hub
+    O->>F: open a pane view
+    F->>F: narrowed(what was read from S at start, the pane's program, now)
+    F-->>O: one row: commands │ keys …
+    O->>F: click …
+    F-->>O: both rows in full
+    O->>F: click F5
+    F->>S: keys.F5 = now
+    F->>H: the key, as any key of the row is sent
+    H-->>F: accepted
+    O->>F: click …
+    F-->>O: one row, F5 in it
+```
 
 The microphone button `◉` on the input line works two ways: hold it and
 release to stop, or click it and click again. It and the *send* button,

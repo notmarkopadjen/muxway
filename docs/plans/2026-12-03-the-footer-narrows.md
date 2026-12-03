@@ -245,7 +245,22 @@ environment. No real host, person, service or secret.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
+- [x] Diff matches the plan, deviations explained here
+  - `…` is not the last button inside the scrolling row: it sits at the
+    row's end outside the scroller, so it stays in place while the row
+    scrolls, in the narrowed row and at the end of the full key row
+    alike. Its test id is `footmore` (`more` is the header's).
+  - Presses older than a week are dropped when the record is read, at
+    the client's start, not at each write: a write that pruned would
+    take a button out of a row that is being looked at.
+  - `since` is written when the client first starts, not at the first
+    click, so the week runs from the first visit.
+  - A press made after the view read its week joins a narrowed row but
+    never narrows a full one: a full footer does not collapse under the
+    pointer at the first click of a week.
+  - The narrowed row is built from `KeyBar` and `CommandBar` drawn
+    inside one scroller (`display: contents`) in `InputPanel.tsx`; no
+    `Footer.tsx` was needed.
 - [ ] Security rules (AGENTS.md section 2) hold
 - [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
 - [ ] Docs and diagrams updated
