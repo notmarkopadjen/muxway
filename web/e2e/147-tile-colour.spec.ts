@@ -5,7 +5,8 @@ import { control, HOST, settled, SHELL0, shot, signIn } from './fixtures';
 // header's left, the header's ground is tinted and the screen carries a
 // glow of the colour inside its edges, the middle left the theme's
 // ground. A pane without a directory is drawn as before, a pin moves the
-// colour and `none` takes it away, a waiting header keeps its paint, and
+// colour and `none` takes it away, a waiting header keeps its tint and
+// glows, a working pane steps back, and
 // the window view's cells are drawn the same way.
 
 const ARRANGE = !!process.env.MX_ARRANGE;
@@ -64,6 +65,7 @@ test.describe(() => {
     await pin(page, {});
     const pane = await control(request, '/pane-id', { target: 'work:0.0' });
     await control(request, '/notify', { pane, kind: 'working', text: '' });
+    await control(request, '/rename', { what: 'title', target: 'work:0.0', name: 'test-pane' });
   });
 
   test('147 security: a pane whose directory the token was not given is drawn without tint or glow', async ({
@@ -81,7 +83,7 @@ test.describe(() => {
     expect((await tint(plain.locator('.mx-tile-head')))?.[3] ?? 0).toBe(0);
   });
 
-  test('147 a tile shows its directory’s colour: the screen glows at its edges, the header is tinted; a pin moves it, none takes it away, a waiting header keeps its paint', async ({
+  test('147 a tile shows its directory’s colour: the screen glows at its edges, the header is tinted; a pin moves it, none takes it away, a waiting header keeps its tint, a working pane steps back', async ({
     page,
     request,
   }, info) => {
@@ -102,7 +104,7 @@ test.describe(() => {
     expect(g.blur).toBe('35');
     let t = await tint(head);
     near(t!, green);
-    expect(t![3]).toBeCloseTo(0.18, 2);
+    expect(t![3]).toBeCloseTo(0.34, 2);
     // The rule at the header's left is still there, and the screen's own
     // ground is the theme's.
     near(parse(await head.evaluate((e) => getComputedStyle(e).borderLeftColor)), green);
@@ -125,15 +127,24 @@ test.describe(() => {
     await pin(page, { [DOCS]: 'pink' });
     await expect(head).toHaveAttribute('data-colour', 'pink', { timeout: 15_000 });
     near((await glow(screen)).colour, await entry(page, 'pink'));
-    // A waiting header is the warning's paint; the screen keeps its glow.
+    // A waiting header keeps its tint and glows; the screen keeps its glow.
     const pane = await control(request, '/pane-id', { target: 'work:0.0' });
     await control(request, '/notify', { pane, kind: 'question', text: 'which one?' });
     await expect(head).toHaveAttribute('data-state', 'waiting', { timeout: 10_000 });
-    expect(await tint(head)).toBeNull();
+    expect((await tint(head))![3]).toBeCloseTo(0.34, 2);
+    expect(await head.evaluate((e) => getComputedStyle(e).boxShadow)).toContain('inset');
     g = await glow(screen);
     expect(g.colour[3]).toBeCloseTo(0.3, 2);
     await control(request, '/notify', { pane, kind: 'working', text: '' });
     await expect(head).not.toHaveAttribute('data-state', 'waiting', { timeout: 10_000 });
+    // A working pane steps back: a fainter header and a fainter glow.
+    await control(request, '/rename', { what: 'title', target: 'work:0.0', name: '✳ building' });
+    await control(request, '/notify', { pane, kind: 'working', text: '' });
+    await expect(head).toHaveAttribute('data-state', 'working', { timeout: 15_000 });
+    expect((await tint(head))![3]).toBeCloseTo(0.12, 2);
+    expect((await glow(screen)).colour[3]).toBeCloseTo(0.14, 2);
+    await control(request, '/rename', { what: 'title', target: 'work:0.0', name: 'test-pane' });
+    await expect(head).not.toHaveAttribute('data-state', 'working', { timeout: 15_000 });
     // No colour at all.
     await pin(page, { [DOCS]: 'none' });
     await expect(head).not.toHaveAttribute('data-colour', { timeout: 15_000 });
@@ -158,7 +169,7 @@ test.describe(() => {
     expect(g.colour[3]).toBeCloseTo(0.3, 2);
     const t = await tint(head);
     near(t!, cyan);
-    expect(t![3]).toBeCloseTo(0.18, 2);
+    expect(t![3]).toBeCloseTo(0.34, 2);
     const other = page.getByTestId('cell').filter({ hasNot: head });
     expect((await glow(other.locator('.mx-screen'))).colour[3]).toBe(0);
     await shot(page, info, '147-cell-colour');

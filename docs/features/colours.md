@@ -46,11 +46,15 @@ anything: the name is still the name. It is not a block of ground,
 with one exception (the owner, 2026-12-03, because the rule at a
 header's edge was too little to tell several tiles apart): **a tile of
 the pane view and a cell of the window view** also carry the colour as
-a light tint on the header's ground (18 %) and as a glow inside the
+a tint on the header's ground (34 %, with a line of the colour under
+the header) and as a glow inside the
 screen's edges (35 px deep, 30 % at the edge, fading to nothing), so
 the middle of the screen stays the theme's ground and what a program
-prints keeps its own colours and contrast. A waiting header keeps the
-warning's paint, and the screen its glow. A
+prints keeps its own colours and contrast. The tab of a pane that is in
+the view is a box on the same ground, bordered in the colour; a tab of
+a pane that is not has only its `▌`. A waiting header and tab keep the
+colour under the glow that says they wait, and a working pane steps
+back (12 % on its header, 14 % in its screen). A
 monochrome client (the glasses, MIDP) shows the entry's index (`1`…`12`)
 or its letter (`a`…`l`) instead of a hue.
 

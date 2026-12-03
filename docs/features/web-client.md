@@ -487,16 +487,17 @@ view, each live and typable. The page is the Android client's pane view:
   is drawn in the theme's colours.
 - The **tab strip** lists every pane you may read, in listing order,
   named by what Claude wrote into the title or by what runs there. Each
-  tab is **painted with its state** from the lens: the theme's ink,
-  inverted, when the pane waits for you (`!` `?` `z` `✓`, pulsing); a
-  working pane is not painted, its turning ring (`⟳`) and the word say
-  it. Open panes have a border; the focused one has a thick border, its
-  name in bold and a bar in the accent under it, and the other tabs
-  step back a little, to seven tenths, so their paint still reads (a
-  waiting tab never dims, and its edge flashes twice every seven
-  seconds, never with effects off). Selection
-  never changes the state's colour, so the state shows on the pane you
-  are looking at. A click on
+  tab says three things, none of them with a filled tab or a bold name.
+  A pane **in the view** is a box: a border and a ground in its
+  directory's [colour](colours.md), the ink where it has none. A pane
+  **not in the view** has no box, only its mark and name, stepped back
+  to six tenths. A pane that **waits for you** (`!` `?` `z` `✓`) glows
+  in the theme's ink, in the view or not: a glow around the tab and
+  inside its edges, its name in the theme's brightest ink, its glyph a
+  filled chip; it never dims, and its edge flashes twice every seven
+  seconds, never with effects off. A working pane has its turning ring
+  (`⟳`) and the word. The focused tab has a bar in the accent under
+  it. A click on
   an open tab focuses its tile; a click on a closed tab swaps it into
   the focused tile, and a Shift+click opens it beside the others, up to
   eight, so a second pane and the `▦` arrangements are one click away.
@@ -621,15 +622,19 @@ sequenceDiagram
     H-->>V: 200, the window's panes at their new addresses
     Note over V: the route follows the panes by id
 ```
-- A tile's **header** is painted like its tab and names the pane, its
-  address, its size, its mode and the lens's word; the focused tile has
-  the thick border, the bold name and the accent bar along its header's
-  top, the same bar as under its tab. **A tile shows its directory's
+- A tile's **header** follows its tab's rules and names the pane, its
+  address, its size, its mode and the lens's word: a waiting pane's
+  header glows in the ink with the name bright and the glyph a chip,
+  never a filled bar; the focused tile has the accent bar along its
+  header's top, the same bar as under its tab, and its name in bold. **A tile shows its directory's
   [colour](colours.md)** in three places: a rule at the header's left,
-  a light tint on the header's ground, and a glow of the colour inside
+  a tint on the header's ground with a line of the colour under it,
+  and a glow of the colour inside
   the screen's edges, which leaves the middle of the screen the theme's
   ground so a program's own colours read as they are. A waiting header
-  keeps the warning's paint; a pane without a directory, or with its
+  keeps the colour under its glow, a working pane's colour steps back
+  (a fainter header and a fainter glow), and a pane without a
+  directory, or with its
   colour taken away, is drawn plain. The window view's cells are drawn
   the same way. At its right, before `_` and `×`,
   a writable tile on a host with preview roots counts the repository's
@@ -861,8 +866,8 @@ A window's `▦ … mirror layout ▸` button in the list, the `▦` entries in
 the selector, or `window ▸` above the tiles open the **window view**: every pane of the window you
 may read, in tmux's own layout, each scaled to its box. The row above
 is the pane view's: `‹` back to the list, then a **tab per pane of the
-window** in layout order, painted with its state, the focused one with
-the thick border, its name in bold and the accent bar under it; a click
+window** in layout order, drawn as the pane view's tabs are, the
+focused one with the accent bar under it; a click
 focuses that pane. The
 controls at the right are the pane view's ten, in its order, each
 disabled where it does not apply here, the tooltip naming each with
@@ -899,7 +904,7 @@ divider reaches the host, see above):
 - `x`, or the header's `×`, to hide the focused pane: its tab stays,
   dimmed with a dashed border, and a click on it brings the pane back.
 
-Each cell's header is painted with the pane's state as a tab is, with
+Each cell's header carries the pane's state as a tab does, with
 the lens word after the size (`⟳ working`, `! permission: run it?`), and
 a pane that waits for you glows in the theme's ink, a shadow around
 its cell that moves nothing else.

@@ -10,6 +10,8 @@
   --mx-bg: #0a0603;
   --mx-bg-raised: #140b05;
   --mx-ink: #ffb000;
+  /* the brightest ink: the name of a pane that waits */
+  --mx-ink-bright: #fff3c4;
   --mx-ink-dim: #a06c00;
   --mx-ink-faint: #4a3200;
   --mx-glow: rgba(255, 176, 0, 0.85);

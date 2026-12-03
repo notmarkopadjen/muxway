@@ -50,19 +50,23 @@ and one more state that is the owner's own: later.
 
 | State | When | Glyph | Word | Paint |
 |---|---|---|---|---|
-| waiting | the listing carries a notification, except an `idle` one while the screen still moves (then: working) | `!` permission, `?` question, `z` idle, `✓` done | the kind | the theme's ink, inverted (ink ground, background letters), pulsing |
+| waiting | the listing carries a notification, except an `idle` one while the screen still moves (then: working) | `!` permission, `?` question, `z` idle, `✓` done | the kind | the theme's ink, never a filled ground: a glow of the ink around the tab or header and inside its edges, the pane's name in the theme's brightest ink, the glyph a filled chip (ink ground, background letter) |
 | working | a named harness: last event `working`, or the open pane's screen changed in the last 10 s; a change the client caused (first read, its own resize or input) does not count; on start the client reads the hub's recent events | `⟳`: a turning ring, drawn, the same in every font | `working` | plain: the ring and the word carry it (decided by the owner on 2026-11-02; dim before) |
 | quiet | otherwise | none | none | plain |
 | later | the listing carries `later`: the owner parked the pane (see [features/notifications.md](features/notifications.md#later)); whatever waits underneath is shown after the word, dimmed (`☾ later · ! permission`), and never calls: no toast, no pulse, no glow, no flash, no buzz, no banner | `☾`; `zz` where the font has no moon (MIDP, the glasses' own set) | `later` | plain, like quiet; for a writer a parked pane is never a tile, it is the *minimised row*'s (§1.4); where a cell or a reader's tile shows one, the pane's name in its header in italics: the mark and the slant are the only signs |
 
-Selection is never a colour: an open or focused element has a border
-(thick when focused) and its name in bold, so the state shows on the
-pane you are looking at. The web adds, for the focused pane, a bar in
+Selection is never the state's colour, and no tab is bold (decided by the
+owner on 2026-12-03: a filled or bold tab among plain ones could not be
+read). On the web's strip a tab says three things, each its own way.
+**In the view**: a box, its border and its ground (at 34 %) in the
+directory's colour (§1.5), the ink where there is none. **Not in the
+view**: no box and no ground, the mark and the name only, stepped back
+to six tenths. **Waiting**, in the view or not: the glow of the table
+above, which never dims, with its edge flashing twice every seven
+seconds (not at all with effects off), so a pane that waits outside the
+view is the loudest thing on the strip. The focused pane has a bar in
 the theme's accent under its tab and along the top of its tile's
-header, and steps the other tabs back a little, to seven tenths (a
-waiting tab never dims, and its edge flashes twice every seven seconds,
-not at all with effects off), so the open tab is found on a zoomed-in
-screen and the others still show their state. tmux's own activity flag is not used.
+header. tmux's own activity flag is not used.
 
 **Talk** is beside the state, not one of them: panes whose listing
 carries `talk` (they wrote or mailed to each other in the last ten
@@ -72,16 +76,15 @@ in the talk hue (§1.5) around their tabs, their tiles and their rows,
 like a browser's tab group, with the rows and tabs of a group drawn
 together: a group changes where a tab is drawn, never an order the
 owner made. A pane whose process has unread [mail](features/mail.md)
-carries `✉ n` after its name, in the hue. The state's paint wins on a
-painted header: the count is drawn in the background colour there like
-every mark. Where there is no colour or no glyph the mark is still
+carries `✉ n` after its name, in the hue, on a waiting header too. Where there is no colour or no glyph the mark is still
 there: the glasses draw a bar (`│`) before a group's rows and the word
 `mail n` after the name; the keypad phone an edge column (`[`, `|`,
 `]`) at the row's left and `✉ n`, or `M n` in a charset without the
 envelope.
 
 Wherever a pane is shown in a cell among others (tiles, the window
-view), its header is painted with the state, and a **waiting** pane's
+view), its header carries the state as its tab does (the glow, the
+bright name, the chip), and a **waiting** pane's
 cell glows in the theme's ink: a shadow around it, pulsing with
 effects on, drawn outside the layout so no neighbour moves or resizes.
 
@@ -188,7 +191,8 @@ Tokens are shared; the values are in the core at
 | panel | `#140b05` | `#0a120c` | `#e8dfc8` |
 | ink | `#ffb000` | `#39ff14` | `#1f2a1f` |
 | dim · faint | `#a06c00` · `#4a3200` | `#1f8f14` · `#0f4a0c` | `#5a6a5a` · `#b9b39f` |
-| attention · alert | the ink, inverted · `#ff3b3b` | the ink, inverted · `#ff3b3b` | the ink, inverted · `#a3161b` |
+| attention · alert | the ink, as a glow · `#ff3b3b` | the ink, as a glow · `#ff3b3b` | the ink, as a glow · `#a3161b` |
+| bright (a waiting pane's name) | `#fff3c4` | `#e9ffe0` | `#000000` |
 | Claude | `#d97757` | same | same |
 | talk | `#ff5c3a` | `#ff6b5e` | `#b4301e` |
 
@@ -197,7 +201,8 @@ eyes); the web cycles amber, green, paper with `t`. The browser tab's
 icon is drawn in the theme's colours: `icon.svg` is the amber one,
 `icon-green.svg` and `icon-paper.svg` the others.
 No theme has a second hue for states: a waiting pane is the theme's own
-ink drawn inverted, working and quiet are plain (decided by the owner
+ink, as a glow and a brighter name (inverted until 2026-12-03), working
+and quiet are plain (decided by the owner
 on 2026-10-25, the working dim dropped on 2026-11-02: the ring says it). The alert colour is for errors only; the key and command
 rows keep their group tints.
 
@@ -292,11 +297,15 @@ row's write mark, a `▌` before a tab's name and before a parked
 chip's, and the left edge of a tile header and of a window view's cell
 header as a rule two pixels wide. It is not a block of ground, with one
 exception: a tile and a window view's cell also carry it as a tint on
-the header's ground (the colour at 18 %) and as a glow inside the
+the header's ground (the colour at 34 %, with a line of it under the
+header) and as a glow inside the
 screen's edges (an inner shadow of the colour, 35 px deep, 30 % at the
 edge and fading to nothing), so the middle of the screen is the theme's
-ground and a program's own colours are as they are; a waiting header
-keeps the warning's paint and takes no tint (web; Android follows in
+ground and a program's own colours are as they are; a tab of a pane in
+the view carries the same ground (§1.2). A waiting header keeps its
+tint under the state's glow, and a working pane steps back, to 12 % on
+the header and 14 % in the screen, so what waits is what the eye finds
+(web; Android follows in
 its own repository). The lens glyph and word, the talk frame and the
 alert are untouched; a talk
 frame and a colour mark sit on one row without fighting, the frame being
