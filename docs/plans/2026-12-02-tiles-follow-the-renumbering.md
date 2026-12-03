@@ -220,3 +220,7 @@ that exits leaves the view by itself and the others close up.
 
 ## Test run
 
+[Run 20261202-233401-e59bc7f](https://github.com/notmarkopadjen/muxway/issues/389):
+**passed**, 333 tests, 0 failed, at `e59bc7f` (the commit after it is
+this record). Both cases of spec 142 passed in it; before the fix both
+failed with a surviving pane's tile missing after the kill.
