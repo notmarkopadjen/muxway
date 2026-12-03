@@ -318,7 +318,8 @@ pane sends the wake itself. On the web `_` on a tile's header, or `-` or
 goes to the row above the keys; `d` parks the list's selected row and
 the window view's focused cell; the inbox row has *later* and *wake*; a
 click on the row's tab, the add menu, the list or the inbox wakes the
-pane and opens it. A pane parked from anywhere, `muxway client later` or
+pane and opens it, and the row's tab dragged onto a tile or a divider
+wakes it and places it there. A pane parked from anywhere, `muxway client later` or
 the MCP tool `later` from a script included (see [driving
 muxway](driving.md)), leaves the tiles of every client for their rows.
 Going round the panes with `]` and `[` in a single tile never reaches a

@@ -603,7 +603,41 @@ sequenceDiagram
   whose pane another client parked leaves for the row within a listing's
   read, on every client. A click on the row's tab wakes the pane and
   brings the tile back, focused, as does its entry in the add menu; with
-  four tiles open it takes the focused tile's place. A parked pane
+  four tiles open it takes the focused tile's place. The row's tab also
+  drags into the view, as a tab of the strip does, and the drop wakes
+  the pane and places it in one action: the middle of a tile gives it
+  that tile's place, an edge brings it in beside while there is room for
+  one more, a divider lays it across that split. The wake is the one
+  request a click sends, and it goes only when the pane is placed: a
+  drop on the strip, the row or the keys, or one refused (a divider
+  with eight tiles open), leaves the pane parked, so no tile ever holds
+  a pane that is still parked and not being woken. A tab the token
+  cannot wake (a read-only pane, or a host whose agent does not park)
+  does not drag, and its title says so; the hub refuses a reader's wake
+  whatever a page draws.
+
+  ```mermaid
+  sequenceDiagram
+      participant O as owner
+      participant R as minimised row
+      participant V as view (tile or divider)
+      participant H as hub
+      participant A as host agent
+      O->>R: press a tab of the row and drag
+      R->>V: dragging = its address
+      O->>V: drop on a middle, an edge or a divider
+      alt the drop places the pane
+          V->>H: POST /v1/panes/{address}/later {"later": false}
+          H->>A: forward (write grant checked)
+          A-->>H: 204
+          V->>V: the tile takes its place, focused
+          H-->>V: listing: later gone, the tab leaves the row
+      else refused, or dropped where nothing takes it
+          V->>R: dragging = null, the pane stays parked
+      end
+  ```
+
+  A parked pane
   opened from the list, the inbox or a link is woken as it opens. The
   last tile minimises too: the next awake pane of the strip takes the
   tile, the one `]` would show, or, with none awake, the view goes back
