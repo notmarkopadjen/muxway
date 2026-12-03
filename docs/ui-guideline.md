@@ -286,12 +286,19 @@ Worked examples, which every client's tests check:
 | `/srv/www` | `0x3128c48f` | 11 | `tan` |
 | `/home/bob/notes` | `0x6312890b` | 7 | `blue` |
 
-The colour is drawn as tinted **ink**, never a block of ground, and
-never the only sign of anything: the pane list's group heading and its
-`▌`, a `▌` before a row's write mark, a `▌` before a tab's name and
-before a parked chip's, and the left edge of a tile header and of a
-window view's cell header as a rule two pixels wide. The screen, the
-lens glyph and word, the talk frame and the alert are untouched; a talk
+The colour is drawn as tinted **ink**, never the only sign of
+anything: the pane list's group heading and its `▌`, a `▌` before a
+row's write mark, a `▌` before a tab's name and before a parked
+chip's, and the left edge of a tile header and of a window view's cell
+header as a rule two pixels wide. It is not a block of ground, with one
+exception: a tile and a window view's cell also carry it as a tint on
+the header's ground (the colour at 18 %) and as a glow inside the
+screen's edges (an inner shadow of the colour, 35 px deep, 30 % at the
+edge and fading to nothing), so the middle of the screen is the theme's
+ground and a program's own colours are as they are; a waiting header
+keeps the warning's paint and takes no tint (web; Android follows in
+its own repository). The lens glyph and word, the talk frame and the
+alert are untouched; a talk
 frame and a colour mark sit on one row without fighting, the frame being
 the border and the mark a glyph inside it. A pane with no directory
 keeps the ink it has. A monochrome client (the glasses, MIDP) shows the

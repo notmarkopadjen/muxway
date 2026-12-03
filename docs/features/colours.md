@@ -41,8 +41,16 @@ contract a client of your own implements; the core holds it twice, in
 against the same examples.
 
 The colour is drawn as tinted **ink** — a `▌` before a name, the left
-edge of a header, the tree bar of a row — never as a block of ground,
-and never as the only sign of anything: the name is still the name. A
+edge of a header, the tree bar of a row — and never as the only sign of
+anything: the name is still the name. It is not a block of ground,
+with one exception (the owner, 2026-12-03, because the rule at a
+header's edge was too little to tell several tiles apart): **a tile of
+the pane view and a cell of the window view** also carry the colour as
+a light tint on the header's ground (18 %) and as a glow inside the
+screen's edges (35 px deep, 30 % at the edge, fading to nothing), so
+the middle of the screen stays the theme's ground and what a program
+prints keeps its own colours and contrast. A waiting header keeps the
+warning's paint, and the screen its glow. A
 monochrome client (the glasses, MIDP) shows the entry's index (`1`…`12`)
 or its letter (`a`…`l`) instead of a hue.
 
