@@ -55,6 +55,19 @@ export function defaultFor(wide: boolean): Arrangement {
   return wide ? 'row' : 'column';
 }
 
+// What the arrangement button opens from one tile: the strip's panes, or,
+// past the cap, that many along the strip from the pane shown, coming
+// round past the end as the next-pane key does. Always in the strip's
+// order, and the pane shown is always one of them.
+export function laidOut(strip: string[], from: string, max = MAX_TILES): string[] {
+  const all = strip.includes(from) ? strip : [from, ...strip];
+  if (all.length <= max) return all;
+  const at = all.indexOf(from);
+  const taken = new Set<string>();
+  for (let i = 0; i < max; i++) taken.add(all[(at + i) % all.length]);
+  return all.filter((a) => taken.has(a));
+}
+
 // The tree of splits for an arrangement; leaves are tile indexes. Each
 // split has a key its weights are kept under.
 export type TileNode = number | { kind: 'h' | 'v'; key: string; children: TileNode[] };

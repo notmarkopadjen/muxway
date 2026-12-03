@@ -180,20 +180,21 @@ func TestUI_Close(t *testing.T) {
 // One window's tiles kept in step with the window need a window whose
 // panes are all writable; spec 100 runs here with MX_ARRANGE set, its
 // read-only case in the main environment, and so does the half of spec
-// 131 that minimises the last tile to the list (every pane parked).
+// 131 that minimises the last tile to the list (every pane parked), and
+// the case of spec 146 whose strip holds one pane.
 func TestUI_Arrange(t *testing.T) {
 	npx, webDir := uiTools(t)
-	grep := "100-|131-"
+	grep := "100-|131-|146-"
 	if g := os.Getenv("MX_GREP"); g != "" {
 		// Only this environment's specs run here, those of them the grep keeps.
 		var here []string
-		for _, spec := range []string{"100-", "131-"} {
+		for _, spec := range []string{"100-", "131-", "146-"} {
 			if ok, _ := regexp.MatchString(g, spec); ok {
 				here = append(here, spec)
 			}
 		}
 		if len(here) == 0 {
-			t.Skip("MX_GREP leaves specs 100 and 131 out")
+			t.Skip("MX_GREP leaves specs 100, 131 and 146 out")
 		}
 		grep = strings.Join(here, "|")
 	}

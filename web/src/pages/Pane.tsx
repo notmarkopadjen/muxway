@@ -61,6 +61,7 @@ import {
   across,
   dropOn,
   fromHost,
+  laidOut,
   rects,
   bottomLeaves,
   exactLayout,
@@ -71,11 +72,13 @@ import {
   prune,
   sameTree,
   zoneAt,
+  type Arrangement,
   type Layout,
   type TileNode,
   type Weights,
   type Zone,
 } from '../term/tiles';
+import { even } from '../term/cards';
 import { CLIENT_LABEL } from '../term/client';
 import { heldWords, holderOf, refitOnTouch } from '../term/holder';
 import { cellsFor, inner } from '../term/measure';
@@ -131,6 +134,9 @@ interface Kept {
 }
 let unzoomed: Kept | null = null;
 let carried: Kept | null = null;
+// The preset the view last had for each count of tiles: what the
+// arrangement button lays the strip out in from one tile. The page's own.
+const lastFor = new Map<number, Arrangement>();
 // The pane to focus once the tiles of a new count are up.
 let focusNext: string | null = null;
 // The later marks this client asked the host for and the listing has not
@@ -1474,6 +1480,9 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     setWeights({});
   }, [n]);
   useEffect(() => {
+    if (n > 1 && layout !== 'custom' && options(n).includes(layout)) lastFor.set(n, layout);
+  }, [n, layout]);
+  useEffect(() => {
     setHeading({ pane: focusedPane, place: focused, direct: directOn });
     return () => setHeading({ place: '' });
   }, [focusedPane, focused, directOn]);
@@ -1804,7 +1813,8 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         if (stripDrawn.current) stripDrawn.current.step(focused, dir);
         else setTabOrder(step(tabOrder, strip, focused, dir));
       } else if (/^[1-4]$/.test(ev.key) && Number(ev.key) <= n) setFocusedIndex(Number(ev.key) - 1);
-      else if (ev.key === 'l' && several && (!oneWindow || movable)) {
+      else if (ev.key === 'l' && !several) layOut();
+      else if (ev.key === 'l' && (!oneWindow || movable)) {
         touch();
         drawn(() => setLayout((l) => next(l, n)));
       } else if (asking && (ev.key === 'y' || ev.key === 'n')) void answer(asking, ev.key === 'y');
@@ -2003,6 +2013,25 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     },
     [several, addresses, layout, weights, all.data, go, navigate, animated, isLater],
   );
+  // The arrangement button from one tile: the strip's panes as tiles, the
+  // parked ones left to their row, in the arrangement the view last had
+  // for that many, else an even one; the pane shown keeps the focus. Past
+  // the cap, the eight along the strip from the pane shown (laidOut).
+  const toLayOut = several ? 0 : Math.min(strip.length, MAX_TILES);
+  const layOut = () => {
+    const panes = laidOut(stripDrawn.current?.order() ?? strip, focused);
+    if (several || panes.length < 2) return;
+    carried = {
+      panes,
+      layout:
+        lastFor.get(panes.length) ?? even(panes.length, window.innerWidth > window.innerHeight),
+      custom: null,
+      weights: {},
+    };
+    focusNext = focused;
+    touch();
+    animated(focused, () => go(panes));
+  };
   // Laying a tile across: onto a divider, its split; from an edge strip or
   // e / E, the whole view, on the side the tile's middle is.
   const rearrangeable = several && (!oneWindow || movable);
@@ -2238,12 +2267,15 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
               glyph: '▦',
               label: 'arrange',
               onClick: () => {
+                if (!several) return layOut();
                 touch();
                 drawn(() => setLayout((l) => next(l, n)));
               },
-              disabled: !several || (!!oneWindow && !movable),
+              disabled: several ? !!oneWindow && !movable : toLayOut < 2,
               title: !several
-                ? 'arrangements are for two or more tiles'
+                ? toLayOut < 2
+                  ? 'no other pane in the strip to lay out'
+                  : `lay out the strip's ${toLayOut} panes (l)`
                 : oneWindow && !movable
                   ? 'the panes of this window move only when every one is writable'
                   : `next arrangement (l): ${options(n).join(', ')}`,
