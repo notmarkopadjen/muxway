@@ -6,7 +6,7 @@ import { control, HOST, settled, SHELL0, shot, signIn } from './fixtures';
 // glow of the colour inside its edges, the middle left the theme's
 // ground. A pane without a directory is drawn as before, a pin moves the
 // colour and `none` takes it away, a waiting header keeps its tint and
-// glows, a working pane steps back, and
+// glows (its screen in the ink while it waits, #411), a working pane steps back, and
 // the window view's cells are drawn the same way.
 
 const ARRANGE = !!process.env.MX_ARRANGE;
@@ -127,16 +127,20 @@ test.describe(() => {
     await pin(page, { [DOCS]: 'pink' });
     await expect(head).toHaveAttribute('data-colour', 'pink', { timeout: 15_000 });
     near((await glow(screen)).colour, await entry(page, 'pink'));
-    // A waiting header keeps its tint and glows; the screen keeps its glow.
+    // A waiting header keeps its tint and glows. Among several tiles the
+    // screen's glow is the ink's while it waits (#411), and the directory's
+    // again once it is answered.
     const pane = await control(request, '/pane-id', { target: 'work:0.0' });
     await control(request, '/notify', { pane, kind: 'question', text: 'which one?' });
     await expect(head).toHaveAttribute('data-state', 'waiting', { timeout: 10_000 });
     expect((await tint(head))![3]).toBeCloseTo(0.34, 2);
     expect(await head.evaluate((e) => getComputedStyle(e).boxShadow)).toContain('inset');
     g = await glow(screen);
-    expect(g.colour[3]).toBeCloseTo(0.3, 2);
+    expect(g.colour[3]).toBeCloseTo(0.38, 2);
+    expect(g.blur).toBe('60');
     await control(request, '/notify', { pane, kind: 'working', text: '' });
     await expect(head).not.toHaveAttribute('data-state', 'waiting', { timeout: 10_000 });
+    near((await glow(screen)).colour, await entry(page, 'pink'));
     // A working pane steps back: a fainter header and a fainter glow.
     await control(request, '/rename', { what: 'title', target: 'work:0.0', name: '✳ building' });
     await control(request, '/notify', { pane, kind: 'working', text: '' });

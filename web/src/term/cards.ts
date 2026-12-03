@@ -23,6 +23,8 @@ export interface Card {
 export function cardOf(p: Pane, status: Status): CardKind | undefined {
   if (status === 'later') return 'sleeping';
   if (status === 'quiet') return describe(p).agent ? 'quiet' : undefined;
+  // A turn that ended calls for nothing: it is quiet, with its check in the row.
+  if (status === 'done') return 'quiet';
   return status;
 }
 

@@ -12,7 +12,9 @@ test('86 the lens shows a working Claude pane with its ring, unpainted, and a wa
   await expect(row.getByTestId('pane-title')).toHaveAttribute('data-agent', 'claude', {
     timeout: 10_000,
   });
-  await expect(row).not.toHaveAttribute('data-state', /./);
+  // Neither calling nor running. (A turn an earlier spec ended here may
+  // still say done: that mark calls for nothing and goes when it works.)
+  await expect(row).not.toHaveAttribute('data-state', /waiting|working|later/);
   // Opening the pane sizes it, and the reflow is this client's doing, not Claude's.
   await row.click();
   const tab = page.locator(`[data-testid="tab"][data-address="${SHELL0}"]`);
@@ -20,7 +22,7 @@ test('86 the lens shows a working Claude pane with its ring, unpainted, and a wa
     .poll(() => control(request, '/window-size', { target: 'work:0' }), { timeout: 5000 })
     .not.toBe('100x30');
   await page.waitForTimeout(1500);
-  await expect(tab).not.toHaveAttribute('data-state', /./);
+  await expect(tab).not.toHaveAttribute('data-state', /waiting|working|later/);
   await page.getByTestId('back').click();
   await expect(page.getByTestId('panes')).toBeVisible();
   // Claude's hook on a submitted prompt: the pane is working.

@@ -451,6 +451,14 @@ button:disabled {
 .mx-badge.mx-done {
   color: var(--mx-ok);
 }
+/* A turn that ended and was not answered: a check in the full ink,
+   outlined, never filled (filled is a pane that calls). */
+.mx-badge.mx-turn {
+  color: var(--mx-ink);
+  font-family: var(--mx-mono);
+  font-size: 11px;
+  line-height: 1.3;
+}
 .mx-badge.mx-working {
   color: var(--mx-ink-dim);
   border-color: transparent;

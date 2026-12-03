@@ -33,7 +33,7 @@ import { colourStyle } from '../components/Colour';
 import { nameOf } from '../components/Talk';
 import { Divider } from '../components/Divider';
 import { InputPanel } from '../components/InputPanel';
-import { LensMark } from '../components/Lens';
+import { LensMark, LensWord } from '../components/Lens';
 import { Choices } from '../components/Choices';
 import { MinimisedRow } from '../components/Minimised';
 import { PaneTitle, RenameField, paneTooltip, slowSecond } from '../components/PaneTitle';
@@ -612,6 +612,7 @@ function Tile(props: TileProps) {
       data-pane={address}
       data-group={props.grouped ? '' : undefined}
       data-several={several ? '' : undefined}
+      data-state={st === 'quiet' ? undefined : st}
       data-pane-id={identity?.pane_id}
       data-focused={focused ? '' : undefined}
       data-held={held ? '' : undefined}
@@ -663,6 +664,9 @@ function Tile(props: TileProps) {
             : undefined
         }
       >
+        <span className="mx-status-cell" data-testid="status-cell">
+          <LensMark status={st} attention={p?.attention} />
+        </span>
         {p && props.renaming ? (
           <RenameField pane={p} onDone={() => props.onRename(false)} />
         ) : p ? (
@@ -750,11 +754,11 @@ function Tile(props: TileProps) {
                       : undefined
                 }
               >
-                <LensMark status={st} attention={p.attention} withWord />
+                <LensWord status={st} attention={p.attention} />
                 {p.attention?.text &&
-                (p.attention.kind === 'question' || p.attention.kind === 'permission')
-                  ? `: ${p.attention.text}`
-                  : ''}
+                  (p.attention.kind === 'question' || p.attention.kind === 'permission') && (
+                    <span className="mx-notice">: {p.attention.text}</span>
+                  )}
               </span>
             )}
             {(st === 'waiting' || st === 'later') && (

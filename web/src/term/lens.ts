@@ -12,12 +12,15 @@ import { describe, label, type Named } from './describe';
 
 // A fourth state, later, is the owner's own: the pane is parked, its mark
 // is the only sign, and it is painted plain whatever waits underneath.
-export type Status = 'waiting' | 'working' | 'quiet' | 'later';
+// done is a turn that ended and was not set to work again: the notice
+// was looked at (a key cleared it), the harness still waits. It calls
+// for nothing; it only says whose move it is.
+export type Status = 'waiting' | 'working' | 'done' | 'quiet' | 'later';
 
 export const RECENT_MS = 10_000;
 
 export function status(
-  p: Pick<Pane, 'command' | 'title' | 'attention' | 'later'>,
+  p: Pick<Pane, 'command' | 'title' | 'attention' | 'later' | 'done_at'>,
   lastKind: string | undefined,
   changedAt: number | undefined,
   now: number,
@@ -29,6 +32,7 @@ export function status(
   // background work, not a pane waiting for its owner.
   if (p.attention && !(p.attention.kind === 'idle' && agent && recent)) return 'waiting';
   if (agent && (lastKind === 'working' || recent)) return 'working';
+  if (agent && p.done_at) return 'done';
   return 'quiet';
 }
 
@@ -36,6 +40,7 @@ export function status(
 export function glyph(s: Status, kind?: string): string {
   if (s === 'working') return '⟳';
   if (s === 'later') return '☾';
+  if (s === 'done') return '✓';
   if (s !== 'waiting') return '';
   switch (kind) {
     case 'question':
@@ -52,6 +57,7 @@ export function glyph(s: Status, kind?: string): string {
 export function word(s: Status, kind?: string): string {
   if (s === 'working') return 'working';
   if (s === 'later') return 'later';
+  if (s === 'done') return 'done';
   if (s === 'waiting') return kind ?? 'waiting';
   return '';
 }

@@ -36,6 +36,23 @@ describe('lens', () => {
     expect(word('later')).toBe('later');
   });
 
+  it('is done when a harness ended its turn and was not set to work again', () => {
+    const done = { ...claude, done_at: 1 };
+    expect(status(done, 'done', undefined, now)).toBe('done');
+    expect(status(done, undefined, now - 30_000, now)).toBe('done');
+    // What calls comes first, then what moves: the mark is the least of the three.
+    const attention = { kind: 'done' as const, at: 1 };
+    expect(status({ ...done, attention }, 'done', undefined, now)).toBe('waiting');
+    expect(status(done, 'working', undefined, now)).toBe('working');
+    expect(status(done, 'done', now - 3_000, now)).toBe('working');
+    expect(status({ ...done, later: true }, 'done', undefined, now)).toBe('later');
+    // A harness that is gone left a shell: nothing waits for an answer there.
+    expect(status({ ...shell, done_at: 1 }, 'done', undefined, now)).toBe('quiet');
+    expect(status({ ...claude, done_at: 0 }, 'done', undefined, now)).toBe('quiet');
+    expect(glyph('done')).toBe('✓');
+    expect(word('done')).toBe('done');
+  });
+
   it('names the state', () => {
     expect(glyph('waiting', 'question')).toBe('?');
     expect(glyph('waiting', 'permission')).toBe('!');
