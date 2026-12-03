@@ -269,11 +269,38 @@ Recommended, and taken as the plan unless the owner says otherwise:
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+  - The frame, the ink inside the screen and the steps are drawn only
+    among several tiles, as the plan says of the dimming; one tile
+    keeps its header's glow and nothing else.
+  - The window view's cells have the status cell and the ink inside a
+    waiting screen. The steps are the tiles' alone: a window view is
+    the host's window, and its cells already glowed whole.
+  - A share's guest is not given `done_at` (not in the plan): a share
+    is a screen, and already goes without the mail and the directory.
+  - The hub drops a `done_at` before time or more than five minutes
+    ahead of its clock (the plan said only that the value is the
+    agent's clock).
+  - A harness that exits without a hook leaves `done_at` on the pane;
+    the client draws it only while a harness is named there, so the
+    plan's *done to quiet when the harness exits* holds on the screen,
+    and a new session at its prompt shows the check until its first
+    prompt.
+  - Spec 86 is amended too: before its hook the pane is "neither
+    calling nor running", which a turn an earlier spec ended there
+    still is.
+- [x] Security rules (AGENTS.md section 2) hold: one read-only field
+  on the listing, by the listing's own filter; no request sets it
+  (tests 237, 238)
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+- Android parity: an issue in `muxway-android`, linked from the pull
+  request.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Tests 237 to 239 (Go, end to end) and specs 149, 145, 147, 86 and 88
+passed on their own in the main environment, with the specs around
+them (47, 66, 83 to 86, 90, 99, 100, 105, 109, 118, 128, 131, 132, 136,
+137, 146). The whole suite is run by the `e2e` workflow on the pull
+request, and recorded as a test run on main after the merge.
