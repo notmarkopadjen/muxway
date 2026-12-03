@@ -34,7 +34,9 @@ import { MAX_TILES, routeFor } from '../term/tiles';
 import { joinAddress, shownName } from '../hubs';
 import { hostState } from '../term/hoststate';
 import { deskPanes, noteDesk, useDesk, type Desk } from '../api/desk';
-import { openingDesk } from './Pane';
+import { openingDesk, openingEven, wakingOnOpen } from './Pane';
+import { Cards } from '../components/Cards';
+import { cardsOf, even, opening, type Card } from '../term/cards';
 import { noteMade } from '../term/made';
 import { freshTab, getLastPlace, setLastPlace, setTabOrder as keepTabOrder } from '../settings';
 
@@ -594,27 +596,65 @@ export function PanesPage() {
   // Later: d parks the selected pane on its host, or wakes it; opening a
   // parked pane wakes it too.
   const later = useLater();
+  // `opening`: the pane is about to be a tile, and the view is told the
+  // wake is already asked for.
   const setLater = useCallback(
-    (address: string, on: boolean) => {
+    (address: string, on: boolean, opening = false) => {
       const p = [...panesOf.values()].flat().find((q) => q.address === address);
       const host = p && hosts.data?.find((h) => h.name === p.host && h.hub === p.hub);
       if (!p || p.mode !== 'write' || !host?.later || !!p.later === on) return;
+      if (opening) wakingOnOpen(p);
       later.mutate(
         { address, later: on },
-        { onError: (err) => toast.push({ kind: 'later', title: address, text: String(err) }) },
+        {
+          onError: (err) => {
+            if (opening) wakingOnOpen(p, true);
+            toast.push({ kind: 'later', title: address, text: String(err) });
+          },
+        },
       );
     },
     [panesOf, hosts.data, later, toast],
   );
   const openOne = useCallback(
     (address: string) => {
-      setLater(address, false);
+      setLater(address, false, true);
       open([address]);
     },
     [setLater, open],
   );
   // The desk: its row opens it, as the start does.
   const desk = useDesk();
+  // The status cards: the panes the list shows, by what the lens says.
+  const lens = useLens();
+  const shown = useMemo(() => {
+    const out: Pane[] = [];
+    for (const h of hosts.data ?? []) out.push(...(panesOf.get(hostKey(h.hub, h.name)) ?? []));
+    return out;
+  }, [hosts.data, panesOf]);
+  const cards = cardsOf(shown, lens.status);
+  // A card's click: its panes as tiles in an even split, the first eight
+  // of a bigger one. Shift adds them to the panes the desk holds. The
+  // sleeping card wakes what it opens, as opening a parked pane does.
+  const openCard = useCallback(
+    (card: Card, add: boolean) => {
+      const d = desk.data;
+      const held = add && d && d.view !== 'window' ? deskPanes(d) : [];
+      const mine = card.panes.map((p) => p.address);
+      const { addresses, left } = opening(mine, held);
+      if (!addresses.length) return;
+      for (const a of mine) if (addresses.includes(a)) setLater(a, false, true);
+      if (left)
+        toast.push({
+          kind: card.kind,
+          title: `${mine.length - left} of ${mine.length} open`,
+          text: `up to ${MAX_TILES} panes side by side`,
+        });
+      openingEven(addresses, even(addresses.length, window.innerWidth > window.innerHeight));
+      void open(addresses);
+    },
+    [desk.data, setLater, toast, open],
+  );
   const openDesk = useCallback(() => {
     const d = desk.data;
     if (!d) return;
@@ -833,6 +873,7 @@ export function PanesPage() {
           })}
         </div>
       ))}
+      <Cards cards={cards} onOpen={openCard} onOpenOne={openOne} />
       {picked.length > 0 && (
         <div className="mx-picked-bar" data-testid="picked-bar">
           <button type="button" onClick={() => setPicked([])} data-testid="clear-picked">

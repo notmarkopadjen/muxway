@@ -2666,3 +2666,81 @@ button.mx-window:focus-visible {
 .mx-picture-back[data-observed] {
   cursor: default;
 }
+
+/* The status cards under the pane list (docs/ui-guideline.md §1.3): one
+   box per status that has panes, side by side, wrapping; a card of many
+   panes scrolls inside itself. */
+.mx-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mx-gap-2);
+  align-items: flex-start;
+  margin-top: var(--mx-gap-2);
+}
+.mx-card {
+  flex: 1 1 260px;
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+}
+.mx-card:hover {
+  border-color: var(--mx-ink);
+  box-shadow: var(--mx-glow-box-strong);
+}
+button.mx-card-title {
+  margin: 0;
+  border: 0;
+  cursor: pointer;
+}
+.mx-card-title .mx-card-mark {
+  font-family: var(--mx-mono, monospace);
+}
+.mx-card[data-card='waiting'] .mx-card-title {
+  color: var(--mx-warn);
+}
+.mx-card-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* twelve rows, then the card scrolls */
+  max-height: calc(12 * 1.75em);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+button.mx-card-row {
+  display: flex;
+  gap: var(--mx-gap);
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+button.mx-card-row:hover,
+button.mx-card-row:focus-visible {
+  border-color: var(--mx-ink);
+  box-shadow: var(--mx-glow-box-strong);
+  outline: none;
+}
+.mx-card-row .mx-write {
+  width: 1ch;
+  color: var(--mx-warn);
+}
+.mx-card-row .mx-card-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mx-card-row .mx-card-host {
+  color: var(--mx-ink-dim);
+  white-space: nowrap;
+}
