@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pane } from '../api/types';
-import { follow, keep, learn, noTiles, rekey, type Known } from './follow';
+import { follow, keep, learn, leaving, noTiles, rekey, type Known } from './follow';
 
 const HOST = 'alice-laptop';
 const at = (i: number) => `${HOST}/work/1.${i}`;
@@ -146,6 +146,35 @@ describe('what the view knows', () => {
     ]);
     expect(t.known.size).toBe(0);
     expect(t.missing.size).toBe(0);
+  });
+
+  it('an address the tiles left is learnt for nobody until the route changes', () => {
+    // The issue's case (#392): the tiles of 1.1 to 1.3 arranged to 1.0
+    // to 1.2 by a fit, whose answer has another pane, %1, at 1.3 now.
+    const t = noTiles();
+    const from = [at(1), at(2), at(3)];
+    const to = [at(0), at(1), at(2)];
+    keep(t, from, 100);
+    learn(from, t.known, listing('%1', '%2', '%3', '%4'), fresh);
+    rekey(t, from, to, true);
+    expect([...t.left]).toEqual([at(3)]);
+    // The route is still the old one when the answer's listing is read.
+    learn(from, t.known, listing('%2', '%3', '%4', '%1'), fresh, t.left);
+    expect(idsOf(t.known)).toEqual(['1.0=%2', '1.1=%3', '1.2=%4']);
+    // The route changed: nothing is left, and an address opened is learnt.
+    keep(t, to, 200);
+    expect(t.left.size).toBe(0);
+    keep(t, [...to, at(3)], 300);
+    learn([...to, at(3)], t.known, listing('%2', '%3', '%4', '%1'), fresh, t.left);
+    expect(t.known.get(at(3))).toEqual(sure('%1'));
+  });
+
+  it('leaving notes the addresses a route drops, and not one it takes', () => {
+    const t = noTiles();
+    leaving(t, [at(1), at(2)], [at(1)]);
+    expect([...t.left]).toEqual([at(2)]);
+    leaving(t, [at(1), at(2)], [at(2), at(3)]);
+    expect([...t.left]).toEqual([at(1)]);
   });
 
   it('rekey takes what is known of each tile to its new address', () => {
