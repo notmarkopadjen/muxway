@@ -543,7 +543,33 @@ view, each live and typable. The page is the Android client's pane view:
   have a `row` and a `column`; three add `main-left` (a main pane with
   the others stacked beside it) and `main-top`; four add a `grid`. `▦`,
   or `l`, cycles the ones that make sense for the count. A wide window
-  starts with the row, a tall one with the column. The bar between two
+  starts with the row, a tall one with the column. **With one tile, `▦`
+  (or `l`) lays out the strip**: every pane of the strip opens as a
+  tile, the pane you were looking at keeping the focus. The panes
+  parked for later are not the strip's: they stay in their row and are
+  not woken. The arrangement is the one the view last had for that many
+  tiles, else an even one: a grid from four tiles, below that the row
+  or the column. A strip of more than eight opens the eight along it
+  from the pane shown, coming round past the end as `]` does; the rest
+  stay tabs. This is not the zoom: `z` from one tile brings back the
+  tiles the zoom came from, or the panes of the pane's own window; `▦`
+  is the whole strip. The button is off with one tile only when the
+  strip holds no other pane, and its label says so. Nothing is written
+  by it, so a reader has it too; as with any tile, a writable pane's
+  window is then sized to its tile (see *Size*).
+
+  ```mermaid
+  stateDiagram-v2
+      one: one tile
+      several: two or more tiles
+      [*] --> one: a pane opened alone, or z on a tile
+      one --> several: ▦ / l · the strip's panes, up to eight, the shown one focused
+      one --> one: ▦ / l · nothing else in the strip (button disabled)
+      several --> several: ▦ / l · next arrangement
+      several --> one: z
+      one --> several: z · the tiles the zoom came from, or the window's panes
+  ```
+ The bar between two
   tiles drags, and no tile goes under fifteen percent. Drag a tile's
   header, or a tab from the strip, onto another tile: its middle swaps the two; its upper, lower,
   left or right part splits that tile's place that way, the dragged pane
@@ -607,8 +633,8 @@ sequenceDiagram
   keys (below); on the last tile the next awake pane takes its place.
   It is disabled, with the reason, on a read-only pane and on a host
   whose agent is older than the mark. The controls sit in the top row,
-  at the right, as icons: `▦` the next arrangement and `⊞` equal
-  shares (with several tiles), `▮` direct typing (see [direct](direct.md)), `⎇` the
+  at the right, as icons: `▦` the next arrangement (with one tile, the
+  strip laid out) and `⊞` equal shares (with several tiles), `▮` direct typing (see [direct](direct.md)), `⎇` the
   changes window over the tile on a host with preview roots (see
   [changes](changes.md)), `⊡` zoom.
 - **Size**: a writable pane always follows its tile (see [the host
@@ -1057,7 +1083,7 @@ pane's cursor is a block). See [direct typing](direct.md).
 | `]` / `[` | next / previous pane: the tile, or with one tile open the strip's neighbour shown in it (window view: pane), coming round at either end; a parked pane is passed over |
 | `Ctrl+]` / `Ctrl+[`, `Cmd+]` / `Cmd+[` | the same from anywhere: the line, direct typing (which stays on) and the window view; never sent to the pane (see [direct typing](direct.md)) |
 | `}` / `{` | move the focused pane's tab one place right / left along the strip as it is drawn (or drag it); the order is kept in the browser |
-| `1`–`4`, `l`, `=`, `x`, `F`, `z`, `w` | tiles: focus one, next arrangement, equal shares, close (the pane on its host, asking, where allowed), fit all, zoom (one pane alone, or the window's panes side by side; or double-click the header or the tab), the mirror layout |
+| `1`–`4`, `l`, `=`, `x`, `F`, `z`, `w` | tiles: focus one, next arrangement (with one tile: the strip's panes laid out as tiles), equal shares, close (the pane on its host, asking, where allowed), fit all, zoom (one pane alone, or the window's panes side by side; or double-click the header or the tab), the mirror layout |
 | `Enter` | tiles: with several open, the focused one alone (as `z`) |
 | `N` | name the focused pane: its alias, `a-z 0-9 -` up to 32, the name everywhere and an address for agents (`host/@name`); `Enter` saves, `Esc` leaves, empty takes it away (see [what a pane is called](#what-a-pane-is-called)) |
 | `T` | the messages window: what panes said to panes, mail and typed, across hosts; `Enter` or `⇆` lays the two side by side, a click on a mail row opens the mail window (see [talk and mail](#talk-and-mail)) |
