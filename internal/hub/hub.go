@@ -349,6 +349,10 @@ func (a *agentConn) keep(gen uint64, r wire.Response) {
 	a.list, a.listAt = r.Panes, time.Now()
 }
 
+// maxClockSkew is how far ahead of the hub's clock a host's may run, in
+// seconds, before a time it sent is not believed.
+const maxClockSkew = 300
+
 // sanePanes keeps a listing within itself: a cursor an agent reports
 // outside its pane is dropped, so a client never gets a cell the pane
 // has not.
@@ -361,6 +365,10 @@ func sanePanes(panes []tmux.Pane) {
 		// A directory is an absolute, clean path or nothing.
 		if p.Cwd != "" && (!strings.HasPrefix(p.Cwd, "/") || !wire.ValidPath(p.Cwd)) {
 			p.Cwd = ""
+		}
+		// A turn's end is a time that has been, or nothing.
+		if p.DoneAt < 0 || p.DoneAt > time.Now().Unix()+maxClockSkew {
+			p.DoneAt = 0
 		}
 		// Choices come only with a question, and only a valid list.
 		if p.Attention != nil && p.Attention.Choices != nil &&

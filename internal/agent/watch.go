@@ -175,6 +175,7 @@ func (a *Agent) tell(ctx context.Context, p tmux.Pane, kind, text string) {
 		a.attention[p.PaneID] = att
 		p.Attention = &att
 	}
+	p.DoneAt = a.turn(p.PaneID, kind)
 	a.mu.Unlock()
 	a.log.Info("notify", "pane", p.PaneID, "kind", kind, "source", sourceWatcher, "result", "ok")
 	a.send(ctx, p, kind, text)

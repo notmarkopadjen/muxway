@@ -114,8 +114,12 @@ type Pane struct {
 	Mode         string     `json:"mode"`
 	Alias        string     `json:"alias,omitempty"`
 	Attention    *Attention `json:"attention,omitempty"`
-	Mail         *MailState `json:"mail,omitempty"`   // mail waiting for the pane's process
-	Zoomed       bool       `json:"zoomed,omitempty"` // shown alone in its window
+	// DoneAt is when the pane's harness last ended a turn (done, idle,
+	// a question, a permission), until it works again. Unlike Attention
+	// a key typed into the pane leaves it: the harness still waits.
+	DoneAt int64      `json:"done_at,omitempty"`
+	Mail   *MailState `json:"mail,omitempty"`   // mail waiting for the pane's process
+	Zoomed bool       `json:"zoomed,omitempty"` // shown alone in its window
 	// SizedBy names the last muxway fit that sized the pane's window,
 	// while one holds it; nil when nobody does.
 	SizedBy *SizedBy `json:"sized_by,omitempty"`
