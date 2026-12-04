@@ -224,4 +224,14 @@ the refusal the agent no longer gives; rewritten. The answer lists
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Pull-request run of #434 at `7225cc8`:
+[workflow run](https://github.com/notmarkopadjen/muxway/actions/runs/47415733524),
+logs, screenshots and traces in its artifacts.
+
+- First attempt, run `20261204-201024-c4cdd0d`: 360 tests, 359 passed,
+  1 failed. The failure was spec 98 (`1` pressed on the empty tile that
+  `+` opened, and no split sent), which this change does not touch:
+  nothing between the two keys is a resize. It is #436.
+- Second attempt, the same commit: passed.
+
+Tests 246–254 and spec 62 with the stale fit passed in both.
