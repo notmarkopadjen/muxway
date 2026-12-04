@@ -253,9 +253,18 @@ test('145 the cards: one per status in reading order; a row opens its pane, a cl
   expect(sent).toEqual([]);
   // The sleeping card wakes what it opens: one mark, and only the mark.
   await back(page);
+  // The arrangement renumbered the window: wait until the page's listing
+  // names the parked pane as the hub's does before reading its address.
   await expect
-    .poll(async () => (await rows(card(page, 'sleeping'))).length, { timeout: 10_000 })
-    .toBe(1);
+    .poll(
+      async () => {
+        const shown = await rows(card(page, 'sleeping'));
+        const held = await parked(page);
+        return shown.length === 1 && held.length === 1 && shown[0] === held[0];
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await expect(card(page, 'sleeping')).toContainText('logs');
   const [asleep] = (await rows(card(page, 'sleeping'))) as string[];
   expect(await parked(page)).toEqual([asleep]);
