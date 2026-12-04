@@ -68,7 +68,14 @@ async function listing(page: Page) {
   const r = await page.request.get('/v1/panes', { headers: hdr });
   return (
     (await r.json()) as {
-      panes: { address: string; pane_id: string; cwd?: string; mode: string; done_at?: number }[];
+      panes: {
+        address: string;
+        pane_id: string;
+        cwd?: string;
+        mode: string;
+        alias?: string;
+        done_at?: number;
+      }[];
     }
   ).panes;
 }
@@ -117,6 +124,8 @@ async function tint(head: Locator) {
 const made: string[] = [];
 let ids: string[] = [];
 let addr: string[] = [];
+// The name the first pane had before the scene: later specs find it by that.
+let named = '';
 
 async function scene(page: Page, request: APIRequestContext) {
   ids = [await control(request, '/pane-id', { target: 'work:1.0' })];
@@ -151,6 +160,7 @@ async function scene(page: Page, request: APIRequestContext) {
     .toBe(4);
   const panes = await listing(page);
   addr = ids.map((id) => panes.find((p) => p.pane_id === id)!.address);
+  named = panes.find((p) => p.pane_id === ids[0])!.alias ?? '';
   for (const [i, p] of PANES.entries()) {
     expect(panes.find((x) => x.pane_id === ids[i])!.mode, `${p.key} is writable`).toBe('write');
     const r = await page.request.post(`/v1/panes/${addr[i]}/alias`, {
@@ -210,14 +220,20 @@ test.describe(() => {
     const first = await control(request, '/pane-id', { target: 'work:1.0' });
     await control(request, '/notify', { pane: first, kind: 'working', text: '' });
     await control(request, '/key', { target: 'work:1.0', key: 'Enter' });
-    await control(request, '/send', { target: 'work:1.0', text: 'cd && clear' });
+    // Back where the scene found it: the environment has no HOME for a bare cd.
+    await control(request, '/send', { target: 'work:1.0', text: 'cd - > /dev/null && clear' });
     await control(request, '/rename', { what: 'title', target: 'work:1.0', name: 'test-pane' });
     const { rev } = (await (await page.request.get('/v1/colours', { headers: hdr })).json()) as {
       rev: number;
     };
     await page.request.put('/v1/colours', { headers: hdr, data: { colours: {}, rev } });
-    for (const a of addr)
-      await page.request.post(`/v1/panes/${a}/alias`, { headers: hdr, data: { alias: '' } });
+    // The split panes took their names with them; the first has its own back.
+    const kept = (await listing(page)).find((p) => p.pane_id === ids[0]);
+    if (kept)
+      await page.request.post(`/v1/panes/${kept.address}/alias`, {
+        headers: hdr,
+        data: { alias: named },
+      });
     await atRest(request, 'work:1');
   });
 
