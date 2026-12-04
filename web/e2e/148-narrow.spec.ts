@@ -31,6 +31,17 @@ function writes(page: Page): string[] {
   return seen;
 }
 
+// Each test starts from an empty line in the shell and gives the pane's
+// title back, whatever the test before it left: a command sent as the
+// page closed can leave its text on the line without its Enter, and the
+// next command would be appended to it (#418).
+test.beforeEach(async ({ request }) => {
+  await control(request, '/key', { target: 'work:0.0', key: 'C-u' });
+});
+test.afterEach(async ({ request }) => {
+  await control(request, '/rename', { what: 'title', target: 'work:0.0', name: 'test-pane' });
+});
+
 test('148 security: the record holds the names of buttons and never a line that was typed', async ({
   page,
   request,

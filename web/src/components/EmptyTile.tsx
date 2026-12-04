@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { usePins } from '../api/colours';
 import { colourOf } from '../term/colour';
 import { shortPath } from '../term/projects';
@@ -73,8 +73,10 @@ export function EmptyTile({
   // While the tile has the focus the keys are its own: the page under it
   // has a meaning for most of them (`x` closes a tile, a digit focuses
   // one), so the handler takes them in the capture phase and none goes
-  // further. A chord is left alone: it moves between panes.
-  useEffect(() => {
+  // further. A chord is left alone: it moves between panes. The handler
+  // is there as soon as the tile is: a key pressed the moment it shows
+  // is the tile's, not the page's.
+  useLayoutEffect(() => {
     if (!focused) return;
     const onKey = (ev: KeyboardEvent) => {
       const t = ev.target as HTMLElement | null;
