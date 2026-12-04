@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { atRest, control, HOST, settled, SHELL0, shot, signIn } from './fixtures';
+import { atRest, control, here, HOST, settled, SHELL0, shot, signIn } from './fixtures';
 
 // The header is one row: the brand (the way back), the view's tabs, `+`
 // and its buttons, and the profile button with what used to line it. In a
@@ -126,10 +126,10 @@ test('90 + splits the focused pane and opens the new one beside it', async ({
   await expect(page.getByTestId('add-menu')).toBeVisible();
   await shot(page, info, '90-add');
   await page.getByTestId('add-split').click();
-  // The focused pane stands outside the host's preview roots, so the
-  // menu asks where the new one starts (spec 139): *here*, the first
-  // row, is beside it, as this spec has always meant.
-  await page.getByTestId('where-dir').first().click();
+  // An empty tile asks where the new pane starts (spec 150): *here*,
+  // the first row, is beside the focused pane, as this spec has always
+  // meant.
+  await here(page).click();
   await expect(page.getByTestId('tile')).toHaveCount(2, { timeout: 8000 });
   const made = (await page.getByTestId('tile').nth(1).getAttribute('data-pane'))!;
   expect(made).toMatch(new RegExp(`^${HOST}/work/1\\.1$`));

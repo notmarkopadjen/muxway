@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { atRest, control, HOST, RO_TOKEN, settled, SHELL0, shot, signIn } from './fixtures';
+import { atRest, control, here, HOST, RO_TOKEN, settled, SHELL0, shot, signIn } from './fixtures';
 
 // The add menu after the tabs: + pane and + session, then the minimised
 // panes, then every other readable pane by host and session; a pick is
@@ -68,15 +68,15 @@ test('105 the add menu: + pane, + session, then the other panes by host and sess
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('add-menu')).toHaveCount(0);
   // + pane asks the hub once; the new pane is one more tile, focused.
-  // The focused pane has no directory of its own, so the menu asks where
-  // first (spec 139) and *here* is the first row.
+  // An empty tile asks where first (spec 150) and *here* is its first
+  // row.
   await page.getByTestId('add').click();
   await page.getByTestId('add-split').click();
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.getByTestId('where-dir').first().click(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const split = ((await res.json()) as { pane: { address: string; pane_id: string } }).pane;
@@ -114,6 +114,17 @@ test('105 the add menu: + pane, + session, then the other panes by host and sess
   await expect(page.getByTestId('add-full')).toContainText('eight open: a pick replaces');
   await expect(page.getByTestId('add-pane')).toHaveCount(1);
   await shot(page, info, '105-add-menu-full');
+  // + pane with eight open: the empty tile that asks where (spec 150)
+  // stands in the focused tile's place, and `Esc` gives the place back.
+  await page.getByTestId('add-split').click();
+  await expect(page.getByTestId('empty-tile')).toHaveAttribute('data-focused', '');
+  await expect(page.getByTestId('tile')).toHaveCount(7);
+  await expect(tile(page, focused)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('empty-tile')).toHaveCount(0);
+  await expect(page.getByTestId('tile')).toHaveCount(8);
+  await expect(tile(page, focused)).toHaveAttribute('data-focused', '');
+  await page.getByTestId('add').click();
   await entry(page, BOB).click();
   await expect(page.getByTestId('tile')).toHaveCount(8);
   await expect(tile(page, BOB)).toHaveAttribute('data-focused', '');
@@ -229,11 +240,12 @@ test('105 + pane beside a pane with neighbours: the open tiles follow their pane
   const before = await listing();
   const ids = [SHELL0, RO].map((a) => before.find((p) => p.address === a)!.pane_id);
   await page.getByTestId('add').click();
+  await page.getByTestId('add-split').click();
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.getByTestId('add-split').click(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const split = ((await res.json()) as { pane: { address: string; pane_id: string } }).pane;

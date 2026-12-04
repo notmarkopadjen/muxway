@@ -1037,60 +1037,84 @@ button.mx-host-new:focus-visible {
 /* Where a new pane starts: the directories the host is working in, under
    the `+ pane` row and inside the add menu. The rows read like a group's
    heading in the list, so a directory looks the same wherever it is. */
-.mx-where {
-  margin: 0 0 4px 1.2em;
-  padding: 2px 0 2px 1.6em;
+/* A new pane before it is one: a tile that asks where it starts. The
+   list stands in the tile's middle, across and down; the directories
+   scroll in a short tile and home stays in sight under them. */
+.mx-empty-tile {
+  min-width: 0;
+  min-height: 0;
+}
+.mx-area[data-empty='below'] {
+  flex-direction: column;
+}
+.mx-empty-tile .mx-tile-head {
+  cursor: default;
+}
+.mx-empty-fill {
+  flex: 1;
+}
+.mx-empty-body {
   display: grid;
-  justify-items: start;
-  gap: 1px;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px dashed var(--mx-ink-faint);
 }
-.mx-where-head {
-  color: var(--mx-ink-dim);
-  font-size: 12px;
+.mx-empty-tile[data-focused] .mx-empty-body {
+  border-color: var(--mx-ink-dim);
 }
-button.mx-where-row {
+.mx-empty-list {
+  display: grid;
+  grid-template-rows: minmax(0, auto) auto auto;
+  gap: 12px;
+  max-height: 100%;
+  min-height: 0;
+  max-width: calc(100% - 16px);
+  min-width: min(22em, calc(100% - 16px));
+}
+.mx-empty-dirs {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+button.mx-empty-row {
   display: grid;
   grid-template-columns: 1.4em auto minmax(0, 1fr) auto;
-  gap: 4px;
+  gap: 6px;
   align-items: baseline;
   width: 100%;
-  padding: 0 4px;
+  padding: 2px 6px;
   border: 0;
   background: none;
   color: var(--mx-ink);
+  font-size: 16px;
   text-align: left;
   text-transform: none;
   letter-spacing: 0;
 }
-button.mx-where-row:hover,
-button.mx-where-row:focus-visible {
+button.mx-empty-row:hover:not(:disabled),
+button.mx-empty-row[data-cursor] {
   text-shadow: var(--mx-glow-text-strong);
   outline: 1px solid var(--mx-ink-dim);
 }
-.mx-where-n {
+.mx-empty-n {
   color: var(--mx-ink-faint);
 }
-.mx-where-path {
+.mx-empty-path {
   color: var(--mx-dir, var(--mx-ink));
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.mx-where-here {
+.mx-empty-here {
   color: var(--mx-ink-dim);
   font-size: 12px;
 }
-button.mx-where-esc {
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--mx-ink-faint);
-  text-transform: none;
-  letter-spacing: 0;
-}
-button.mx-where-esc:hover,
-button.mx-where-esc:focus-visible {
-  color: var(--mx-ink);
+.mx-empty-foot {
+  padding: 0 6px;
+  font-size: 12px;
+  min-height: 1.4em;
 }
 .mx-window-line {
   margin: 4px 0 2px 1.2em;
