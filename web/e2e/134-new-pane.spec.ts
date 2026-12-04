@@ -39,7 +39,7 @@ async function addPane(page: Page): Promise<{ address: string; pane_id: string }
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    here(page).dblclick(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const { pane } = (await res.json()) as { pane: { address: string; pane_id: string } };
@@ -147,7 +147,7 @@ test('134 + session from the pane view, and + pane from the pane list: the new p
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    here(page).dblclick(),
+    here(page).click(),
   ]);
   expect(made2.status()).toBe(201);
   const pane = ((await made2.json()) as { pane: { address: string; pane_id: string } }).pane;

@@ -112,11 +112,8 @@ func (a *Agent) splitDir(src tmux.Pane, path string, home bool) (string, string)
 		if path != "" {
 			return "", wire.ErrBadInput
 		}
-		dir, err := os.UserHomeDir()
-		if err != nil || !filepath.IsAbs(dir) {
-			return "", wire.ErrBadInput
-		}
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		dir := homeDir()
+		if dir == "" {
 			return "", wire.ErrBadInput
 		}
 		return dir, ""
@@ -148,7 +145,7 @@ func (a *Agent) listDir(ctx context.Context, req wire.Request) (string, *wire.Li
 	if p.Mode != tmux.ModeWrite {
 		return "", nil, wire.ErrReadOnly
 	}
-	home, _ := os.UserHomeDir()
+	home := homeDir()
 	dir, err := resolveDir(a.cfg.Preview, a.cfg.PreviewHidden, p.Path, home, req.Path)
 	if err != nil {
 		return "", nil, wire.ErrNoFile

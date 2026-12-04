@@ -52,8 +52,7 @@ func (a *Agent) starters() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.startersAt.IsZero() || time.Since(a.startersAt) > startersFor {
-		home, _ := os.UserHomeDir()
-		a.startersList, a.startersAt = installed(starterDirs(os.Getenv("PATH"), home)), time.Now()
+		a.startersList, a.startersAt = installed(starterDirs(os.Getenv("PATH"), homeDir())), time.Now()
 	}
 	return a.startersList
 }

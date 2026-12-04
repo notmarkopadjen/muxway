@@ -39,12 +39,13 @@ tile alone.
   browser started a pane in lately** — a directory whose pane was
   closed is no longer in the listing, and would otherwise be gone from
   the question. Each is named once and drawn as a folder in its own
-  [colour](colours.md); eight rows at most, *here* among them.
+  [colour](colours.md); fourteen rows at most, *here* among them, the first nine with a
+  number.
 - **home**, last and a little apart: the home directory of the host's
   user. It is drawn as `~  home`, never as a path, because the client
   is not told where it is.
 
-A click, a row's number (`0` for home) or `Enter` on the row the arrows
+A click, a row's number (`1` to `9`, `0` for home) or `Enter` on the row the arrows
 stand on starts the pane there, and the tile becomes that pane, running
 the host's shell; the command row then offers `claude` and the rest.
 The split goes beside on a wide window and below on a tall one, as the
@@ -52,35 +53,38 @@ host shows it. `Esc` or the tile's `×` takes the tile away and nothing
 was made; a click on another tile only moves the focus, and the empty
 one stays until it is answered or dismissed. If the host refuses (*too
 many*, *rate limited*), the reason stands under the rows and the tile
-stays for another pick.
+stays for another pick. *Rate limited* is the hub's one pane in two
+seconds: the tile waits that out once by itself, still saying
+`starting…`, before it says so.
 
 **What it begins with.** A host whose agent found AI CLIs installed
-says which, and the tile then asks a second thing to the right of the
+says which, and the tile then shows a second thing to the left of the
 first:
 
 ```
 ┌─ new pane · alice-laptop ───────────────────────────── × ─┐
 │                                                           │
-│    WHERE                        START IN …/other          │
-│    1 ▌ ~/src/app/docs   here    ┌────────┐ ┌────────┐     │
-│    2 ▌ ~/src/other              │↵  >_   │ │c  ✳    │     │
-│    3 ▌ ~/notes                  │ shell  │ │ Claude │     │
-│                                 └────────┘ └────────┘     │
-│    0 ▌ ~  home                  ┌────────┐ ┌ ─ ─ ─ ─┐     │
-│    ↑↓ where · a letter          │x  ⬡    │   Anti-        │
-│    starts it there · esc        │ Codex  │ │ gravity│     │
-│                                 └────────┘ └ ─ ─ ─ ─┘     │
+│    START                    WHERE                         │
+│    ┌────────┐ ╔════════╗    1 ▌ ~/src/app/docs   here     │
+│    │s  >_   │ ║c  ✳    ║    2 ▌ ~/src/other               │
+│    │ shell  │ ║ Claude ║    3 ▌ ~/notes                   │
+│    └────────┘ ╚════════╝                                  │
+│    ┌────────┐ ┌ ─ ─ ─ ─┐    0 ▌ ~  home                   │
+│    │x  ⬡    │   Anti-       ↑↓ ↵ where · a letter         │
+│    │ Codex  │ │ gravity│    chooses what · esc            │
+│    └────────┘ └ ─ ─ ─ ─┘                                  │
 └───────────────────────────────────────────────────────────┘
 ```
 
 A card for a shell, and one for each of Claude, Codex, Antigravity,
 Gemini, Copilot and OpenCode; the ones the host has not got are set
-back and cannot be picked. With the cards there, a click on a row only
-chooses it, and a card starts the pane in the chosen row: the shell's
-card a bare shell, a CLI's card that CLI. From the keys: the arrows
-choose the row, a card's letter (`c`, `x`, `a`, `g`, `p`, `o`) starts
-its CLI there, and `Enter`, a row's number and a double click on a row
-stay the shell. So Claude where you stand is one key, `c`, or one click.
+back and cannot be chosen. **One card is chosen and stays chosen.** A
+click on a card, or its letter (`s`, `c`, `x`, `a`, `g`, `p`, `o`),
+chooses it and makes nothing; a click on a row, its number or `Enter`
+then starts the pane there with what the chosen card names. The browser
+remembers the choice, so on a day spent with Claude every new pane is
+one click on where it goes. It is the shell until you choose, and the
+shell on a host that has not got the CLI you chose last.
 
 The host decides what is installed: the agent looks for a program of
 each CLI's name in its own `PATH` and in the places under its user's
@@ -95,13 +99,13 @@ The directories are the **host's**, not the window's: a pane may start
 in any of them. They are read from the listing the client already holds
 — the directories of the panes of that host you may type into, which
 are the only ones it is told. The last picks are the browser's own:
-kept in its storage per hub and host, the last eight, written only
+kept in its storage per hub and host, the last fourteen, written only
 after the host made the pane, forgotten when you sign out and one by
 one when the host no longer takes one. Nothing is kept on the hub or
 the host.
 
 A host whose agent names no starters (one older than this) shows no
-cards, and a click on a row starts the pane there at once. A host whose
+cards, and every pane starts as a shell. A host whose
 agent takes neither a directory nor home nor a starter (one older still)
 has nothing to ask: there `+ pane` splits at once, where the
 source pane stands, as it always did.
@@ -267,7 +271,7 @@ sequenceDiagram
   other flags are: six booleans about the machine, no path and no
   version.
 - What the browser remembers of its picks is paths the hub already told
-  it, never pane content: eight per host, checked against the shape of
+  it, never pane content: fourteen per host, checked against the shape of
   a `dir` when read back, drawn as text, and sent only through the same
   `dir` the host checks again. A path kept after a grant was narrowed
   is refused by the host and then forgotten.

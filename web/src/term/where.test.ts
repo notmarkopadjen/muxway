@@ -105,7 +105,7 @@ describe('where a new pane starts', () => {
   it('puts home last, after the cap, where the host takes it', () => {
     const src = pane('h/work/0.0', '/home/alice/d0');
     const panes = [src];
-    for (let i = 1; i < 12; i++)
+    for (let i = 1; i < MAX_WHERE + 4; i++)
       panes.push(pane(`h/work/${i}.0`, `/home/alice/d${i}`, { activity: i }));
     const got = whereTo({ panes, source: src, host: host(true, true) });
     expect(got).toHaveLength(MAX_WHERE + 1);

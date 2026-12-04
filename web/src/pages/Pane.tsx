@@ -1484,8 +1484,8 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
       setEmptyBusy(true);
       setEmptyWhy('');
     }
-    try {
-      const made = await splitWindow(
+    const ask = () =>
+      splitWindow(
         src.host,
         src.session,
         src.window_index,
@@ -1495,6 +1495,15 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         w?.home,
         start,
       );
+    try {
+      // The hub makes one pane in two seconds for a token. A pick that
+      // came too soon after the last waits that out once, the tile
+      // still saying it is starting, before it is said to be refused.
+      const made = await ask().catch(async (err: unknown) => {
+        if (!(err instanceof ApiError) || err.code !== 'rate_limited') throw err;
+        await new Promise((r) => setTimeout(r, 2200));
+        return ask();
+      });
       if (w?.dir) notePick(src.hub, src.host, w.dir);
       noteMade(made.pane.pane_id);
       void qc.invalidateQueries({ queryKey: keys.tree(src.host, src.hub) });

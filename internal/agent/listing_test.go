@@ -230,7 +230,9 @@ func TestSplitDirHome(t *testing.T) {
 		}
 	}
 	a := &Agent{}
-	for _, home := range []string{"", "relative", filepath.Join(other, "nothere"), filepath.Join(root, "notes.md")} {
+	// An unset HOME is not among them: the user database answers then
+	// (TestHomeDir).
+	for _, home := range []string{"relative", filepath.Join(other, "nothere"), filepath.Join(root, "notes.md")} {
 		t.Setenv("HOME", home)
 		if dir, code := a.splitDir(src, "", true); dir != "" || code != wire.ErrBadInput {
 			t.Errorf("home %q: %q %q", home, dir, code)

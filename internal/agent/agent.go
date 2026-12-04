@@ -421,7 +421,8 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		resp.Preview = len(a.cfg.Preview) > 0
 		resp.Dir = resp.Preview
 		resp.Cwd = resp.Preview
-		resp.Home = true
+		// Home is offered where there is one to find.
+		resp.Home = homeDir() != ""
 		resp.Start = true
 		resp.Starters = a.starters()
 		resp.Ask = true

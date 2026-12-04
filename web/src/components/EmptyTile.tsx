@@ -2,18 +2,10 @@ import { useEffect, useState } from 'react';
 import { usePins } from '../api/colours';
 import { colourOf } from '../term/colour';
 import { shortPath } from '../term/projects';
-import type { Starter } from '../term/starters';
+import { lastStarter, noteStarter, SHELL_KEY, type Starter } from '../term/starters';
 import type { Where } from '../term/where';
 import { ColourMark, colourStyle } from './Colour';
 import { AgentMark, ShellMark } from './PaneTitle';
-
-// Where the cards would start a pane, in a few letters: the folder's own
-// name, `~` for home.
-function startIn(w: Where): string {
-  if (w.home) return '~';
-  const name = w.dir.replace(/\/+$/, '').split('/').pop();
-  return name ? `…/${name}` : 'here';
-}
 
 // A new pane before it is one: `+ pane` puts this tile where the pane
 // will stand, and nothing runs on the host yet. In its middle the tile
@@ -25,13 +17,13 @@ function startIn(w: Where): string {
 // in this tile's place. `Esc` and `×` take the tile away, and nothing
 // was made.
 //
-// On a host that names its starters the tile asks a second thing beside
-// the first: what the pane begins with. A card each for a shell and for
-// the AI CLIs, the ones the host has not got set back and dead. There a
-// click on a row only chooses it, and a card starts the pane in the
-// chosen row; a card's letter does the same from the keys, `Enter` and
-// a row's number stay the shell, and a double click on a row is the
-// shell there.
+// On a host that names its starters the tile says a second thing to the
+// left of the first: what the pane begins with. A card each for a shell
+// and for the AI CLIs, the ones the host has not got set back and dead.
+// One card is chosen, and stays chosen: a click on a card or its letter
+// chooses it and makes nothing, the browser remembers it for the next
+// tile, and every way of picking a row starts the pane there with what
+// the chosen card names.
 export function EmptyTile({
   host,
   entries,
@@ -68,6 +60,16 @@ export function EmptyTile({
   // The row the arrows stand on.
   const [cursor, setCursor] = useState(0);
   const at = Math.min(cursor, rows.length - 1);
+  // What the pane begins with: the card chosen here, and before any was,
+  // the one this browser chose last. A CLI this host has not got falls
+  // back to the shell, which is the empty word.
+  const [chosen, setChosen] = useState(lastStarter);
+  const what = starters?.some((s) => s.on && s.word === chosen) ? chosen : '';
+  const choose = (word: string) => {
+    setChosen(word);
+    noteStarter(word);
+  };
+  const pick = (w: Where) => onPick(w, what || undefined);
   // While the tile has the focus the keys are its own: the page under it
   // has a meaning for most of them (`x` closes a tile, a digit focuses
   // one), so the handler takes them in the capture phase and none goes
@@ -85,14 +87,16 @@ export function EmptyTile({
       if (ev.key === 'Escape') return onClose();
       if (busy || !rows.length) return;
       const n = Number(ev.key);
-      if (ev.key === '0' && home) onPick(home);
-      else if (/^[1-9]$/.test(ev.key) && n <= dirs.length) onPick(dirs[n - 1]);
+      const key = ev.key.toLowerCase();
+      if (ev.key === '0' && home) pick(home);
+      else if (/^[1-9]$/.test(ev.key) && n <= dirs.length) pick(dirs[n - 1]);
       else if (ev.key === 'ArrowDown') setCursor((at + 1) % rows.length);
       else if (ev.key === 'ArrowUp') setCursor((at - 1 + rows.length) % rows.length);
-      else if (ev.key === 'Enter') onPick(rows[at]);
+      else if (ev.key === 'Enter') pick(rows[at]);
+      else if (starters && key === SHELL_KEY) choose('');
       else {
-        const s = starters?.find((x) => x.on && x.key === ev.key.toLowerCase());
-        if (s) onPick(rows[at], s.word);
+        const s = starters?.find((x) => x.on && x.key === key);
+        if (s) choose(s.word);
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -107,18 +111,16 @@ export function EmptyTile({
       data-testid={w.home ? 'empty-home' : 'empty-dir'}
       data-dir={w.home ? undefined : w.dir}
       data-here={w.here ? '' : undefined}
-      data-cursor={(starters || focused) && i === at ? '' : undefined}
+      data-cursor={focused && i === at ? '' : undefined}
       disabled={busy}
       title={
         w.home ? `the home directory on ${host}` : w.dir || 'where the pane being split stands'
       }
-      onMouseEnter={starters ? undefined : () => setCursor(i)}
+      onMouseEnter={() => setCursor(i)}
       onClick={(e) => {
         e.stopPropagation();
-        if (starters) setCursor(i);
-        else onPick(w);
+        pick(w);
       }}
-      onDoubleClick={starters ? () => onPick(w) : undefined}
     >
       <span className="mx-empty-n">{key}</span>
       <ColourMark cwd={w.dir} fallback />
@@ -165,44 +167,30 @@ export function EmptyTile({
       </div>
       <div className="mx-empty-body" role="menu" aria-label="where the new pane starts">
         <div className="mx-empty-pick" data-starters={starters ? '' : undefined}>
-          <div className="mx-empty-list">
-            {starters && <div className="mx-empty-label">where</div>}
-            <div className="mx-empty-dirs">{dirs.map((w, i) => row(w, i, String(i + 1)))}</div>
-            {home && <div className="mx-empty-home">{row(home, dirs.length, '0')}</div>}
-            <div className="mx-empty-foot" data-testid="empty-foot" aria-live="polite">
-              {busy ? (
-                <span className="mx-dim">starting…</span>
-              ) : refused ? (
-                <span className="mx-bad" data-testid="empty-refused">
-                  {refused}
-                </span>
-              ) : (
-                <span className="mx-dim">
-                  {starters ? '↑↓ where · a letter starts it there · esc' : 'esc'}
-                </span>
-              )}
-            </div>
-          </div>
-          {starters && rows.length > 0 && (
+          {starters && (
             <div className="mx-empty-what" data-testid="empty-starters">
-              <div className="mx-empty-label" data-testid="empty-start-in">
-                start in {startIn(rows[at])}
-              </div>
-              <div className="mx-empty-cards">
+              <div className="mx-empty-label">start</div>
+              <div
+                className="mx-empty-cards"
+                role="radiogroup"
+                aria-label="what the pane begins with"
+              >
                 <button
                   type="button"
-                  role="menuitem"
+                  role="radio"
+                  aria-checked={what === ''}
                   className="mx-empty-card"
                   data-testid="empty-start"
                   data-start=""
+                  data-on={what === '' ? '' : undefined}
                   disabled={busy}
-                  title="a shell (Enter)"
+                  title={`a shell (${SHELL_KEY})`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onPick(rows[at]);
+                    choose('');
                   }}
                 >
-                  <span className="mx-empty-key">↵</span>
+                  <span className="mx-empty-key">{SHELL_KEY}</span>
                   <ShellMark />
                   <span className="mx-empty-name">shell</span>
                 </button>
@@ -210,16 +198,18 @@ export function EmptyTile({
                   <button
                     key={s.word}
                     type="button"
-                    role="menuitem"
+                    role="radio"
+                    aria-checked={what === s.word}
                     className="mx-empty-card"
                     data-testid="empty-start"
                     data-start={s.word}
+                    data-on={what === s.word ? '' : undefined}
                     data-off={s.on ? undefined : ''}
                     disabled={busy || !s.on}
                     title={s.on ? `${s.name} (${s.key})` : `${s.name} is not installed on ${host}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onPick(rows[at], s.word);
+                      choose(s.word);
                     }}
                   >
                     <span className="mx-empty-key">{s.on ? s.key : ''}</span>
@@ -230,6 +220,26 @@ export function EmptyTile({
               </div>
             </div>
           )}
+          <div className="mx-empty-list">
+            {starters && <div className="mx-empty-label">where</div>}
+            <div className="mx-empty-dirs">
+              {dirs.map((w, i) => row(w, i, i < 9 ? String(i + 1) : ''))}
+            </div>
+            {home && <div className="mx-empty-home">{row(home, dirs.length, '0')}</div>}
+            <div className="mx-empty-foot" data-testid="empty-foot" aria-live="polite">
+              {busy ? (
+                <span className="mx-dim">starting…</span>
+              ) : refused ? (
+                <span className="mx-bad" data-testid="empty-refused">
+                  {refused}
+                </span>
+              ) : (
+                <span className="mx-dim">
+                  {starters ? '↑↓ ↵ where · a letter chooses what · esc' : 'esc'}
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

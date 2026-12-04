@@ -1091,8 +1091,8 @@ button.mx-host-new:focus-visible {
 :root[data-theme='paper'] .mx-empty-body::before {
   background-image: radial-gradient(var(--mx-ink-faint) 1px, transparent 1.5px);
 }
-/* Where, and beside it what: the list and the cards, side by side while
-   the tile has the room and one under the other when it has not. */
+/* What, and beside it where: the cards and the list, side by side while
+   the tile has the room and one over the other when it has not. */
 .mx-empty-pick {
   position: relative;
   display: flex;
@@ -1119,7 +1119,6 @@ button.mx-host-new:focus-visible {
 }
 .mx-empty-what .mx-empty-label {
   padding-left: 0;
-  max-width: 240px;
 }
 .mx-empty-cards {
   display: grid;
@@ -1158,18 +1157,24 @@ button.mx-empty-card .mx-mark {
 }
 button.mx-empty-card:hover:not(:disabled),
 button.mx-empty-card:focus-visible {
+  border-color: var(--mx-ink-dim);
+}
+/* The chosen card: what the next pick begins with. */
+button.mx-empty-card[data-on] {
   border-color: var(--mx-ink);
   box-shadow:
     0 0 12px var(--mx-glow-soft),
     inset 0 0 14px color-mix(in srgb, var(--mx-ink) 18%, transparent);
 }
+:root[data-theme='paper'] button.mx-empty-card[data-on] {
+  box-shadow: 0 0 0 1px var(--mx-ink);
+}
 button.mx-empty-card[data-off] {
   opacity: 0.28;
   cursor: default;
 }
-/* A tile too low or too narrow for the cards as cards: the list first,
-   and the cards a row of small squares under it, their names left to
-   the titles. */
+/* A tile too low or too narrow for the cards as cards: the cards are a
+   row of small squares over the list, their names left to the titles. */
 @container (max-height: 440px) or (max-width: 620px) {
   .mx-empty-pick {
     flex-direction: column;

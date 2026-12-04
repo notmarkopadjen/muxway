@@ -76,7 +76,7 @@ test('105 the add menu: + pane, + session, then the other panes by host and sess
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    here(page).dblclick(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const split = ((await res.json()) as { pane: { address: string; pane_id: string } }).pane;
@@ -245,7 +245,7 @@ test('105 + pane beside a pane with neighbours: the open tiles follow their pane
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    here(page).dblclick(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const split = ((await res.json()) as { pane: { address: string; pane_id: string } }).pane;

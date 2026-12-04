@@ -40,7 +40,7 @@ test('98 new pane: + pane splits the window and opens the new pane; + on a selec
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    here(page).dblclick(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const made = ((await res.json()) as { pane: { address: string; pane_id: string } }).pane;
@@ -185,7 +185,7 @@ test('98 the window view has + too: a split joins the window, a session opens it
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    here(page).dblclick(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const made = ((await res.json()) as { pane: { pane_id: string } }).pane;

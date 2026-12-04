@@ -8,7 +8,7 @@
 // host refuses it.
 
 const KEY = 'mx-where';
-export const PICKS_MAX = 8;
+export const PICKS_MAX = 14;
 // Hosts remembered: the least recently picked on goes first.
 const HOSTS_MAX = 32;
 const PATH_MAX = 1024;

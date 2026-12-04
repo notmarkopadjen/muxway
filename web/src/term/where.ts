@@ -29,9 +29,10 @@ export function splitDirection(p: Pane): 'h' | 'v' {
   return p.width > 2 * p.height ? 'h' : 'v';
 }
 
-// MAX is how many directories are offered, *here* among them: the rows
-// are picked with 1–8, and 0 is home.
-export const MAX_WHERE = 8;
+// MAX is how many directories are offered, *here* among them: the first
+// nine are picked with 1–9, the rest with the arrows or a click, and 0
+// is home.
+export const MAX_WHERE = 14;
 
 export interface Where {
   // The directory, or empty for *here* on a pane whose own directory the

@@ -319,10 +319,8 @@ of a real machine.
     `opencode`); the agent says which it found installed (`start`,
     `starters` on the host, `start=…` in text mode), and types the word
     and Enter into the pane it made. (2) The tile shows a card for a
-    shell and for each CLI to the right of the rows, the ones not
-    installed set back; with the cards a click on a row chooses it and
-    a card starts the pane there, a card's letter does so from the
-    keys, and `Enter`, a number and a double click stay the shell. (3)
+    shell and for each CLI beside the rows, the ones not installed set
+    back (how they are picked changed once more, below). (3)
     The tile's ground is lit in the middle and black toward the
     corners, with a grid of dots. (4) Gemini, Copilot and OpenCode got
     marks, which their panes now carry everywhere a mark is drawn.
@@ -332,6 +330,19 @@ of a real machine.
     split's own write grant and gives a writer nothing a line typed
     into the new pane would not; both audits name it. Which CLIs are
     installed is told to every token that sees the host.
+  - **Changed again the same day, after the owner used it.** The cards
+    stand to the left of the rows and are a choice that stays: a click
+    on a card or its letter (`s` for the shell) chooses it and makes
+    nothing, the browser keeps the choice for the next tile, and a
+    click on a row, its number or `Enter` starts the pane there with
+    it. The rows are fourteen at most, the first nine numbered, and the
+    browser keeps fourteen picks a host. A pick the hub answers
+    `rate limited` is tried once more after two seconds before the
+    tile says so.
+  - **Found on the owner's host: an agent run as a system service has
+    no `$HOME`.** Home was refused there and the CLIs under home were
+    not found. The agent now asks the system's user database when the
+    variable is unset, and says it takes home only where it finds one.
   - **The agent finds a CLI by looking, not by asking a shell.** It
     checks its own `PATH` and the usual places under its user's home
     for an executable of the name. Running the user's login shell to

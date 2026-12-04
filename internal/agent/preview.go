@@ -369,7 +369,7 @@ func (a *Agent) preview(ctx context.Context, req wire.Request) (string, string, 
 	if err != nil {
 		return "", "", "", nil, wire.ErrTmux
 	}
-	home, _ := os.UserHomeDir()
+	home := homeDir()
 	file, typ, found, err := resolvePreview(a.cfg.Preview, a.cfg.PreviewHidden, cwd, home, req.Path)
 	if err != nil {
 		return "", "", "", nil, wire.ErrNoFile

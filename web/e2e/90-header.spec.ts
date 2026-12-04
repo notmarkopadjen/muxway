@@ -129,7 +129,7 @@ test('90 + splits the focused pane and opens the new one beside it', async ({
   // An empty tile asks where the new pane starts (spec 150): *here*,
   // the first row, is beside the focused pane, as this spec has always
   // meant.
-  await here(page).dblclick();
+  await here(page).click();
   await expect(page.getByTestId('tile')).toHaveCount(2, { timeout: 8000 });
   const made = (await page.getByTestId('tile').nth(1).getAttribute('data-pane'))!;
   expect(made).toMatch(new RegExp(`^${HOST}/work/1\\.1$`));

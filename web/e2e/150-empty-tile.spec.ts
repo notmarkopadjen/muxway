@@ -147,9 +147,9 @@ test.describe(() => {
     const list = (await empty.locator('.mx-empty-pick').boundingBox())!;
     expect(Math.abs(list.x + list.width / 2 - (body.x + body.width / 2))).toBeLessThan(3);
     expect(Math.abs(list.y + list.height / 2 - (body.y + body.height / 2))).toBeLessThan(3);
-    // In a tile this narrow the cards are a row of squares under the list.
+    // In a tile this narrow the cards are a row of squares over the list.
     const squares = (await empty.getByTestId('empty-starters').boundingBox())!;
-    expect(squares.y).toBeGreaterThan((await home.boundingBox())!.y);
+    expect(squares.y + squares.height).toBeLessThanOrEqual((await rows.first().boundingBox())!.y);
     expect(squares.x + squares.width).toBeLessThanOrEqual(body.x + body.width);
     expect((await home.boundingBox())!.y).toBeGreaterThan((await rows.nth(1).boundingBox())!.y);
     await shot(page, info, '150-empty-tile');
@@ -252,6 +252,7 @@ test.describe(() => {
     await signIn(page);
     await settled(page);
     const row = page.locator(`[data-testid="new-pane"][data-window="${HOST}/work/0"]`);
+    await expect(page.getByTestId('pane-row').first()).toBeVisible();
     const before = await page.getByTestId('pane-row').count();
     await row.click();
     const empty = page.getByTestId('empty-tile');
@@ -285,10 +286,12 @@ test.describe(() => {
     await expect(here(page)).toHaveCount(0);
   });
 
-  test('150 the tile offers what the pane begins with: a card for a shell and for each AI CLI, the ones the host has not got set back; a card starts it in the chosen row', async ({
+  test('150 the tile says what the pane begins with: a card for a shell and for each AI CLI, one chosen and remembered; a pick of a row starts it there', async ({
     page,
     request,
   }, info) => {
+    // Three panes are made here, two seconds apart at the least.
+    test.setTimeout(120_000);
     made.push(await control(request, '/split', { target: 'work:0.0', dir: 'h' }));
     await signIn(page);
     await control(request, '/send', { target: made[0], text: `cd ${SIDE} && clear` });
@@ -305,7 +308,8 @@ test.describe(() => {
     const empty = page.getByTestId('empty-tile');
 
     // A shell first, then the six CLIs in the list's order; the two the
-    // host has are live and carry their key, the rest are dead.
+    // host has are live and carry their key, the rest are dead. The
+    // shell is the one chosen until another is.
     const cards = empty.getByTestId('empty-start');
     await expect(cards).toHaveCount(7);
     expect(await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-start')))).toEqual([
@@ -325,32 +329,41 @@ test.describe(() => {
     }
     await expect(card(page, 'claude').locator('.mx-mark-claude')).toBeVisible();
     await expect(card(page, 'claude')).toContainText('c');
-    // The cards stand beside the list, to its right, and the pair in the
+    await expect(empty.locator('[data-testid="empty-start"][data-on]')).toHaveCount(1);
+    await expect(card(page, '')).toHaveAttribute('data-on', '');
+    // The cards stand to the left of the list, and the pair in the
     // middle of the tile.
     const list = (await empty.locator('.mx-empty-list').boundingBox())!;
     const what = (await empty.getByTestId('empty-starters').boundingBox())!;
-    expect(what.x).toBeGreaterThan(list.x + list.width);
+    expect(what.x + what.width).toBeLessThan(list.x);
     const body = (await empty.locator('.mx-empty-body').boundingBox())!;
     const pick = (await empty.locator('.mx-empty-pick').boundingBox())!;
     expect(Math.abs(pick.x + pick.width / 2 - (body.x + body.width / 2))).toBeLessThan(3);
     expect(Math.abs(pick.y + pick.height / 2 - (body.y + body.height / 2))).toBeLessThan(3);
 
-    // A click on a row chooses it and makes nothing; the cards say where
-    // they would start. A dead card and its key make nothing either.
-    await expect(empty.getByTestId('empty-start-in')).toContainText('docs');
-    await dirRow(page, SIDE).click();
-    await expect(dirRow(page, SIDE)).toHaveAttribute('data-cursor', '');
-    await expect(empty.getByTestId('empty-start-in')).not.toContainText('docs');
+    // A click on a card chooses it and makes nothing; so does its
+    // letter. A dead card, its letter and a letter of no card do
+    // nothing at all.
+    await card(page, 'claude').click();
+    await expect(card(page, 'claude')).toHaveAttribute('data-on', '');
+    await expect(card(page, '')).not.toHaveAttribute('data-on', '');
+    await page.keyboard.press('x');
+    await expect(card(page, 'codex')).toHaveAttribute('data-on', '');
     await card(page, 'gemini').click({ force: true });
     await page.keyboard.press('g');
     await page.keyboard.press('z');
+    await expect(card(page, 'codex')).toHaveAttribute('data-on', '');
+    await page.keyboard.press('s');
+    await expect(card(page, '')).toHaveAttribute('data-on', '');
+    await page.keyboard.press('c');
+    await expect(card(page, 'claude')).toHaveAttribute('data-on', '');
     await expect(empty).toBeVisible();
     expect(posts).toBe(0);
     await shot(page, info, '150-starters');
 
-    // The card starts its CLI in the chosen row: the request names the
-    // word and the directory, and the stand-in says where it runs.
-    const [res] = await Promise.all([madePost(page), card(page, 'claude').click()]);
+    // One click on a row starts the chosen CLI there: the request names
+    // the word and the directory, and the stand-in says where it runs.
+    const [res] = await Promise.all([madePost(page), dirRow(page, SIDE).click()]);
     expect(res.status()).toBe(201);
     expect(asked(res.request())).toEqual({
       direction: expect.any(String),
@@ -366,42 +379,45 @@ test.describe(() => {
       .poll(
         async () =>
           (await control(request, '/capture', { target: pane.pane_id })).replace(/\n/g, ''),
-        {
-          timeout: 20_000,
-        },
+        { timeout: 20_000 },
       )
       .toContain(`stand-in claude at ${SIDE}`);
     await named(page);
     await shot(page, info, '150-started');
 
-    // A letter starts its CLI where the arrows stand: *here* at first,
-    // which is where the pane just made stands.
-    await page.waitForTimeout(2100);
+    // The choice is the browser's to keep: the next tile opens with
+    // Claude chosen, after a reload too, and a row's number starts it.
+    // The pick came inside the hub's two seconds for a pane, and the
+    // tile waited that out instead of saying so.
+    await page.reload();
+    await paneLoaded(page);
     await addPane(page);
-    const [res2] = await Promise.all([madePost(page), page.keyboard.press('x')]);
-    expect(res2.status()).toBe(201);
+    await expect(card(page, 'claude')).toHaveAttribute('data-on', '');
+    const [res2] = await Promise.all([
+      page.waitForResponse((r) => isSplit(r) && r.status() === 201),
+      page.keyboard.press('0'),
+    ]);
     expect(asked(res2.request())).toEqual({
       direction: expect.any(String),
-      dir: SIDE,
-      start: 'codex',
+      home: true,
+      start: 'claude',
     });
     const second = (await res2.json()) as Made;
     made.push(second.pane.pane_id);
+    await expect(empty).toHaveCount(0);
     await expect
       .poll(
         async () =>
           (await control(request, '/capture', { target: second.pane.pane_id })).replace(/\n/g, ''),
-        {
-          timeout: 20_000,
-        },
+        { timeout: 20_000 },
       )
-      .toContain(`stand-in codex at ${SIDE}`);
+      .toContain(`stand-in claude at ${HOME}`);
 
-    // The shell's card asks for no CLI, as `Enter` and a double click
-    // on a row do not.
+    // The shell's card asks for no CLI.
     await page.waitForTimeout(2100);
     await addPane(page);
-    const [res3] = await Promise.all([madePost(page), card(page, '').click()]);
+    await page.keyboard.press('s');
+    const [res3] = await Promise.all([madePost(page), page.keyboard.press('Enter')]);
     expect(res3.status()).toBe(201);
     expect(asked(res3.request()).start).toBeUndefined();
     made.push(((await res3.json()) as Made).pane.pane_id);
