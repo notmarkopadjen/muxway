@@ -48,8 +48,8 @@ func TestInboxOrderAndKinds(t *testing.T) {
 }
 
 func TestTextFlags(t *testing.T) {
-	all := hostView{Online: true, Sessions: true, Close: true, Keys: 2, Preview: true, Repeat: true, Ask: true, Mail: true, Dir: true, Later: true, Rename: true}
-	if f := textFlags(all); f != "sessions|close|preview|repeat|ask|mail|later|dir|rename|keys2" {
+	all := hostView{Online: true, Sessions: true, Close: true, Keys: 2, Preview: true, Repeat: true, Ask: true, Mail: true, Dir: true, Later: true, Rename: true, Brief: true}
+	if f := textFlags(all); f != "sessions|close|preview|repeat|ask|mail|later|dir|rename|brief|keys2" {
 		t.Fatalf("every flag: %q", f)
 	}
 	if f := textFlags(hostView{Online: true, Ask: true, Later: true, Keys: 1}); f != "ask|later" {

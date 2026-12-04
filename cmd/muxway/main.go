@@ -448,6 +448,7 @@ func runAgent(cmd string, args []string) error {
 			return nil
 		})
 		watch := fs.Bool("watch", true, "read the screens of panes that run a known AI harness and report their state when no hook does")
+		noBrief := fs.Bool("no-brief", false, "refuse the wish for a brief answer a small client sends with a prompt: the AI CLI in the pane is never given the hint")
 		previewHidden := fs.Bool("preview-hidden", false, "serve hidden files and directories under the preview roots too (.github, .vscode); never .git, .ssh, .config, .env and the like")
 		if err := fs.Parse(args); err != nil {
 			return err
@@ -472,6 +473,7 @@ func runAgent(cmd string, args []string) error {
 		cfg.Preview = preview
 		cfg.PreviewHidden = *previewHidden
 		cfg.Watch = *watch
+		cfg.NoBrief = *noBrief
 		a, err := agent.New(cfg, key, tmux.Server{Socket: *socket, Name: *name}, logger())
 		if err != nil {
 			return err
@@ -518,12 +520,24 @@ func runNotify(args []string) error {
 		*kind, *text = k, t
 		// Mail waiting for the pane goes to the session with the hook's
 		// output: at the end of a turn as the reason to go on, with the
-		// next prompt as context. Never typed.
+		// next prompt as context. Never typed. A prompt a small client
+		// sent with the wish for a brief answer gets the host's hint the
+		// same way, after the mail.
 		if *from == "claude-code" && *pane != "" {
-			if out, goesOn := deliverMail(*dir, *pane, agent.ClaudeEvent(raw)); out != "" {
-				if goesOn {
-					*kind, *text = wire.KindWorking, "reading mail"
+			event := agent.ClaudeEvent(raw)
+			out, goesOn := deliverMail(*dir, *pane, event)
+			if goesOn {
+				*kind, *text = wire.KindWorking, "reading mail"
+			}
+			if event == "UserPromptSubmit" {
+				if hint, _ := agent.TakeBrief(*dir, *pane, agent.ClaudePrompt(raw)); hint != "" {
+					if out != "" {
+						out += "\n\n"
+					}
+					out += hint + "\n"
 				}
+			}
+			if out != "" {
 				defer os.Stdout.WriteString(out)
 			}
 		}

@@ -6,7 +6,7 @@
 
 ## 1. Goal
 
-A prompt sent from a small client (glasses, a feature phone) tells the
+A prompt sent from a small client (glasses, a watch, a feature phone) tells the
 AI CLI in the pane that its answer will be read on a small screen, and
 the CLI answers briefly where it can.
 
@@ -32,14 +32,17 @@ Out of scope, and why:
 - **The setting in the web client and on Android.** Neither is a small
   client and nobody asked for it there; the protocol lets them add it
   later with no change here.
-- **A watch.** There is no watch client.
+- **The clients' settings.** They are made in the clients' own
+  repositories: the glasses, MIDP, and the watch, which is part of the
+  Android app and sends through the phone.
 - **A wording the host's owner edits.** The sentence is fixed in the
   agent; the owner of a host can refuse the hint, not rewrite it.
 
 ## 2. Design
 
 **The client** has a setting, *brief answers*, on by default on the
-glasses and on MIDP. With it on, a text typed into a pane that runs
+glasses, on MIDP and for the watch (a setting on the phone, which
+sends for it). With it on, a text typed into a pane that runs
 Claude Code, on a host that lists `brief`, is sent with `"brief": true`.
 The setting is not shown for a host that does not list it.
 
@@ -138,8 +141,10 @@ Compatible; no new protocol version.
 - With `key` or `mouse` it is `400 bad_input` and nothing is typed.
 - It needs nothing beyond the write grant the input needs.
 - It is a wish: a host that does not list `brief`, a pane that does not
-  run Claude Code, or an older hub or agent types the text and gives no
-  hint. The answer is the same either way.
+  run Claude Code, or an older agent types the text and gives no hint.
+  The answer is the same either way.
+- A hub older than this refuses a field it does not know with `400
+  bad_json`, so a client sends `brief` only to a host that lists it.
 
 `GET /v1/hosts` lists `"brief": true` for a host whose agent takes the
 hint; in text mode the flag `brief` stands after `rename`:
@@ -221,8 +226,17 @@ explanation is asked for.
   gets no hint) and the security notes.
 - `docs/features/notifications.md`: the prompt hook also hands the hint.
 - `docs/ui-guideline.md`: the setting, its wording, where it is on by
-  default (glasses, MIDP) and that web and Android do not have it.
+  default (glasses, MIDP, the watch) and that the web and the phone do
+  not have it.
 - `docs/ARCHITECTURE.md`: one line where the hooks are described.
+
+**Found by the check of step 1** (2026-12-04, Claude Code 2.1.336): a
+typed line, a pasted block of three lines and a prompt that waited in
+the queue come back as sent, the white space at the end aside. A pasted
+block of six lines or more comes back wrapped in a `<pasted_content>`
+mark with an id of Claude Code's own, so it is never matched. Decided by
+the owner on 2026-12-04: left as it is; a prompt with a long paste gets
+no hint, and the feature page says so.
 
 ## 8. Implementation steps
 
@@ -238,8 +252,9 @@ explanation is asked for.
    mail. Tests 4 to 8, 10, 11, 14, 18.
 5. Feature page, notifications page, guideline, architecture line.
 6. Full e2e run, recorded.
-7. One issue each in `muxway-glasses-even` and `muxway-midp` for the
-   setting; one issue here per other CLI.
+7. One issue each in `muxway-glasses-even`, `muxway-midp` and
+   `muxway-android` (the watch) for the setting; one issue here per
+   other CLI.
 
 ---
 
