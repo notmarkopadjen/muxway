@@ -35,9 +35,9 @@ nothing but the hub to talk to.
    then offers **open N side by side**. Each window has a button, `▦ 0:
    main · 2 panes · mirror layout ▸`, that opens the
    [window view](#the-window-view). Under a window where you may type, a
-   dim `+ pane` row splits it (beside on a wide pane, below on a tall
-   one) and opens the new pane; where there is more than one directory
-   to start it in, the row first asks which (see [new
+   dim `+ pane` row adds a pane to it (beside on a wide pane, below on a
+   tall one): the pane view opens with an empty tile that asks where
+   the pane starts, and the pick opens the new pane (see [new
    panes](new-panes.md)). At the right of a host's line,
    `+ session` asks for a name and opens the new session's pane, on hosts
    whose agent allows it (see [new panes and sessions](new-panes.md)).
@@ -681,14 +681,19 @@ sequenceDiagram
   its glyph and name with the place dimmed after it. The focused pane
   and the open tiles are not listed. An entry the token or the host does
   not allow is dimmed with the reason, *read only* or *no sessions
-  here*. `+ pane` opens the same question the list's row asks, *+ pane
-  in…*, where the host offers more than one place: up to five rows,
-  *here* first — where the focused pane stands — and the host's other
-  directories under it, each in its own colour, `1`–`5` or a click to
-  pick and `Esc` to make nothing.
-  `+ pane` and `+ session` ask the hub and open the new pane
-  beside the others; a pick asks nothing and becomes one more tile,
-  focused. With four tiles open the menu's heading says *four open: a
+  here*. `+ pane` closes the menu and puts an **empty tile** where the
+  new pane will stand — one more tile, or the focused tile's place when
+  eight are open — with nothing made on the host yet. In its middle the
+  tile asks where the pane starts: *here* first, where the focused pane
+  stands; the host's other directories and the ones this browser
+  started a pane in lately, each as a folder in its own colour; and
+  last, a little apart, `~  home`. `1`–`8` or a click picks a
+  directory, `0` picks home, `↑` `↓` and `Enter` walk the rows, and the
+  tile becomes the pane; `Esc` or its `×` takes the tile away and
+  nothing was made (see [new panes](new-panes.md)).
+  `+ session` asks the hub and opens the new pane
+  beside the others; a pick of a listed pane asks nothing and becomes
+  one more tile, focused. With four tiles open the menu's heading says *four open: a
   pick replaces <the focused pane>* and the pick swaps into the focused
   tile, as a tab does. `Esc` closes the menu. The menu never scrolls
   sideways: a long place after a name is cut with an ellipsis, as is a
@@ -1101,7 +1106,8 @@ pane's cursor is a block). See [direct typing](direct.md).
 | `p` | selector: go to a pane or window, or start a session on a host |
 | `I` / `o` | the [inbox](inbox.md): every pane that waits for you, oldest first, the parked ones last; `Enter` opens the selected one (and wakes it) / open the oldest waiting pane that is not parked |
 | `d` | minimise: park the focused tile's pane, or the selected row's, for [later](notifications.md#later); the tile leaves for the row above the keys and its tab for the row's, with `☾`, and no toast, flash or notification calls for it; a click on it there, opening it, typing, an answer or a mail wakes it; off on a read-only pane and on a host older than the mark. The window view: park or wake the focused cell's pane, whose cell stays |
-| `+` | the list: one more pane in the selected row's window; it opens. Where the host offers more than one directory the row asks *+ pane in…* first: `1`–`5` pick one, `↑` `↓` and `Enter` walk the list, `Esc` makes nothing. Tiles: the add menu |
+| `+` | the list: one more pane in the selected row's window, asked for in an empty tile that opens alone. Tiles: the add menu |
+| `1`–`8`, `0`, `↑` `↓`, `Enter`, `Esc` | on the empty tile of a new pane, while it has the focus: a directory by its number, home, walk the rows, pick the one they stand on, no new pane |
 | `-` | tiles: minimise the focused tile, as `d` does; a click on its tab in the row, or its entry in the add menu, wakes it and brings it back; on the last tile the next awake pane takes the tile, or, with none, the view goes back to the list |
 | `S` | a new session on the selected row's host (or the first that allows it): a one-line form, `Enter` starts, `Esc` cancels |
 | `f` | fit: the host pane (window view: the window) follows the box |

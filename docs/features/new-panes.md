@@ -7,40 +7,75 @@ allowed it, and **close a pane** where the owner allowed that too.
 
 ## Using it
 
-**A new pane.** In the pane list, under the panes of a window where you may
-type, a dim `+ pane` row; a click splits the window's active pane (or the
-first one you may type into) and opens the new pane. The split goes beside
-on a wide window and below on a tall one, as the host shows it. The new
-pane runs the host's shell; the command row then offers `claude` and the
-rest. Keyboard: `+` on a selected row.
+**A new pane.** `+ pane` — in the pane view's add menu (`+` after the
+last tab, or the `+` key), and as a dim row under the panes of a window
+where you may type in the pane list (`+` on a selected row) — puts an
+**empty tile** where the new pane will stand: one more tile beside the
+others, or the focused tile's place when eight are open. Nothing runs
+in it and nothing is made on the host yet. From the pane list and the
+window view, which have no tile, the pane view opens with the empty
+tile alone.
 
-**Where it starts.** Where there is a choice to make, `+ pane` asks it
-first:
+**Where it starts.** The tile asks, in its middle:
 
 ```
-+ pane in…
-  1 ▌ ~/src/app/docs    here
-  2 ▌ ~/src/other
-  3 ▌ ~/src/app
-  esc
+┌─ new pane · alice-laptop ──────────── × ─┐
+│                                          │
+│        1 ▌ ~/src/app/docs      here      │
+│        2 ▌ ~/src/other                   │
+│        3 ▌ ~/notes                       │
+│                                          │
+│        0 ▌ ~  home                       │
+│        esc                               │
+│                                          │
+└──────────────────────────────────────────┘
 ```
 
-Up to five rows. The first is always *here*, where the pane being split
-stands, so the old answer is one key away; under it the host's other
-directories, the ones its panes were busy in most recently, each named
-once and drawn in its own [colour](colours.md). A click, `Enter` or the
-row's number makes the pane there; `Esc` makes nothing.
+- **here**, first: where the pane being split stands, so a second pane
+  of the same work is one key. Where the client was never told that
+  directory the row says *where it stands*.
+- the host's other **directories**, the ones its panes were busy in most
+  recently, parked panes included, and after them the ones **this
+  browser started a pane in lately** — a directory whose pane was
+  closed is no longer in the listing, and would otherwise be gone from
+  the question. Each is named once and drawn as a folder in its own
+  [colour](colours.md); eight rows at most, *here* among them.
+- **home**, last and a little apart: the home directory of the host's
+  user. It is drawn as `~  home`, never as a path, because the client
+  is not told where it is.
+
+A click, a row's number (`0` for home) or `Enter` on the row the arrows
+stand on starts the pane there, and the tile becomes that pane, running
+the host's shell; the command row then offers `claude` and the rest.
+The split goes beside on a wide window and below on a tall one, as the
+host shows it. `Esc` or the tile's `×` takes the tile away and nothing
+was made; a click on another tile only moves the focus, and the empty
+one stays until it is answered or dismissed. If the host refuses (*too
+many*, *rate limited*), the reason stands under the rows and the tile
+stays for another pick.
 
 The directories are the **host's**, not the window's: a pane may start
-in any of them, and a window whose own pane stands outside the host's
-roots still offers them, with *where it stands* as its *here*. The list
-is read from the listing the client already holds — the directories of
-the panes of that host you may type into, which are the only ones it is
-told — so nothing is asked of the hub to draw it and nothing is
-remembered anywhere. Where there is no choice — a host whose agent takes
-no directory, or one with nothing but *here* to offer — the row stays
-the single click it was, and the new pane opens where the source pane
-stands.
+in any of them. They are read from the listing the client already holds
+— the directories of the panes of that host you may type into, which
+are the only ones it is told. The last picks are the browser's own:
+kept in its storage per hub and host, the last eight, written only
+after the host made the pane, forgotten when you sign out and one by
+one when the host no longer takes one. Nothing is kept on the hub or
+the host.
+
+A host whose agent takes neither a directory nor home (one older than
+this) has nothing to ask: there `+ pane` splits at once, where the
+source pane stands, as it always did.
+
+```mermaid
+stateDiagram-v2
+    [*] --> asking: + pane (an empty tile, nothing on the host)
+    asking --> starting: a pick
+    asking --> [*]: Esc, ×, leaving the view
+    starting --> pane: 201, the tile is the pane
+    starting --> asking: refused, the reason under the rows
+    pane --> [*]
+```
 
 **A new session.** At the right of a host's line, `+ session`, for hosts
 whose agent runs with `--allow-sessions`. It opens a one-line form for the
@@ -48,10 +83,10 @@ name (`Enter` creates, `Esc` cancels); the session's first pane then opens.
 Keyboard: `S`. The selector (`p`) lists `+ session on <host>` as well.
 
 **From the pane view.** `+` right after the last tab (or the `+` key)
-opens the add menu: `+ pane`, a new pane beside the focused one, and
-`+ session` on its host, where each is allowed (elsewhere dimmed with
-the reason, *read only* or *no sessions here*); the new pane opens
-beside the others. Under them the menu lists the panes minimised below
+opens the add menu: `+ pane`, the empty tile of a new pane beside the
+focused one, and `+ session` on its host, where each is allowed
+(elsewhere dimmed with the reason, *read only* or *no sessions here*);
+the new pane opens beside the others. Under them the menu lists the panes minimised below
 (parked for [later](notifications.md#later); a pick wakes one) and every
 other pane you may read, to open as one more tile without asking the
 hub; see [the web client](web-client.md#the-add-menu).
@@ -73,16 +108,16 @@ sequenceDiagram
     participant C as Client
     participant H as Hub
     participant A as Agent
-    C->>C: + pane → the directories this host is working in
-    C->>H: POST /v1/windows/{host}/{session}/{window}/panes {"direction": "v", "dir": "…"}
-    H->>H: a pane in the window the principal may type into? the directory's shape?
-    H->>A: split {pane, direction, path}
-    A->>A: the path resolves under a --preview root?
+    C->>C: + pane → an empty tile asks where; a pick
+    C->>H: POST /v1/windows/{host}/{session}/{window}/panes {"direction": "v", "dir": "…"} or {"direction": "v", "home": true}
+    H->>H: a pane in the window the principal may type into? the directory's shape? dir and home not both?
+    H->>A: split {pane, direction, path | home}
+    A->>A: the path resolves under a --preview root, or: its own home directory
     A->>A: split-window -c, copy a pane-level mark
     A-->>H: the new pane as listed
     H->>H: write grant covers its address? else kill-pane
     H-->>C: 201 {"pane": {...}}
-    C->>C: open it
+    C->>C: the tile becomes that pane
 ```
 
 The agent splits the pane with `split-window -d -c <directory>`, so the
@@ -92,9 +127,13 @@ resolve under one of the agent's `--preview` roots, the same boundary
 that decides which directories a listing names to a client at all, and
 anything else is `bad_input` with nothing made. It reaches tmux as the
 argument of `-c`, never through a shell, and nothing is typed into any
-pane. A host whose agent takes a directory says so with `cwd` in
-`GET /v1/hosts`, so a client never believes a pane opened somewhere it
-did not. A mark set on the source pane itself
+pane. **Home** is the other answer a request may give: the word, never
+a path. The agent finds the home directory of the user it runs as
+itself, needs no preview root for it, and says nothing of where it is —
+the new pane is listed with its directory only where home lies under a
+root. A host whose agent takes a directory says so with `cwd` in
+`GET /v1/hosts`, and one that takes home with `home`, so a client never
+believes a pane opened somewhere it did not. A mark set on the source pane itself
 is copied onto the new pane; a mark on the window or session already
 covers it (see [exposing panes](exposing-panes.md)). The hub then checks
 the principal's write grant against the new pane's address and, when it
@@ -167,6 +206,21 @@ sequenceDiagram
   unless the owner allowed them. A refusal is the code `bad_input` and
   nothing else, so a probe learns no more than the preview endpoints
   already answer to the same token.
+- Home is the one place outside the preview roots a client may start a
+  pane in, decided by the owner on 2026-12-04. It gives a writer
+  nothing new — `cd` typed into a pane it may write reaches home
+  already — and it shows nothing: the request carries a boolean, the
+  agent resolves the directory itself, no answer, listing or hub log
+  names the path unless home lies under a root, and the client draws
+  `~  home`. `home` together with `dir` is refused.
+- What the browser remembers of its picks is paths the hub already told
+  it, never pane content: eight per host, checked against the shape of
+  a `dir` when read back, drawn as text, and sent only through the same
+  `dir` the host checks again. A path kept after a grant was narrowed
+  is refused by the host and then forgotten.
+- The empty tile is the browser's alone: nothing exists on the host
+  until the pick, so a tile left asking leaves nothing to clean up, and
+  a read-only token, which has no `+ pane`, has no empty tile.
 - A new session is a shell where nothing was exposed, so it needs the
   owner's `--allow-sessions`, a write grant for the name, and it is
   marked by the agent where the owner can see it.

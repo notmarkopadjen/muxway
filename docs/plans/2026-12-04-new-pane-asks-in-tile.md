@@ -277,11 +277,55 @@ of a real machine.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+  - ***Here* is always the first row.** The plan dropped it where the
+    client was never told the source's directory. That would have taken
+    away the one answer `+ pane` always had on a host with no preview
+    roots, where the offer would have been home and nothing else; the
+    row says *where it stands* there, as #373 had it.
+  - **The empty tile stands beside the arrangement, not inside it.**
+    The tree of tiles is what the host's window is laid out by, and a
+    leaf with no pane has no place in a tmux layout. So the tile is
+    drawn next to the tree with one share of the room: at the right in
+    a row (and wherever the screen is wide), below in a column. In a
+    grid or a main-and-stack it is a column at the side until the pick,
+    and the made pane then takes its place in the arrangement. With
+    eight open, and alone from the list, it stands in a tile's own
+    place, as planned.
+  - **The window view asks too.** It has `+ pane` in its add menu and
+    no tile either: it opens the pane view with the empty tile alone,
+    and leaving the tile comes back to the window view.
+  - **`home` of the wrong type is `400 bad_json`**, as every body the
+    strict decoder refuses is, not `bad_input`.
+  - **A pick of *here* is remembered too**, where it has a path: it is
+    a directory a pane was started in.
+  - **Spec 139 is gone**, with the menu it tested; spec 150 covers what
+    it covered. The eight-tile case is in spec 105, which already opens
+    eight. Specs 90, 98, 105 and 134 pick *here* in the tile; 98 also
+    covers the window view's way there and back.
+  - **Not tested end to end: `home` sent to a host whose agent does not
+    take it.** Every agent built from this tree takes it, so the suite
+    has no such host; the hub's refusal is three lines beside the one
+    for `dir`, which test 233 covers.
+  - The browser tests' agent now runs with a home of the run's own, so
+    a pane started in home never stands in the home of whoever runs the
+    suite; and spec 150's shots wait for the test title, since a pane
+    the host makes is titled with the machine's name.
+- [x] Security rules (AGENTS.md section 2) hold: one boolean on the
+  split, refused with `dir`; the directory is the agent's own to find
+  and reaches tmux as an argument; no answer, listing or hub log names
+  it outside a root (tests 240 to 243); the browser's picks pass the
+  hub's shape check when read back
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+- Android parity: an issue in `muxway-android`, linked from the pull
+  request.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Tests 240 to 243 and 231 to 234 (Go, end to end) and spec 150 passed on
+their own in the main environment, with the specs that make a pane or
+open the add menu (84, 90, 98, 105, 106, 120, 131, 134, 138): 34
+browser tests, 0 failed. The whole suite is run by the `e2e` workflow
+on the pull request, and recorded as a test run on main after the
+merge.
