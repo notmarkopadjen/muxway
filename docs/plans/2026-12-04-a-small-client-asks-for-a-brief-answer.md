@@ -288,4 +288,9 @@ logged `brief hint given` for the two and nothing for the first.
 
 ## Test run
 
-To be linked: the recorded run of the pull request's commit.
+Tests 247 to 252 (Go, end to end) and the unit tests passed on their
+own in the main environment, with the end-to-end tests around input,
+hooks, mail, hosts and text mode. The whole suite passed in the `e2e`
+workflow on pull request #428, at commit `0286a71`
+([run 47407384118](https://github.com/notmarkopadjen/muxway/actions/runs/47407384118)),
+and is recorded as a test run on main after the merge.
