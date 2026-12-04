@@ -69,7 +69,14 @@ test.describe(() => {
   // it touched are given back to tmux. The kills are checked against the
   // listing: a pane left behind would be the next spec's puzzle, not
   // this one's.
+  // The window is also left laid out as it was found: closing panes
+  // gives their room to one neighbour, and the next spec would start
+  // from a lopsided window.
   const made: string[] = [];
+  let layout = '';
+  test.beforeEach(async ({ request }) => {
+    layout = (await control(request, '/layout', { target: 'work:0' })).trim();
+  });
   test.afterEach(async ({ page, request }) => {
     await page.goto('/');
     const killed = made.splice(0).reverse();
@@ -86,6 +93,15 @@ test.describe(() => {
       )
       .toBe(0);
     await atRest(request, 'work:0', 'work:1');
+    await expect
+      .poll(
+        async () => {
+          await control(request, '/select-layout', { target: 'work:0', layout });
+          return (await control(request, '/layout', { target: 'work:0' })).trim();
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(layout);
   });
 
   test('150 + pane puts an empty tile in the view that asks where; a pick starts the pane there, Esc makes nothing', async ({
