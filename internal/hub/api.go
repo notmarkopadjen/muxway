@@ -292,6 +292,9 @@ type hostView struct {
 	Dir      bool   `json:"dir,omitempty"`
 	Cwd      bool   `json:"cwd,omitempty"`
 	Home     bool   `json:"home,omitempty"`
+	// Move says a fit never moves panes on this host: a sized layout
+	// moves them only with "move".
+	Move bool `json:"move,omitempty"`
 	// Start says a split may name an AI CLI to begin the new pane with;
 	// Starters are the ones installed on the host, and may be none.
 	Start    bool     `json:"start,omitempty"`
@@ -315,6 +318,7 @@ func (h *Hub) hostViews(r *http.Request, t Principal) []hostView {
 			v.Dir = a.listsDirs(r.Context())
 			v.Cwd = a.takesCwd(r.Context())
 			v.Home = a.takesHome(r.Context())
+			v.Move = a.movesWhenAsked(r.Context())
 			v.Start, v.Starters = a.starters(r.Context())
 			v.Later = a.parks(r.Context())
 			v.Rename = a.renames(r.Context())

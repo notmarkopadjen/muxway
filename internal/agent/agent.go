@@ -424,6 +424,7 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		resp.Cwd = resp.Preview
 		// Home is offered where there is one to find.
 		resp.Home = homeDir() != ""
+		resp.Move = true
 		resp.Start = true
 		resp.Starters = a.starters()
 		resp.Ask = true
@@ -517,12 +518,15 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		old, resp.Error = a.setAlias(ctx, req)
 		a.audit(req, resp.Error, "alias", req.Alias, "was", old)
 	case wire.OpResize:
-		resp.Error, resp.Held = a.resize(ctx, req)
+		resp.Error, resp.Held, resp.LayoutDropped = a.resize(ctx, req)
+		var attrs []any
 		if resp.Held {
-			a.audit(req, resp.Error, "held", true)
-		} else {
-			a.audit(req, resp.Error)
+			attrs = append(attrs, "held", true)
 		}
+		if resp.LayoutDropped {
+			attrs = append(attrs, "layout_dropped", true)
+		}
+		a.audit(req, resp.Error, attrs...)
 	case wire.OpSplit:
 		resp.Pane, resp.Error = a.split(ctx, req)
 		a.auditMade(req, resp)
@@ -692,17 +696,17 @@ func (a *Agent) retake(ctx context.Context, p tmux.Pane, req wire.Request) {
 	a.shape.Lock()
 	defer a.shape.Unlock()
 	put := func(layout string) string {
-		code, _ := a.resize(ctx, wire.Request{
+		code, _, _ := a.resize(ctx, wire.Request{
 			Op: wire.OpResize, Actor: v.actor, ActorName: v.token, Client: v.client, Pane: p.PaneID,
 			Cols: v.cols, Rows: v.rows, Scope: v.scope, Layout: layout, Zoom: v.zoom,
 		})
 		return code
 	}
-	// The layout goes with the size where the window still has its
-	// shape; where it does not, the layout would move panes, which needs
-	// the grant on every one of them and is the hub's to allow, not a
-	// stored ask's. The size alone goes then, and the panes keep their
-	// places.
+	// A stored ask is a fit, and a fit never moves panes: the layout
+	// goes with the size where the window still has its shape, and is
+	// dropped where it does not (resize). The size alone is put again
+	// only where the layout was refused outright: it names panes the
+	// window no longer has.
 	if v.layout == "" || put(v.layout) != "" {
 		put("")
 	}
@@ -710,39 +714,44 @@ func (a *Agent) retake(ctx context.Context, p tmux.Pane, req wire.Request) {
 
 // resize changes the size of the pane's window, or releases it. It is a
 // write: the person at the host sees it. A burst per window, then one a
-// second.
-func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
+// second. It answers the error code, whether the size asked was held
+// back, and whether a layout was dropped: a fit never moves panes, so a
+// sized layout of another shape than the live window, without the hub's
+// word that the request means to move them, gives its size alone.
+func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool, bool) {
 	p, code := a.find(ctx, req.Pane)
 	if code != "" {
-		return code, false
+		return code, false, false
 	}
 	if p.Mode != tmux.ModeWrite {
-		return wire.ErrReadOnly, false
+		return wire.ErrReadOnly, false, false
 	}
 	release := req.Fit == "auto" && req.Cols == 0 && req.Rows == 0
+	// Whether the layout moves panes, and whether it was dropped for it.
+	moves, dropped := false, false
 	// A layout without a size arranges the window at the size it has.
 	arrangeOnly := req.Layout != "" && req.Fit == "" && req.Cols == 0 && req.Rows == 0
 	if !release && !arrangeOnly && (req.Fit != "" || !wire.ValidSize(req.Cols, req.Rows)) {
-		return wire.ErrBadInput, false
+		return wire.ErrBadInput, false, false
 	}
 	if req.Scope != "" && req.Scope != "pane" && req.Scope != "window" {
-		return wire.ErrBadInput, false
+		return wire.ErrBadInput, false, false
 	}
 	if req.Zoom && req.Scope != "window" {
-		return wire.ErrBadInput, false
+		return wire.ErrBadInput, false, false
 	}
 	// A layout names exactly the window's panes, or it is refused.
 	if req.Layout != "" {
 		if req.Scope != "window" || len(req.Layout) > wire.MaxLayoutBytes {
-			return wire.ErrBadInput, false
+			return wire.ErrBadInput, false, false
 		}
 		ids, err := tmux.LayoutPanes(req.Layout)
 		if err != nil {
-			return wire.ErrBadInput, false
+			return wire.ErrBadInput, false, false
 		}
 		panes, err := a.list(ctx)
 		if err != nil {
-			return wire.ErrTmux, false
+			return wire.ErrTmux, false, false
 		}
 		var mine []string
 		for _, q := range panes {
@@ -752,13 +761,22 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 		}
 		sort.Strings(mine)
 		if !slices.Equal(ids, mine) {
-			return wire.ErrBadInput, false
+			return wire.ErrBadInput, false, false
 		}
-		// Moving panes, not only sizing them, needs the grant on all of them.
-		if live, err := a.tmux.WindowLayout(ctx, p.PaneID); err != nil {
-			return wire.ErrTmux, false
-		} else if !req.Arrange && !tmux.SameShape(req.Layout, live) {
-			return wire.ErrReadOnly, false
+		// Moving panes, not only sizing them, is for a request the hub
+		// says may: an arrangement alone without that word is refused, and
+		// a fit sizes the window and leaves the panes where they are. The
+		// fit was measured against a window that has moved on since.
+		live, err := a.tmux.WindowLayout(ctx, p.PaneID)
+		if err != nil {
+			return wire.ErrTmux, false, false
+		}
+		moves = !tmux.SameShape(req.Layout, live)
+		if moves && !req.Arrange {
+			if arrangeOnly {
+				return wire.ErrReadOnly, false, false
+			}
+			req.Layout, dropped, moves = "", true, false
 		}
 	}
 	// A burst per window, then one a second; a release is always taken,
@@ -769,7 +787,7 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 	if !release && !b.take(time.Now()) {
 		a.resized[p.WindowID] = b
 		a.mu.Unlock()
-		return wire.ErrRateLimit, false
+		return wire.ErrRateLimit, false, false
 	}
 	a.resized[p.WindowID] = b
 	saved, kept := a.layouts[p.WindowID]
@@ -805,21 +823,21 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 	}
 	// An arrangement stays: a release later gives the size back, not the
 	// old places.
-	if req.Arrange && (kept || !arrangeOnly) {
+	if moves && (kept || !arrangeOnly) {
 		a.layouts[p.WindowID] = req.Layout
 	}
 	a.mu.Unlock()
 	if arrangeOnly {
 		if a.tmux.ArrangeWindow(ctx, p.PaneID, req.Layout) != nil {
-			return wire.ErrTmux, false
+			return wire.ErrTmux, false, false
 		}
-		return "", false
+		return "", false, false
 	}
 	if release {
 		if a.tmux.ReleaseWindow(ctx, p.PaneID, saved) != nil {
-			return wire.ErrTmux, false
+			return wire.ErrTmux, false, false
 		}
-		return "", false
+		return "", false, false
 	}
 	// The layout before the first resize is what a release puts back.
 	if !kept {
@@ -843,7 +861,7 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 		held, err = a.tmux.ResizePane(ctx, p.PaneID, req.Cols, req.Rows, others)
 	}
 	if err != nil {
-		return wire.ErrTmux, false
+		return wire.ErrTmux, false, false
 	}
 	// The fit that sized the window holds it, for the other clients'
 	// headers, until a release or the next fit, and the window is this
@@ -856,7 +874,7 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 		cols: req.Cols, rows: req.Rows, scope: req.Scope, layout: req.Layout, zoom: req.Zoom, at: now,
 	})
 	a.mu.Unlock()
-	return "", held
+	return "", held, dropped
 }
 
 // split puts one more pane beside or below a writable one, up to eight in
