@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   closePane,
   hostOf,
+  splitWindow,
   keys,
   sendInput,
   typeLine,
@@ -90,6 +91,7 @@ import { setHeading } from '../shell/heading';
 import { openMailWindow } from '../shell/mailwin';
 import { InHeader } from '../shell/HeaderSlot';
 import { AddMenu } from '../components/AddMenu';
+import { EmptyTile } from '../components/EmptyTile';
 import { Closing } from '../components/Closing';
 import { FileWindow, type Shown } from '../components/FileWindow';
 import { ShareWindow, sharesOf, useShares } from '../components/ShareWindow';
@@ -109,7 +111,10 @@ import {
   type Desk,
 } from '../api/desk';
 import { setLastPlace, setTabOrder as keepTabOrder } from '../settings';
-import { forgetMade, madeLast } from '../term/made';
+import { forgetMade, madeLast, noteMade } from '../term/made';
+import { forgetPick, forgetPicks, notePick, picksFor } from '../term/picks';
+import { startersOf } from '../term/starters';
+import { asks, splitDirection, whereTo, type Where } from '../term/where';
 import {
   follow,
   identityOf,
@@ -165,6 +170,7 @@ const WARMUP_MS = 600;
 export function forgetFrames() {
   frames.clear();
   forgetMade();
+  forgetPicks();
   parking.clear();
   awakeTiles.clear();
 }
@@ -211,6 +217,28 @@ export function wakingOnOpen(p: Pane, failed = false) {
 
 // openingEven lays out the tiles a status card is about to open: the
 // even arrangement for their count, whatever the view used last.
+// A new pane asked for from the pane list: the view opens on the pane to
+// be split with the empty tile in its place, alone, asking where.
+// `back` is where leaving the tile without a pick returns to.
+let askNext: { source: string; host: string; hub?: string; back: string } | null = null;
+export function openingEmpty(source: Pane, back = '/') {
+  askNext = { source: source.pane_id, host: source.host, hub: source.hub, back };
+  focusNext = null;
+}
+
+// The tile that asks where a new pane starts (components/EmptyTile): the
+// pane it will be split from, by id, since the host renumbers; its place,
+// a tile's index when it stands in that tile's place (eight open, or
+// opened alone from the list) and null when it stands beside the others;
+// and the page leaving it goes back to, when it was asked from another.
+interface Empty {
+  source: string;
+  host: string;
+  hub?: string;
+  at: number | null;
+  back?: string;
+}
+
 export function openingEven(panes: string[], layout: Layout) {
   carried = { panes, layout, custom: null, weights: {} };
   focusNext = null;
@@ -1080,6 +1108,23 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
   });
   const index = Math.min(focusedIndex, n - 1);
   const focused = addresses[index];
+  // The empty tile, while a new pane is asked for: the view's own, in no
+  // route and on no desk, and nothing of it on the host.
+  const [empty, setEmpty] = useState<Empty | null>(() => {
+    const ask = askNext;
+    askNext = null;
+    return ask && n === 1 ? { ...ask, at: 0 } : null;
+  });
+  const [emptyFocused, setEmptyFocused] = useState(true);
+  const [emptyBusy, setEmptyBusy] = useState(false);
+  const [emptyWhy, setEmptyWhy] = useState('');
+  const emptyOn = !!empty && emptyFocused;
+  // The focus moving to another tile leaves the empty one standing.
+  const indexWas = useRef(index);
+  useEffect(() => {
+    if (indexWas.current !== index) setEmptyFocused(false);
+    indexWas.current = index;
+  }, [index]);
   const hosts = useHosts();
   const hostParks = (a: string) => !!hostOf(hosts.data, a)?.later;
   // Minimise is the later mark on the host: a write, for a writable pane
@@ -1172,7 +1217,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
   // Direct typing: keys go to the focused pane as pressed, while it is
   // writable; focusing a read-only tile ends it, as does leaving the view.
   const [direct, setDirect] = useState(false);
-  const directOn = direct && writable;
+  const directOn = direct && writable && !emptyOn;
   // The ghost word for the focused shell pane: the shadow of the line
   // typed direct, the pool of known lines (this browser's sent lines, the
   // commands the screen shows, the starters) and the directory's names;
@@ -1368,6 +1413,150 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     (why: string) => toast.push({ kind: 'refused', title: why }),
     [toast],
   );
+  // A new pane. Where its host has a question to ask, an empty tile takes
+  // the pane's place and asks it; the split is sent on the pick. Else the
+  // pane is made at once where the focused one stands, as it always was.
+  const emptySource = empty
+    ? (all.data ?? []).find(
+        (p) =>
+          p.pane_id === empty.source &&
+          p.host === empty.host &&
+          (p.hub ?? '') === (empty.hub ?? ''),
+      )
+    : undefined;
+  const emptyEntries = useMemo(
+    () =>
+      emptySource
+        ? whereTo({
+            panes: all.data ?? [],
+            source: emptySource,
+            host: hostOf(hosts.data, emptySource.address),
+            picks: picksFor(emptySource.hub, emptySource.host),
+          })
+        : [],
+    // emptyWhy: a refused pick is forgotten, and the list is read again.
+    [emptySource, all.data, hosts.data, emptyWhy],
+  );
+  const emptyStarters = useMemo(
+    () => (emptySource ? startersOf(hostOf(hosts.data, emptySource.address)) : undefined),
+    [emptySource, hosts.data],
+  );
+  const closeEmpty = () => {
+    if (empty?.back) void navigate({ to: empty.back });
+    setEmpty(null);
+    setEmptyWhy('');
+  };
+  // The pane the tile would split is gone: so is the question.
+  useEffect(() => {
+    if (empty && all.data && !emptySource) closeEmpty();
+  }, [empty, all.data, emptySource]);
+  // The made pane takes its place: the empty tile's, else one more tile
+  // at the end, else, with eight open, the focused tile's. tmux numbers
+  // panes by place, so a pane split beside an open one can shift its
+  // neighbours' addresses: the open tiles follow their panes by id
+  // through a fresh listing.
+  const placeMade = async (a: string, at: number | null) => {
+    const ids = addresses.map((x) => (all.data ?? []).find((q) => q.address === x)?.pane_id);
+    const { hub } = splitAddress(addresses[0]);
+    await qc.invalidateQueries({ queryKey: keys.panesOf(hub) });
+    const list = qc.getQueryData<Pane[]>(keys.panesOf(hub)) ?? [];
+    const kept = addresses.map(
+      (x, i) => (ids[i] && list.find((q) => q.pane_id === ids[i])?.address) || x,
+    );
+    // What is known of each tile goes with it.
+    rekey(tiles, addresses, kept, false);
+    setEmpty(null);
+    setEmptyWhy('');
+    if (at !== null) {
+      setFocusedIndex(at);
+      go(replace(kept, at, a));
+    } else if (kept.length < MAX_TILES) {
+      focusNext = a;
+      go([...kept.filter((x) => x !== a), a]);
+    } else go(replace(kept, index, a));
+  };
+  const making = useRef(false);
+  const makePane = async (src: Pane, w?: Where, start?: string) => {
+    if (making.current) return;
+    making.current = true;
+    const asked = empty;
+    if (asked) {
+      setEmptyBusy(true);
+      setEmptyWhy('');
+    }
+    const ask = () =>
+      splitWindow(
+        src.host,
+        src.session,
+        src.window_index,
+        splitDirection(src),
+        src.hub,
+        w?.dir || undefined,
+        w?.home,
+        start,
+      );
+    try {
+      // The hub makes one pane in two seconds for a token. A pick that
+      // came too soon after the last waits that out once, the tile
+      // still saying it is starting, before it is said to be refused.
+      const made = await ask().catch(async (err: unknown) => {
+        if (!(err instanceof ApiError) || err.code !== 'rate_limited') throw err;
+        await new Promise((r) => setTimeout(r, 2200));
+        return ask();
+      });
+      if (w?.dir) notePick(src.hub, src.host, w.dir);
+      noteMade(made.pane.pane_id);
+      void qc.invalidateQueries({ queryKey: keys.tree(src.host, src.hub) });
+      await placeMade(made.pane.address, asked?.at ?? null);
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : '';
+      // A directory the host no longer takes is not offered again.
+      if (w?.dir && !w.here && code === 'bad_input') forgetPick(src.hub, src.host, w.dir);
+      const why = code ? code.replace('_', ' ') : 'failed';
+      if (asked) setEmptyWhy(why);
+      else refused(why);
+    } finally {
+      making.current = false;
+      setEmptyBusy(false);
+    }
+  };
+  const addPane = () => {
+    if (empty) return setEmptyFocused(true);
+    if (!focusedPane) return;
+    const host = hostOf(hosts.data, focusedPane.address);
+    const entries = whereTo({ panes: all.data ?? [], source: focusedPane, host });
+    if (!asks(entries, host)) return void makePane(focusedPane);
+    setEmptyFocused(true);
+    setEmpty({
+      source: focusedPane.pane_id,
+      host: focusedPane.host,
+      hub: focusedPane.hub,
+      at: n >= MAX_TILES ? index : null,
+    });
+  };
+  const emptyTile = (style?: React.CSSProperties) =>
+    empty && (
+      <EmptyTile
+        key="empty"
+        host={empty.host}
+        entries={emptyEntries}
+        starters={emptyStarters}
+        focused={emptyOn}
+        several={several || empty.at === null}
+        busy={emptyBusy}
+        refused={emptyWhy || undefined}
+        style={style}
+        onFocus={() => setEmptyFocused(true)}
+        onPick={(w, start) => emptySource && void makePane(emptySource, w, start)}
+        onClose={closeEmpty}
+      />
+    );
+  // Beside the tiles on a view laid out in a row, below them in a column;
+  // in the other arrangements, on the side the screen has the room.
+  const emptySide =
+    layout === 'row' || (layout !== 'column' && window.innerWidth > window.innerHeight)
+      ? 'beside'
+      : 'below';
   // Talk: a partner's address as this page names it (a peer's panes carry
   // the hub's name), when the tiles were focused last, and laying the
   // partner beside a tile: swapped next to it when open, opened there
@@ -2084,12 +2273,14 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
   };
   const tile = (i: number) => {
     const a = addresses[i];
+    // The empty tile stands in this tile's place while it asks.
+    if (empty && empty.at === i) return emptyTile();
     return (
       <Tile
         key={a}
         address={a}
         index={i}
-        focused={i === index}
+        focused={i === index && !emptyOn}
         several={several}
         windowFit={fitted[i].covered}
         windowFitted={fitted[i].on}
@@ -2242,28 +2433,9 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
             pane={focusedPane}
             open={addresses}
             minimised={minimised.map((p) => p.address)}
-            onMade={async (a) => {
-              // tmux numbers panes by place, so a pane split beside an open
-              // one can shift its neighbours' addresses: the open tiles
-              // follow their panes by id through a fresh listing.
-              const ids = addresses.map(
-                (x) => (all.data ?? []).find((q) => q.address === x)?.pane_id,
-              );
-              const { hub } = splitAddress(addresses[0]);
-              await qc.invalidateQueries({ queryKey: keys.panesOf(hub) });
-              const list = qc.getQueryData<Pane[]>(keys.panesOf(hub)) ?? [];
-              const kept = addresses.map(
-                (x, i) => (ids[i] && list.find((q) => q.pane_id === ids[i])?.address) || x,
-              );
-              // What is known of each tile goes with it.
-              rekey(tiles, addresses, kept, false);
-              if (kept.length < MAX_TILES) {
-                focusNext = a;
-                go([...kept.filter((x) => x !== a), a]);
-              } else go(replace(kept, index, a));
-            }}
+            onPane={addPane}
+            onMade={(a) => void placeMade(a, null)}
             onPick={restore}
-            onRefused={refused}
           />
         </div>
         <Tools
@@ -2373,7 +2545,12 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         className="mx-area"
         ref={area}
         data-window-fit={windowFit ? '' : undefined}
-        onPointerDownCapture={() => deskUsed()}
+        data-empty={empty && empty.at === null ? emptySide : undefined}
+        onPointerDownCapture={(e) => {
+          deskUsed();
+          // A press on a pane leaves the empty tile standing, unfocused.
+          if (empty && !(e.target as HTMLElement).closest('.mx-empty-tile')) setEmptyFocused(false);
+        }}
       >
         {windowGroups.map((g) =>
           fitted[g.tiles[0]].covered ? (
@@ -2415,6 +2592,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
               : undefined
           }
         />
+        {empty && empty.at === null && emptyTile({ flex: `0 0 ${100 / (n + 1)}%` })}
       </div>
       <MinimisedRow
         panes={minimised}
@@ -2423,18 +2601,20 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         onDragPane={setDragging}
       />
       <InputPanel
-        pane={focusedPane}
-        writable={writable}
+        pane={emptyOn ? undefined : focusedPane}
+        writable={writable && !emptyOn}
         placeholder={
-          focusedPane
-            ? writable
-              ? directOn
-                ? 'direct · keys go to the pane · Shift+Esc or a click here types on the line'
-                : several
-                  ? `type into ${focused}`
-                  : 'type · Enter sends · Shift+Enter new line · Esc leaves'
-              : 'read-only pane'
-            : 'no pane'
+          emptyOn
+            ? 'new pane · pick where it starts'
+            : focusedPane
+              ? writable
+                ? directOn
+                  ? 'direct · keys go to the pane · Shift+Esc or a click here types on the line'
+                  : several
+                    ? `type into ${focused}`
+                    : 'type · Enter sends · Shift+Enter new line · Esc leaves'
+                : 'read-only pane'
+              : 'no pane'
         }
         direct={directOn}
         onLeaveDirect={() => setDirect(false)}
@@ -2445,7 +2625,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         words={words}
         pool={ghosting ? pool : undefined}
       >
-        {focusedPane && !writable && (
+        {focusedPane && !writable && !emptyOn && (
           <div className="mx-readonly" data-testid="readonly">
             read-only: your grant or the pane's mark does not allow typing
           </div>

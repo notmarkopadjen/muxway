@@ -291,8 +291,13 @@ type hostView struct {
 	Mail     bool   `json:"mail,omitempty"`
 	Dir      bool   `json:"dir,omitempty"`
 	Cwd      bool   `json:"cwd,omitempty"`
-	Later    bool   `json:"later,omitempty"`
-	Rename   bool   `json:"rename,omitempty"`
+	Home     bool   `json:"home,omitempty"`
+	// Start says a split may name an AI CLI to begin the new pane with;
+	// Starters are the ones installed on the host, and may be none.
+	Start    bool     `json:"start,omitempty"`
+	Starters []string `json:"starters,omitempty"`
+	Later    bool     `json:"later,omitempty"`
+	Rename   bool     `json:"rename,omitempty"`
 }
 
 // hostViews lists the hosts the token may read with what each agent takes.
@@ -309,6 +314,8 @@ func (h *Hub) hostViews(r *http.Request, t Principal) []hostView {
 			v.Mail = a.mails(r.Context())
 			v.Dir = a.listsDirs(r.Context())
 			v.Cwd = a.takesCwd(r.Context())
+			v.Home = a.takesHome(r.Context())
+			v.Start, v.Starters = a.starters(r.Context())
 			v.Later = a.parks(r.Context())
 			v.Rename = a.renames(r.Context())
 		}

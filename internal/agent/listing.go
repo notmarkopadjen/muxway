@@ -104,8 +104,20 @@ func (a *Agent) cwdFor(p tmux.Pane) string {
 // named, resolved under the roots as a preview is, or nothing at all
 // when it named none, which leaves the new pane where its source
 // stands. A path the roots do not cover is the one code, as every
-// refusal here is.
-func (a *Agent) splitDir(src tmux.Pane, path string) (string, string) {
+// refusal here is. Home is the other answer: this user's own home
+// directory, found here and never named by a client, so it asks for no
+// root; with a path as well the request contradicts itself.
+func (a *Agent) splitDir(src tmux.Pane, path string, home bool) (string, string) {
+	if home {
+		if path != "" {
+			return "", wire.ErrBadInput
+		}
+		dir := homeDir()
+		if dir == "" {
+			return "", wire.ErrBadInput
+		}
+		return dir, ""
+	}
 	if path == "" {
 		return "", ""
 	}
@@ -133,7 +145,7 @@ func (a *Agent) listDir(ctx context.Context, req wire.Request) (string, *wire.Li
 	if p.Mode != tmux.ModeWrite {
 		return "", nil, wire.ErrReadOnly
 	}
-	home, _ := os.UserHomeDir()
+	home := homeDir()
 	dir, err := resolveDir(a.cfg.Preview, a.cfg.PreviewHidden, p.Path, home, req.Path)
 	if err != nil {
 		return "", nil, wire.ErrNoFile

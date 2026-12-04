@@ -73,7 +73,23 @@ func TestUI_WebClient(t *testing.T) {
 	git(t, preview, "worktree", "add", "-q", "-b", "side", side)
 	os.MkdirAll(filepath.Join(side, "docs", "plans"), 0o700)
 	os.WriteFile(filepath.Join(side, "docs", "plans", "side.md"), []byte("# side\n\nA plan from the side worktree.\n"), 0o600)
-	a := e.pairAgent(host, ts, "--allow-sessions", "--inbox", "default", "--preview", preview, "--preview", side)
+	// The agent's home is a directory of the run, outside both roots: a
+	// pane a spec starts in home stands there, never in the home of
+	// whoever runs the suite.
+	agentHome := filepath.Join(e.dir, "agent-home")
+	os.MkdirAll(agentHome, 0o700)
+	// Two of the AI CLIs are installed here as stand-ins that say their
+	// name and where they run, and stay: the agent finds them on its
+	// PATH, and a pane it makes has the suite's bare shell with them on
+	// its own, so a CLI of the machine the suite runs on is never the
+	// one a spec starts.
+	bin := filepath.Join(e.dir, "agent-bin")
+	os.MkdirAll(bin, 0o700)
+	for _, name := range []string{"claude", "codex"} {
+		os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\necho \"stand-in $(basename \"$0\") at $PWD\"\nexec sleep 600\n"), 0o700)
+	}
+	ts.must("set-option", "-g", "default-command", strings.Replace(shell(), "PATH=", "PATH="+bin+":", 1))
+	a := e.pairAgentEnv(host, ts, []string{"HOME=" + agentHome, "PATH=" + bin + ":/usr/bin:/bin"}, "--allow-sessions", "--inbox", "default", "--preview", preview, "--preview", side)
 	ts.must("send-keys", "-t", "work:0.0", "cd "+filepath.Join(preview, "docs")+" && clear", "Enter")
 	ts.split("work:0.0")
 	ts.must("new-window", "-t", "work:1", "-n", "logs", shell())
@@ -100,7 +116,7 @@ func TestUI_WebClient(t *testing.T) {
 	attack := startAttackPage(t, e.url())
 	runPlaywright(t, e, npx, webDir, os.Getenv("MX_GREP"),
 		"MX_TOKEN="+full, "MX_RO_TOKEN="+readOnly, "MX_ADMIN_TOKEN="+admin, "MX_CONTROL="+control, "MX_ATTACK="+attack,
-		"MX_HUB2="+e2.url(), "MX_HUB2_TOKEN="+hub2, "MX_CONTROL2="+control2, "MX_PREVIEW="+preview, "MX_WORKTREE="+side)
+		"MX_HUB2="+e2.url(), "MX_HUB2_TOKEN="+hub2, "MX_CONTROL2="+control2, "MX_PREVIEW="+preview, "MX_WORKTREE="+side, "MX_AGENT_HOME="+agentHome)
 }
 
 // Hosts with nothing exposed: one whose agent starts sessions and one
@@ -392,6 +408,10 @@ func (e *env) startControl(t *testing.T, ts *tmuxServer, a *agentProc) string {
 	})
 	mux.HandleFunc("/pane-id", func(w http.ResponseWriter, r *http.Request) {
 		out, _ := ts.run("display-message", "-p", "-t", r.URL.Query().Get("target"), "#{pane_id}")
+		text(w, out)
+	})
+	mux.HandleFunc("/path", func(w http.ResponseWriter, r *http.Request) {
+		out, _ := ts.run("display-message", "-p", "-t", r.URL.Query().Get("target"), "#{pane_current_path}")
 		text(w, out)
 	})
 	mux.HandleFunc("/command", func(w http.ResponseWriter, r *http.Request) {

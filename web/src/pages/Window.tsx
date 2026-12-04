@@ -6,6 +6,7 @@ import {
   hostOf,
   keys,
   resizePane,
+  splitWindow,
   useChanges,
   useHosts,
   useInput,
@@ -67,6 +68,9 @@ import {
 import { MAX_TILES, routeFor } from '../term/tiles';
 import { mayWriteOn } from '../term/grants';
 import { SessionForm } from './Panes';
+import { openingEmpty } from './Pane';
+import { noteMade } from '../term/made';
+import { asks, splitDirection, whereTo } from '../term/where';
 import { setLastPlace } from '../settings';
 import { requestPalette } from '../term/intent';
 import { setHeading } from '../shell/heading';
@@ -507,6 +511,36 @@ export function WindowPage() {
   }, []);
   const hide = useCallback(() => setShowing(false), []);
   const hosts = useHosts();
+  // One more pane beside the focused one. Where its host has a question
+  // to ask, the pane view opens with the empty tile that asks it, and
+  // leaving that tile comes back here; else the split appears in this
+  // window by itself, as it always did.
+  const addPane = async () => {
+    const src = focusedPane;
+    if (!src) return;
+    const h = (hosts.data ?? []).find((x) => x.name === src.host && x.hub === src.hub);
+    if (asks(whereTo({ panes: stripPanes, source: src, host: h }), h)) {
+      openingEmpty(src, `/w/${host}/${session}/${win}`);
+      void navigate({ to: '/p/$', params: { _splat: src.address } });
+      return;
+    }
+    try {
+      const made = await splitWindow(
+        src.host,
+        src.session,
+        src.window_index,
+        splitDirection(src),
+        src.hub,
+      );
+      noteMade(made.pane.pane_id);
+      void qc.invalidateQueries({ queryKey: keys.panesOf(src.hub) });
+    } catch (err) {
+      toast.push({
+        kind: 'refused',
+        title: err instanceof ApiError ? err.code.replace('_', ' ') : 'failed',
+      });
+    }
+  };
   const me = useMe();
   // An error stays shown while the poll after it is in flight: with no
   // data the query goes pending for every fetch, and the way on drawn in
@@ -878,6 +912,7 @@ export function WindowPage() {
           <AddMenu
             pane={focusedPane}
             open={stripPanes.map((p) => p.address)}
+            onPane={() => void addPane()}
             onMade={(a) => {
               // A split appears in this window by itself; a new session is elsewhere: open it.
               if (!a.startsWith(`${host}/${session}/`))
@@ -890,7 +925,6 @@ export function WindowPage() {
                 params: { _splat: focusedPane ? `${focusedPane.address},${a}` : a },
               })
             }
-            onRefused={(why) => toast.push({ kind: 'refused', title: why })}
           />
         </div>
         <Tools

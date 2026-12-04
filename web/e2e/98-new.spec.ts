@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { control, HOST, paneLoaded, RO_TOKEN, settled, shot, signIn } from './fixtures';
+import { control, here, HOST, paneLoaded, RO_TOKEN, settled, shot, signIn } from './fixtures';
 
 // New panes and sessions from the list: `+ pane` under a window where you
 // may type, `+ session` on a host whose agent starts sessions. Nothing of
@@ -32,11 +32,15 @@ test('98 new pane: + pane splits the window and opens the new pane; + on a selec
   const row = page.locator(`[data-testid="new-pane"][data-window="${HOST}/work/0"]`);
   await expect(row).toBeVisible();
   const before = await page.getByTestId('pane-row').count();
+  // The row opens the pane view with an empty tile, alone, that asks
+  // where the pane starts (spec 150); *here* is where it always did.
+  await row.click();
+  await expect(page.getByTestId('empty-tile')).toBeVisible();
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    row.click(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const made = ((await res.json()) as { pane: { address: string; pane_id: string } }).pane;
@@ -74,11 +78,10 @@ test('98 new pane: + pane splits the window and opens the new pane; + on a selec
     'data-address',
     `${HOST}/work/1.0`,
   );
-  // The selected row's pane stands outside the host's preview roots and
-  // the host has a directory to offer, so `+` asks where (spec 139):
-  // `1` is *here*, where the pane being split stands.
+  // `+` opens the same empty tile (spec 150): `1` is *here*, where the
+  // pane being split stands.
   await page.keyboard.press('+');
-  await expect(page.getByTestId('where')).toBeVisible();
+  await expect(page.getByTestId('empty-tile')).toBeVisible();
   const [res2] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
@@ -167,15 +170,27 @@ test('98 the window view has + too: a split joins the window, a session opens it
   await expect(page.getByTestId('window')).toBeVisible();
   const cells = page.getByTestId('cell');
   const before = await cells.count();
+  // The window view has no tile to stand a new pane in: `+ pane` opens
+  // the pane view with the empty tile that asks where (spec 150), and
+  // leaving it without a pick comes back here.
   await page.getByTestId('add').click();
+  await page.getByTestId('add-split').click();
+  await expect(page.getByTestId('empty-tile')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('window')).toBeVisible();
+  await expect(cells).toHaveCount(before);
+  await page.getByTestId('add').click();
+  await page.getByTestId('add-split').click();
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.getByTestId('add-split').click(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const made = ((await res.json()) as { pane: { pane_id: string } }).pane;
+  await paneLoaded(page);
+  await page.goto(`/w/${HOST}/work/0`);
   await expect(page.getByTestId('window')).toBeVisible();
   await expect(cells).toHaveCount(before + 1, { timeout: 10_000 });
   await control(request, '/kill-pane', { target: made.pane_id });

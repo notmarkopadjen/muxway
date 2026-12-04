@@ -6,7 +6,8 @@ import { aliasOf, describe, label, type Agent, type Named } from '../term/descri
 
 // The marks of the AI CLIs, drawn with strokes so they are the same in
 // every font: a spark for Claude Code, a hexagon for Codex, a lifted
-// chevron for Antigravity. Decorative: the name beside them says who.
+// chevron for Antigravity, a four-pointed star for Gemini, goggles for
+// Copilot, angle brackets for OpenCode. Decorative: the name beside them says who.
 export function ClaudeMark() {
   // A spark: twelve rays from the centre.
   const rays = Array.from({ length: 12 }, (_, i) => (i * 30 * Math.PI) / 180);
@@ -49,6 +50,45 @@ export function AntigravityMark() {
   );
 }
 
+export function GeminiMark() {
+  // A four-pointed star, its sides drawn in.
+  return (
+    <svg className="mx-mark mx-mark-gemini" viewBox="-10 -10 20 20" aria-hidden="true">
+      <path d="M0,-9 Q1,-1 9,0 Q1,1 0,9 Q-1,1 -9,0 Q-1,-1 0,-9Z" fill="none" />
+    </svg>
+  );
+}
+
+export function CopilotMark() {
+  // A pair of goggles.
+  return (
+    <svg className="mx-mark mx-mark-copilot" viewBox="-10 -10 20 20" aria-hidden="true">
+      <circle cx="-4.5" cy="0" r="3.6" fill="none" />
+      <circle cx="4.5" cy="0" r="3.6" fill="none" />
+    </svg>
+  );
+}
+
+export function OpenCodeMark() {
+  // A pair of angle brackets.
+  return (
+    <svg className="mx-mark mx-mark-opencode" viewBox="-10 -10 20 20" aria-hidden="true">
+      <polyline points="-3,-7 -8,0 -3,7" fill="none" />
+      <polyline points="3,-7 8,0 3,7" fill="none" />
+    </svg>
+  );
+}
+
+export function ShellMark() {
+  // A prompt: a chevron and the line it waits on.
+  return (
+    <svg className="mx-mark mx-mark-shell" viewBox="-10 -10 20 20" aria-hidden="true">
+      <polyline points="-7,-5 -1,0 -7,5" fill="none" />
+      <line x1="1" y1="6" x2="8" y2="6" />
+    </svg>
+  );
+}
+
 // The mark of an agent, or nothing for a program without one.
 export function AgentMark({ agent }: { agent?: Agent }) {
   switch (agent) {
@@ -58,6 +98,12 @@ export function AgentMark({ agent }: { agent?: Agent }) {
       return <CodexMark />;
     case 'antigravity':
       return <AntigravityMark />;
+    case 'gemini':
+      return <GeminiMark />;
+    case 'copilot':
+      return <CopilotMark />;
+    case 'opencode':
+      return <OpenCodeMark />;
     default:
       return null;
   }

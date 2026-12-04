@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { atRest, control, HOST, settled, SHELL0, shot, signIn } from './fixtures';
+import { atRest, control, here, HOST, settled, SHELL0, shot, signIn } from './fixtures';
 
 // A pane made from the pane view opens as a tile, focused, and its tab
 // goes last in the strip, whichever window it was split from and whoever
@@ -33,13 +33,13 @@ const tabAddresses = (page: Page) =>
 async function addPane(page: Page): Promise<{ address: string; pane_id: string }> {
   await page.getByTestId('add').click();
   await page.getByTestId('add-split').click();
-  // The host offers a directory the focused pane does not stand in, so
-  // the menu asks where (spec 139); *here* is beside the focused pane.
+  // An empty tile asks where (spec 150); *here* is beside the focused
+  // pane.
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.getByTestId('where-dir').first().click(),
+    here(page).click(),
   ]);
   expect(res.status()).toBe(201);
   const { pane } = (await res.json()) as { pane: { address: string; pane_id: string } };
@@ -147,7 +147,7 @@ test('134 + session from the pane view, and + pane from the pane list: the new p
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
     ),
-    page.getByTestId('where-dir').first().click(),
+    here(page).click(),
   ]);
   expect(made2.status()).toBe(201);
   const pane = ((await made2.json()) as { pane: { address: string; pane_id: string } }).pane;

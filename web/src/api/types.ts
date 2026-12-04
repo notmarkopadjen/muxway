@@ -120,6 +120,9 @@ export interface Host {
   mail?: boolean; // the agent holds mail for its panes
   dir?: boolean; // the agent lists directories under its roots for writers
   cwd?: boolean; // a split may name the directory the new pane starts in
+  home?: boolean; // a split may start the new pane in the agent's home directory
+  start?: boolean; // a split may name an AI CLI to begin the new pane with
+  starters?: string[]; // the ones installed on the host, by their word
   later?: boolean; // the agent parks panes for later
   rename?: boolean; // the agent names panes for writers
   hub?: string; // as on a pane

@@ -218,14 +218,6 @@ button:disabled {
   border: 0;
   border-top: 1px solid var(--mx-ink-faint);
 }
-/* The same list inside the add menu: the menu gives it its own room. */
-.mx-menu .mx-where {
-  margin: 0;
-  padding: 4px 10px;
-}
-.mx-menu .mx-where-row {
-  padding: 0;
-}
 .mx-add-menu {
   max-height: 70vh;
   overflow: hidden auto;
@@ -718,6 +710,18 @@ button:disabled {
 .mx-mark-antigravity {
   color: var(--mx-antigravity);
   filter: drop-shadow(0 0 3px var(--mx-antigravity));
+}
+.mx-mark-gemini {
+  color: var(--mx-gemini);
+  filter: drop-shadow(0 0 3px var(--mx-gemini));
+}
+.mx-mark-copilot {
+  color: var(--mx-copilot);
+  filter: drop-shadow(0 0 3px var(--mx-copilot));
+}
+.mx-mark-opencode {
+  color: var(--mx-opencode);
+  filter: drop-shadow(0 0 3px var(--mx-opencode));
 }
 /* a starter's mark on its button, and in the completion list */
 .mx-cmdbar button .mx-mark,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asks, MAX_WHERE, recentDirs } from './where';
+import { asks, MAX_WHERE, whereTo } from './where';
 import type { Host, Pane } from '../api/types';
 
 const pane = (address: string, cwd?: string, extra: Partial<Pane> = {}): Pane =>
@@ -13,14 +13,18 @@ const pane = (address: string, cwd?: string, extra: Partial<Pane> = {}): Pane =>
     ...extra,
   }) as unknown as Pane;
 
-const host = (cwd?: boolean): Host => ({ name: 'alice-laptop', online: true, cwd }) as Host;
+const host = (cwd?: boolean, home?: boolean): Host =>
+  ({ name: 'alice-laptop', online: true, cwd, home }) as Host;
+
+const dirs = (ws: { dir: string }[]) => ws.map((w) => w.dir);
 
 describe('where a new pane starts', () => {
   it('offers the source pane first, marked as here', () => {
     const src = pane('h/work/0.0', '/home/alice/src/app', { activity: 1 });
-    const got = recentDirs({
+    const got = whereTo({
       panes: [pane('h/work/0.1', '/home/alice/src/web', { activity: 9 }), src],
       source: src,
+      host: host(true),
     });
     expect(got).toEqual([
       { dir: '/home/alice/src/app', here: true },
@@ -30,38 +34,37 @@ describe('where a new pane starts', () => {
 
   it('orders the rest by activity, newest first', () => {
     const src = pane('h/work/0.0', '/home/alice/src/app');
-    const got = recentDirs({
+    const got = whereTo({
       panes: [
         src,
         pane('h/work/1.0', '/home/alice/old', { activity: 2 }),
         pane('h/work/2.0', '/home/alice/new', { activity: 7 }),
       ],
       source: src,
+      host: host(true),
     });
-    expect(got.map((w) => w.dir)).toEqual([
-      '/home/alice/src/app',
-      '/home/alice/new',
-      '/home/alice/old',
-    ]);
+    expect(dirs(got)).toEqual(['/home/alice/src/app', '/home/alice/new', '/home/alice/old']);
   });
 
-  it('names a directory once, however many panes stand in it', () => {
+  it('names a directory once, however many panes stand in it, parked ones included', () => {
     const src = pane('h/work/0.0', '/home/alice/src/app');
-    const got = recentDirs({
+    const got = whereTo({
       panes: [
         src,
-        pane('h/work/1.0', '/home/alice/src/app/', { activity: 5 }),
-        pane('h/work/2.0', '/home/alice/src/web', { activity: 4 }),
-        pane('h/work/3.0', '/home/alice/src/web', { activity: 3 }),
+        pane('h/work/0.1', '/home/alice/src/app', { activity: 5 }),
+        pane('h/work/1.0', '/home/alice/src/web/', { activity: 4 }),
+        pane('h/work/1.1', '/home/alice/src/web', { activity: 3 }),
+        pane('h/work/2.0', '/home/alice/parked', { activity: 1, later: true }),
       ],
       source: src,
+      host: host(true),
     });
-    expect(got.map((w) => w.dir)).toEqual(['/home/alice/src/app', '/home/alice/src/web']);
+    expect(dirs(got)).toEqual(['/home/alice/src/app', '/home/alice/src/web', '/home/alice/parked']);
   });
 
   it('leaves out panes with no directory, read-only panes and other hosts', () => {
     const src = pane('h/work/0.0', '/home/alice/src/app');
-    const got = recentDirs({
+    const got = whereTo({
       panes: [
         src,
         pane('h/work/1.0'),
@@ -70,24 +73,28 @@ describe('where a new pane starts', () => {
         pane('h/work/4.0', '/home/alice/hub2', { hub: 'other', activity: 9 }),
       ],
       source: src,
+      host: host(true),
     });
-    expect(got.map((w) => w.dir)).toEqual(['/home/alice/src/app']);
+    expect(dirs(got)).toEqual(['/home/alice/src/app']);
   });
 
-  it('keeps the source first even when it has no pane of its own listed', () => {
-    const src = pane('h/work/0.0', '/home/alice/src/app', { activity: 0 });
-    const got = recentDirs({
-      panes: [pane('h/work/1.0', '/home/alice/src/web', { activity: 9 })],
+  it("puts the browser's own picks after the listing's directories, each once", () => {
+    const src = pane('h/work/0.0', '/home/alice/src/app');
+    const got = whereTo({
+      panes: [src, pane('h/work/1.0', '/home/alice/src/web', { activity: 3 })],
       source: src,
+      host: host(true),
+      picks: ['/home/alice/closed', '/home/alice/src/web', '/home/alice/src/app'],
     });
-    expect(got[0]).toEqual({ dir: '/home/alice/src/app', here: true });
+    expect(dirs(got)).toEqual(['/home/alice/src/app', '/home/alice/src/web', '/home/alice/closed']);
   });
 
   it('keeps a here row for a source whose own directory the client was not told', () => {
-    const src = pane('h/work/9.0');
-    const got = recentDirs({
-      panes: [src, pane('h/work/1.0', '/home/alice/src/web', { activity: 9 })],
+    const src = pane('h/work/0.0');
+    const got = whereTo({
+      panes: [src, pane('h/work/1.0', '/home/alice/src/web')],
       source: src,
+      host: host(true),
     });
     expect(got).toEqual([
       { dir: '', here: true },
@@ -95,34 +102,46 @@ describe('where a new pane starts', () => {
     ]);
   });
 
-  it('offers nothing without a source, and nothing where no pane has a directory', () => {
-    expect(recentDirs({ panes: [pane('h/work/0.0', '/x')], source: undefined })).toEqual([]);
-    const src = pane('h/work/0.0');
-    expect(recentDirs({ panes: [src, pane('h/work/1.0')], source: src })).toEqual([]);
+  it('puts home last, after the cap, where the host takes it', () => {
+    const src = pane('h/work/0.0', '/home/alice/d0');
+    const panes = [src];
+    for (let i = 1; i < MAX_WHERE + 4; i++)
+      panes.push(pane(`h/work/${i}.0`, `/home/alice/d${i}`, { activity: i }));
+    const got = whereTo({ panes, source: src, host: host(true, true) });
+    expect(got).toHaveLength(MAX_WHERE + 1);
+    expect(got[0].here).toBe(true);
+    expect(got[MAX_WHERE]).toEqual({ dir: '', here: false, home: true });
+    expect(whereTo({ panes, source: src, host: host(true) })).toHaveLength(MAX_WHERE);
   });
 
-  it('cuts the list at five', () => {
-    const src = pane('h/work/0.0', '/home/alice/0');
-    const panes = [src];
-    for (let i = 1; i < 9; i++)
-      panes.push(pane(`h/work/${i}.0`, `/home/alice/${i}`, { activity: 9 - i }));
-    const got = recentDirs({ panes, source: src });
-    expect(got).toHaveLength(MAX_WHERE);
-    expect(got.map((w) => w.dir)).toEqual([
-      '/home/alice/0',
-      '/home/alice/1',
-      '/home/alice/2',
-      '/home/alice/3',
-      '/home/alice/4',
+  it('names no directory to a host whose agent takes none, picks included', () => {
+    const src = pane('h/work/0.0');
+    const got = whereTo({
+      panes: [src, pane('h/work/1.0', '/home/alice/src/web')],
+      source: src,
+      host: host(false, true),
+      picks: ['/home/alice/closed'],
+    });
+    expect(got).toEqual([
+      { dir: '', here: true },
+      { dir: '', here: false, home: true },
     ]);
   });
 
-  it('asks only where the host takes a directory and there is a choice', () => {
-    const one = [{ dir: '/home/alice/src/app', here: true }];
-    const two = [...one, { dir: '/home/alice/src/web', here: false }];
-    expect(asks(two, host(true))).toBe(true);
-    expect(asks(one, host(true))).toBe(false);
-    expect(asks(two, host(false))).toBe(false);
-    expect(asks(two, undefined)).toBe(false);
+  it('offers nothing without a source', () => {
+    expect(whereTo({ panes: [], source: undefined, host: host(true, true) })).toEqual([]);
+  });
+
+  it('asks where the host takes home, or a directory and there is a choice', () => {
+    const src = pane('h/work/0.0', '/home/alice/src/app');
+    const other = pane('h/work/1.0', '/home/alice/src/web');
+    const one = (h: Host) => whereTo({ panes: [src], source: src, host: h });
+    const two = (h: Host) => whereTo({ panes: [src, other], source: src, host: h });
+    expect(asks(one(host(true, true)), host(true, true))).toBe(true);
+    expect(asks(one(host(false, true)), host(false, true))).toBe(true);
+    expect(asks(two(host(true)), host(true))).toBe(true);
+    expect(asks(one(host(true)), host(true))).toBe(false);
+    expect(asks(two(host()), host())).toBe(false);
+    expect(asks(two(host(true)), undefined)).toBe(false);
   });
 });

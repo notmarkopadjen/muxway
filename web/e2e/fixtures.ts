@@ -137,3 +137,11 @@ export async function opened(target: Locator) {
     ),
   );
 }
+
+// The empty tile a new pane asks in (spec 150): its first row is *here*,
+// where the pane being split stands, which is what `+ pane` did before
+// it asked anything. A click starts the pane there, with what the chosen
+// card names: a shell, unless a spec chose another.
+export function here(page: Page): Locator {
+  return page.locator('[data-testid="empty-dir"][data-here]');
+}

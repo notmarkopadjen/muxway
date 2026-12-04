@@ -190,16 +190,19 @@ type Agent struct {
 	// window has now. A command from a client that is not the window's
 	// takes the window to the size that client is showing it at, so the
 	// view in the person's hands wins without asking.
-	views     map[string][]viewport  // window id -> the clients' viewports, oldest first
-	owner     map[string]string      // window id -> the client key the window's size belongs to
-	made      map[string]time.Time   // pane id -> when a split made it, while the hub may still undo it
-	sessions  map[string]bool        // session ids started for clients
-	standing  map[string]bool        // sessions given their standing mark, by server, id and creation time
-	sess      *secure.Session        // current connection to the hub, nil while away
-	extKeys   bool                   // tmux's extended-keys seen to, or given up on
-	mail      map[string]*mailbox    // pane id -> mail held for its process
-	replies   map[uint64]chan string // reply id -> the hub's word, for the process waiting
-	nextReply uint64
+	views        map[string][]viewport // window id -> the clients' viewports, oldest first
+	owner        map[string]string     // window id -> the client key the window's size belongs to
+	startersList []string              // the AI CLIs found installed, and when they were looked for
+	startersAt   time.Time
+	starterSeen  map[string]time.Time   // when each was last found
+	made         map[string]time.Time   // pane id -> when a split made it, while the hub may still undo it
+	sessions     map[string]bool        // session ids started for clients
+	standing     map[string]bool        // sessions given their standing mark, by server, id and creation time
+	sess         *secure.Session        // current connection to the hub, nil while away
+	extKeys      bool                   // tmux's extended-keys seen to, or given up on
+	mail         map[string]*mailbox    // pane id -> mail held for its process
+	replies      map[uint64]chan string // reply id -> the hub's word, for the process waiting
+	nextReply    uint64
 
 	// The lanes: reads hold a permit, writes to one pane queue, ops that
 	// move windows run alone; a listing in flight is shared, the last
@@ -419,6 +422,10 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		resp.Preview = len(a.cfg.Preview) > 0
 		resp.Dir = resp.Preview
 		resp.Cwd = resp.Preview
+		// Home is offered where there is one to find.
+		resp.Home = homeDir() != ""
+		resp.Start = true
+		resp.Starters = a.starters()
 		resp.Ask = true
 		resp.Mailbox = true
 		resp.Later = true
@@ -857,7 +864,10 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 // hub can judge it. A request may name the directory it starts in: an
 // absolute path, which has to resolve under one of the owner's preview
 // roots, the same boundary that decides which directories a listing
-// names at all. Without one the new pane starts where the source stands.
+// names at all. Or it may ask for home, a word and never a path: the
+// home directory of the user this agent runs as, which needs no root
+// because nothing of it is shown. Without either the new pane starts
+// where the source stands.
 func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string) {
 	if !wire.ValidDirection(req.Direction) {
 		return nil, wire.ErrBadInput
@@ -869,9 +879,12 @@ func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string
 	if p.Mode != tmux.ModeWrite {
 		return nil, wire.ErrReadOnly
 	}
-	dir, code := a.splitDir(p, req.Path)
+	dir, code := a.splitDir(p, req.Path, req.Home)
 	if code != "" {
 		return nil, code
+	}
+	if req.Start != "" && !a.canStart(req.Start) {
+		return nil, wire.ErrBadInput
 	}
 	panes, err := a.list(ctx)
 	if err != nil {
@@ -898,6 +911,15 @@ func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string
 		}
 	}
 	a.mu.Unlock()
+	// The CLI is typed into the new pane's shell, as its owner would
+	// type it: the word of the fixed list, then Enter. The shell reads it
+	// when it is up. A pane that could not be typed into is still the
+	// pane that was asked for.
+	if req.Start != "" {
+		if err := a.tmux.SendText(ctx, id, req.Start); err == nil {
+			_ = a.tmux.SendKey(ctx, id, "Enter", 1)
+		}
+	}
 	return a.listed(ctx, id)
 }
 
@@ -1305,6 +1327,12 @@ func (a *Agent) audit(req wire.Request, code string, extra ...any) {
 	// preview's own audit records one, never anything from a pane.
 	if req.Op == wire.OpSplit && req.Path != "" {
 		attrs = append(attrs, "dir", req.Path)
+	}
+	if req.Op == wire.OpSplit && req.Home {
+		attrs = append(attrs, "home", true)
+	}
+	if req.Op == wire.OpSplit && req.Start != "" {
+		attrs = append(attrs, "start", req.Start)
 	}
 	if req.Name != "" {
 		attrs = append(attrs, "name", req.Name)

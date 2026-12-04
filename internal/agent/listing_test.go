@@ -193,21 +193,49 @@ func TestSplitDir(t *testing.T) {
 		{"docs\x00", "", wire.ErrBadInput},
 		{"/" + strings.Repeat("d", wire.MaxPathBytes), "", wire.ErrBadInput},
 	} {
-		dir, code := a.splitDir(src, c.path)
+		dir, code := a.splitDir(src, c.path, false)
 		if dir != c.want || code != c.code {
 			t.Errorf("%q: %q %q, want %q %q", c.path, dir, code, c.want, c.code)
 		}
 	}
 	// A pane whose directory is unknown, and an agent with no roots: a
 	// split may name nothing.
-	if _, code := a.splitDir(tmux.Pane{Command: "bash"}, docs); code != wire.ErrBadInput {
+	if _, code := a.splitDir(tmux.Pane{Command: "bash"}, docs, false); code != wire.ErrBadInput {
 		t.Errorf("without the source's own directory: %q", code)
 	}
 	none := &Agent{}
-	if _, code := none.splitDir(src, docs); code != wire.ErrBadInput {
+	if _, code := none.splitDir(src, docs, false); code != wire.ErrBadInput {
 		t.Errorf("without roots: %q", code)
 	}
-	if dir, code := none.splitDir(src, ""); dir != "" || code != "" {
+	if dir, code := none.splitDir(src, "", false); dir != "" || code != "" {
 		t.Errorf("without roots and without a directory: %q %q", dir, code)
+	}
+}
+
+// Home is this user's own home directory, found here: it needs no root,
+// it is never a path a client named, and with a path it is refused.
+func TestSplitDirHome(t *testing.T) {
+	root, _, other := listingRoot(t)
+	t.Setenv("HOME", other)
+	src := tmux.Pane{Command: "bash", Path: filepath.Join(root, "docs")}
+	for name, a := range map[string]*Agent{
+		"with roots":    {cfg: Config{Preview: []string{root}}},
+		"without roots": {},
+	} {
+		if dir, code := a.splitDir(src, "", true); dir != other || code != "" {
+			t.Errorf("%s: %q %q, want %q", name, dir, code, other)
+		}
+		if _, code := a.splitDir(src, root, true); code != wire.ErrBadInput {
+			t.Errorf("%s, home and a path: %q", name, code)
+		}
+	}
+	a := &Agent{}
+	// An unset HOME is not among them: the user database answers then
+	// (TestHomeDir).
+	for _, home := range []string{"relative", filepath.Join(other, "nothere"), filepath.Join(root, "notes.md")} {
+		t.Setenv("HOME", home)
+		if dir, code := a.splitDir(src, "", true); dir != "" || code != wire.ErrBadInput {
+			t.Errorf("home %q: %q %q", home, dir, code)
+		}
 	}
 }
