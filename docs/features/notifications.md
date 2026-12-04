@@ -272,6 +272,45 @@ with the pane and with the agent process; it survives a hub restart.
 `GET /v1/inbox` lists every pane with attention, oldest first (see
 [the inbox](inbox.md)).
 
+### A turn that ended
+
+A notice looked at is not a turn answered. A harness that ended its
+turn with a question raises `done` (or `idle`); an arrow, `Esc` or a
+scroll key into the pane clears that attention, and the harness still
+waits. So beside the attention the agent keeps when a pane's harness
+last ended a turn, and the listing carries it as `done_at`:
+
+| | sets it | takes it away |
+|---|---|---|
+| `attention` | `done`, `idle`, `question`, `permission` | `working`, **text or a key typed into the pane**, an answer picked |
+| `done_at` | the same four | `working` only; the pane or the agent's process going |
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  [*] --> quiet
+  quiet --> working: prompt submitted, or the screen moves
+  working --> waiting: done, idle, question, permission
+  waiting --> done: a key into the pane (the notice is seen)
+  waiting --> working: an answer is submitted
+  done --> working: an answer is submitted
+```
+
+`done_at` calls for nothing: no event, no toast, no inbox entry. A
+client draws it as a check in the ink on a pane of a named harness that
+neither waits nor works (the web client: on the tile's header, its tab,
+its row and in the quiet card), and among several tiles sets such a
+tile back less than the rest while another one waits. The time is the
+agent's own clock; nothing a client sends sets or clears it. A harness
+that exits without a hook leaves the mark on its pane, where a client
+shows it only while a harness is named there: a new session at its
+prompt is the owner's move as well.
+
+Security: the field rides the listing, so a token gets it for the panes
+it may read and no other; it holds a time and none of the notice's
+text; a share's guest does not get it; the hub drops a time before time
+or more than five minutes ahead of its clock.
+
 ## Later
 
 Several agents call at once, and some of them can wait: the owner has

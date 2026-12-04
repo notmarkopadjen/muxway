@@ -175,6 +175,7 @@ type Agent struct {
 	mu        sync.Mutex
 	seen      map[string]process // pane id -> its process when first seen exposed
 	attention map[string]tmux.Attention
+	ended     map[string]int64       // pane id -> when its harness last ended a turn; gone when it works again
 	asks      map[string]*pendingAsk // pane id -> the question waiting for an answer
 	hooked    map[string]bool        // panes that notified over the socket: the watcher leaves them alone
 	watched   map[string]*watched    // pane id -> what the watcher last saw there
@@ -247,7 +248,7 @@ func New(cfg Config, key ed25519.PrivateKey, t tmux.Server, log *slog.Logger) (*
 		return nil, err
 	}
 	return &Agent{cfg: cfg, key: key, hubPub: hubPub, tmux: t, log: log,
-		seen: map[string]process{}, attention: map[string]tmux.Attention{}, views: map[string][]viewport{}, owner: map[string]string{}, background: map[string]bool{}, resized: map[string]bucket{}, layouts: map[string]string{}, fits: map[string]map[string]tmux.Size{}, fitters: map[string]map[string]bool{}, holders: map[string]tmux.SizedBy{},
+		seen: map[string]process{}, attention: map[string]tmux.Attention{}, ended: map[string]int64{}, views: map[string][]viewport{}, owner: map[string]string{}, background: map[string]bool{}, resized: map[string]bucket{}, layouts: map[string]string{}, fits: map[string]map[string]tmux.Size{}, fitters: map[string]map[string]bool{}, holders: map[string]tmux.SizedBy{},
 		made: map[string]time.Time{}, sessions: map[string]bool{}, standing: map[string]bool{}, asks: map[string]*pendingAsk{}, hooked: map[string]bool{}, watched: map[string]*watched{},
 		mail: map[string]*mailbox{}, replies: map[uint64]chan string{}, reads: make(chan struct{}, readPermits), writes: map[string]chan struct{}{}, captures: map[captureKey]*capture{}}, nil
 }
@@ -1080,11 +1081,17 @@ func (a *Agent) list(ctx context.Context) ([]tmux.Pane, error) {
 		if att, ok := a.attention[panes[i].PaneID]; ok {
 			panes[i].Attention = &att
 		}
+		panes[i].DoneAt = a.ended[panes[i].PaneID]
 	}
 	var gone []*pendingAsk
 	for id := range a.attention {
 		if !alive[id] {
 			delete(a.attention, id)
+		}
+	}
+	for id := range a.ended {
+		if !alive[id] {
+			delete(a.ended, id)
 		}
 	}
 	// A pane id comes back after the server restarts, with a new process.

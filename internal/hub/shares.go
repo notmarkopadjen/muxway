@@ -887,6 +887,7 @@ func (h *Hub) handleSharePane(w http.ResponseWriter, r *http.Request, sh Share, 
 	v := view(sh.Host, Principal{}, p)
 	v.Mail = nil
 	v.Cwd = ""
+	v.DoneAt = 0
 	if v.Attention != nil {
 		att := *v.Attention
 		att.Choices = nil

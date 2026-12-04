@@ -226,6 +226,7 @@ func (a *Agent) Notify(ctx context.Context, req NotifyRequest, source string) st
 		a.attention[p.PaneID] = att
 		p.Attention = &att
 	}
+	p.DoneAt = a.turn(p.PaneID, req.Kind)
 	pending := a.asks[p.PaneID]
 	if req.Kind == wire.KindWorking {
 		delete(a.asks, p.PaneID)
@@ -238,6 +239,21 @@ func (a *Agent) Notify(ctx context.Context, req NotifyRequest, source string) st
 	a.log.Info("notify", "pane", p.PaneID, "kind", req.Kind, "source", source, "result", "ok")
 	a.send(ctx, p, req.Kind, req.Text)
 	return ""
+}
+
+// turn keeps when a pane's harness last ended a turn, and says it: every
+// kind but working ends one, working starts the next. The time is the
+// agent's own clock. A key typed into the pane clears its attention and
+// leaves this, since a notice looked at is not a turn answered. The
+// caller holds the lock.
+func (a *Agent) turn(paneID, kind string) int64 {
+	if kind == wire.KindWorking {
+		delete(a.ended, paneID)
+		return 0
+	}
+	at := time.Now().Unix()
+	a.ended[paneID] = at
+	return at
 }
 
 // send tells the hub about a pane's event, when it is there to tell.

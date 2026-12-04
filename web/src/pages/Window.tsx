@@ -14,7 +14,7 @@ import {
   useWindow,
 } from '../api/queries';
 import type { Change, Mouse, PaneContent } from '../api/types';
-import { LensMark } from '../components/Lens';
+import { LensMark, LensWord } from '../components/Lens';
 import { Divider } from '../components/Divider';
 import { InputPanel } from '../components/InputPanel';
 import { PaneTitle, paneTooltip } from '../components/PaneTitle';
@@ -200,14 +200,17 @@ function Tree(props: TreeProps) {
           onClick={() => onFocus(node.id)}
           onDoubleClick={() => onZoom(node.id)}
         >
+          <span className="mx-status-cell" data-testid="status-cell">
+            <LensMark status={st} attention={p.attention} />
+          </span>
           <PaneTitle pane={p} folder={p.cwd} title={paneTooltip(p)} />
           <span className="mx-dim">
             {p.address.split('/').slice(1).join('/')} · {p.width}×{p.height}
           </span>
           {st !== 'quiet' && (
             <span className={st === 'waiting' ? 'mx-attention' : 'mx-dim'}>
-              <LensMark status={st} attention={p.attention} withWord />
-              {p.attention?.text ? `: ${p.attention.text}` : ''}
+              <LensWord status={st} attention={p.attention} />
+              {p.attention?.text && <span className="mx-notice">: {p.attention.text}</span>}
             </span>
           )}
           <span className="mx-spacer" />

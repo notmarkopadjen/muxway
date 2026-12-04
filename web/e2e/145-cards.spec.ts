@@ -44,7 +44,11 @@ async function unlimited(call: () => Promise<APIResponse>): Promise<APIResponse>
 }
 async function listing(page: Page) {
   const r = await unlimited(() => page.request.get('/v1/panes', { headers: hdr }));
-  return ((await r.json()) as { panes: { address: string; later?: boolean }[] }).panes;
+  return (
+    (await r.json()) as {
+      panes: { address: string; pane_id: string; later?: boolean; attention?: { kind: string } }[];
+    }
+  ).panes;
 }
 const parked = async (page: Page) =>
   (await listing(page)).filter((p) => p.later).map((p) => p.address);
@@ -142,6 +146,16 @@ test('145 the cards: one per status in reading order; a row opens its pane, a cl
   await control(request, '/notify', { pane: pane1, kind: 'working', text: '' });
   await signIn(page);
   await park(page, LOGS, true);
+  // One of the three at rest ended a turn and its notice was looked at
+  // (#411): it calls for nothing, so it stays in the quiet card.
+  await control(request, '/notify', { pane: made[0], kind: 'done', text: '' });
+  const ended = async () => (await listing(page)).find((p) => p.pane_id === made[0]);
+  await expect.poll(async () => (await ended())?.attention?.kind, { timeout: 15_000 }).toBe('done');
+  const looked = await page.request.post(`/v1/panes/${(await ended())!.address}/input`, {
+    headers: { 'X-Muxway-Client': 'e2e' },
+    data: { key: 'Down' },
+  });
+  expect(looked.ok(), 'the key is taken').toBe(true);
   const cards = page.getByTestId('cards');
   await expect
     .poll(() => kinds(page), { timeout: 15_000 })
@@ -161,6 +175,9 @@ test('145 the cards: one per status in reading order; a row opens its pane, a cl
     return (await rows(card(page, 'quiet'))) as string[];
   };
   expect(await settledCards()).toEqual(quiet);
+  // The ended turn is one of the quiet three, with its check in the row.
+  await expect(card(page, 'quiet').getByTestId('turn')).toHaveCount(1);
+  await expect(card(page, 'waiting').getByTestId('turn')).toHaveCount(0);
   expect(await rows(card(page, 'sleeping'))).toEqual([LOGS]);
   // A plain shell is in no card.
   await expect(page.locator(`[data-testid="pane-row"][data-address="${BOB}"]`)).toBeVisible();
@@ -236,9 +253,18 @@ test('145 the cards: one per status in reading order; a row opens its pane, a cl
   expect(sent).toEqual([]);
   // The sleeping card wakes what it opens: one mark, and only the mark.
   await back(page);
+  // The arrangement renumbered the window: wait until the page's listing
+  // names the parked pane as the hub's does before reading its address.
   await expect
-    .poll(async () => (await rows(card(page, 'sleeping'))).length, { timeout: 10_000 })
-    .toBe(1);
+    .poll(
+      async () => {
+        const shown = await rows(card(page, 'sleeping'));
+        const held = await parked(page);
+        return shown.length === 1 && held.length === 1 && shown[0] === held[0];
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await expect(card(page, 'sleeping')).toContainText('logs');
   const [asleep] = (await rows(card(page, 'sleeping'))) as string[];
   expect(await parked(page)).toEqual([asleep]);

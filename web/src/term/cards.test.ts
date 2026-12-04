@@ -21,6 +21,8 @@ describe('cardOf', () => {
     expect(cardOf(pane(A), 'working')).toBe('working');
     expect(cardOf(pane(A), 'later')).toBe('sleeping');
     expect(cardOf(pane(A), 'quiet')).toBe('quiet');
+    // A turn that ended calls for nothing: it is in the quiet card.
+    expect(cardOf(pane(A), 'done')).toBe('quiet');
     expect(cardOf(pane(A, { command: 'bash' }), 'quiet')).toBeUndefined();
     // A shell that waits or sleeps is still in its card.
     expect(cardOf(pane(A, { command: 'bash' }), 'waiting')).toBe('waiting');

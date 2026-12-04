@@ -1376,8 +1376,96 @@ button.mx-window:focus-visible {
   border-color: var(--mx-ink-faint);
 }
 .mx-tile[data-several][data-focused] {
-  border-color: var(--mx-ink);
-  box-shadow: var(--mx-glow-box-strong);
+  border-color: var(--mx-ink-dim);
+}
+/* Among several tiles the focus is the accent's bar along the header and
+   the bold name: the screen keeps no ring of its own, so the one frame
+   that glows in the view is a waiting tile's. */
+.mx-tile[data-several] .mx-screen.mx-focused {
+  border-color: var(--mx-ink-dim);
+  box-shadow: var(--mx-glow-box), var(--mx-vignette);
+}
+/* Which tile needs the owner (docs/ui-guideline.md §1.2, #411). A tile
+   that waits glows whole: the ink as its border and around it, drawn
+   outside the layout, and the ink inside its screen's edges in place of
+   the directory's. */
+.mx-tile[data-several][data-state='waiting'] {
+  border-color: var(--mx-warn);
+  box-shadow:
+    0 0 0 1px var(--mx-warn),
+    0 0 16px var(--mx-warn);
+  position: relative;
+  z-index: 1;
+  animation: mx-cell-glow 1.4s var(--mx-ease-out) infinite alternate;
+}
+.mx-tile[data-several][data-state='waiting'] .mx-screen,
+.mx-cell[data-state='waiting'] > .mx-cell-body .mx-screen {
+  border-color: var(--mx-warn);
+  --mx-vignette: inset 0 0 60px color-mix(in srgb, var(--mx-warn) 38%, transparent);
+}
+/* Paper has no glow: the frame is a line of the ink, twice as thick. */
+:root[data-theme='paper'] .mx-tile[data-several][data-state='waiting'] {
+  box-shadow: 0 0 0 2px var(--mx-warn);
+  animation: none;
+}
+/* While a tile waits the others step back, in three steps: the focus
+   stays as it is, a turn that ended is set back a little, the rest go
+   to a half. All of them take the tints a working pane has. Opacity
+   only: nothing moves, and nothing is dimmed when nothing waits. */
+.mx-area:has(.mx-tile[data-state='waiting']) .mx-tile:not([data-state='waiting']) > .mx-tile-head {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--mx-dir, transparent) 12%, transparent) 0 0
+  );
+}
+.mx-area:has(.mx-tile[data-state='waiting']) .mx-tile:not([data-state='waiting']) .mx-screen {
+  --mx-vignette: inset 0 0 35px color-mix(in srgb, var(--mx-dir, transparent) 14%, transparent);
+}
+.mx-area:has(.mx-tile[data-state='waiting'])
+  .mx-tile:not([data-state='waiting']):not([data-focused])
+  .mx-screen {
+  opacity: 0.5;
+}
+.mx-area:has(.mx-tile[data-state='waiting'])
+  .mx-tile:not([data-state='waiting']):not([data-focused])
+  > .mx-tile-head {
+  opacity: 0.7;
+}
+.mx-area:has(.mx-tile[data-state='waiting'])
+  .mx-tile[data-state='done']:not([data-focused])
+  .mx-screen {
+  opacity: 0.8;
+}
+.mx-area:has(.mx-tile[data-state='waiting'])
+  .mx-tile[data-state='done']:not([data-focused])
+  > .mx-tile-head {
+  opacity: 1;
+}
+/* The status is the first thing in a tile's and a cell's header: the
+   chip, the ring, the check, or its place kept empty so names line up. */
+.mx-status-cell {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+.mx-status-cell .mx-badge {
+  box-sizing: border-box;
+  min-width: 18px;
+  padding: 0 3px;
+}
+.mx-status-cell .mx-badge.mx-working {
+  color: var(--mx-ink);
+  padding: 0;
+}
+.mx-cell-head .mx-status-cell {
+  width: 14px;
+  height: 14px;
+}
+.mx-cell-head .mx-status-cell .mx-badge {
+  min-width: 14px;
+  padding: 0 2px;
 }
 .mx-tile.mx-drop {
   position: relative;
@@ -1628,21 +1716,28 @@ button.mx-window:focus-visible {
   color: var(--mx-warn);
   text-shadow: 0 0 8px var(--mx-warn);
 }
-/* When the head is too narrow the pane's name keeps its place: the
-   attention text goes first, then the address, then the status. */
+/* When the head is too narrow the status and the pane's name keep their
+   place: the notice's text goes first, then the word, then the folder
+   and what the program says of itself. The name is never cut while any
+   of those is left. */
 .mx-tile-head > .mx-title {
   flex: 0 1 auto;
   min-width: 7em;
+}
+.mx-tile-head .mx-title-name,
+.mx-cell-head .mx-title-name {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .mx-tile-head > .mx-dim,
 .mx-tile-head > .mx-attention {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex-shrink: 4;
+  flex-shrink: 400;
 }
 .mx-tile-head > .mx-attention {
-  flex-shrink: 8;
+  flex-shrink: 800;
 }
 .mx-tile-head .mx-spacer {
   flex: 1;

@@ -297,6 +297,7 @@
 :root[data-motion='off'] .mx-burn,
 :root[data-motion='off'] .mx-pulse,
 :root[data-motion='off'] .mx-cell[data-state='waiting'],
+:root[data-motion='off'] .mx-tile[data-state='waiting'],
 :root[data-motion='off'] .mx-tab[data-state='waiting'],
 :root[data-motion='off'] .mx-toast,
 :root[data-motion='off'] .mx-noise,

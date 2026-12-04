@@ -82,7 +82,10 @@ export function Cards({
                   >
                     <ColourMark cwd={p.cwd} />
                     <span className="mx-write">{p.mode === 'write' ? '*' : ''}</span>
-                    <LensMark status={STATUS[card.kind]} attention={p.attention} />
+                    <LensMark
+                      status={card.kind === 'quiet' && p.done_at ? 'done' : STATUS[card.kind]}
+                      attention={p.attention}
+                    />
                     {card.kind === 'sleeping' && p.attention && (
                       <span className="mx-dim" data-testid="under-later">
                         · {GLYPH[p.attention.kind]}

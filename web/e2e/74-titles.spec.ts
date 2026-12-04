@@ -46,9 +46,10 @@ test('74 a pane running Claude is named Claude with its status; tmux names step 
   await expect(
     page.getByTestId('cell').first().getByTestId('pane-title').locator('.mx-title-status'),
   ).toHaveText('· fixing the build');
-  // The window's strip names it as a tab does: the spark, then the status.
+  // The window's strip names it as a tab does: the spark, then the status,
+  // after the check when an earlier spec ended a turn there (149 has the check).
   const claudeTab = page.locator(`[data-testid="tab"][data-address="${SHELL0}"]`);
-  await expect(claudeTab).toHaveText('fixing the build');
+  await expect(claudeTab).toHaveText(/^✓?fixing the build$/);
   await expect(claudeTab.locator('.mx-mark-claude')).toBeVisible();
   // A title that looks like markup is text in the strip and the header alike.
   await control(request, '/rename', {

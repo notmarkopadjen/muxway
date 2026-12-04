@@ -326,3 +326,22 @@ func TestWatchPaneHookedRunsAgain(t *testing.T) {
 		t.Fatalf("a pane with no attention: %v", got)
 	}
 }
+
+// A turn's end is kept until the harness works again, on the agent's own
+// clock; working starts the next turn and takes it away.
+func TestTurnEnds(t *testing.T) {
+	a := &Agent{ended: map[string]int64{}}
+	before := time.Now().Unix()
+	for _, kind := range []string{wire.KindDone, wire.KindIdle, wire.KindQuestion, wire.KindPermission} {
+		at := a.turn("%1", kind)
+		if at < before || a.ended["%1"] != at {
+			t.Fatalf("%s: no end of a turn kept: %d", kind, at)
+		}
+	}
+	if at := a.turn("%1", wire.KindWorking); at != 0 {
+		t.Fatalf("working: %d", at)
+	}
+	if _, ok := a.ended["%1"]; ok {
+		t.Fatal("working left the end of the turn behind")
+	}
+}

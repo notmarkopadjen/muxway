@@ -29,6 +29,7 @@ export interface Pane {
   mode: 'read' | 'write';
   alias?: string;
   attention?: Attention;
+  done_at?: number; // when its harness last ended a turn, until it works again; a key leaves it
   zoomed?: boolean;
   sized_by?: SizedBy; // the last muxway fit that sized the window, while one holds it
   mouse?: boolean;

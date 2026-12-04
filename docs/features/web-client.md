@@ -826,7 +826,21 @@ of any named agent is **waiting for you** when the listing carries a
 notification; **working** when the last event the hub sent for it was
 `working` (the hook on a submitted prompt, or the host's watcher seeing
 the screen move) or, while a tile reads it, its screen changed in the
-last ten seconds; **quiet** otherwise. A change this client caused does not count: the first read of
+last ten seconds; **done** when it does neither and its listing carries
+`done_at`, a turn that ended and was not set to work again (see
+[notifications](notifications.md#a-turn-that-ended)); **quiet** otherwise.
+
+**Which tile needs you.** With several tiles open, the status is the
+first thing in each header: a filled chip while the pane waits, the
+ring while it works, a check in the ink for a turn that ended. The tile
+that waits glows whole, its frame and the edges of its screen, and is
+the only frame that glows: the focused tile has the accent's bar and
+the bold name. While a tile waits the others step back, the focused one
+not at all, a done one a little, the rest to a half; when nothing waits
+nothing is dimmed. A header too narrow for everything gives up the
+notice's text first and never the status or the name.
+
+A change this client caused does not count: the first read of
 a tile, the reflow after its own resize, the echo of its own input. On
 load the client reads the hub's recent events, so a pane that was
 working before the page opened shows so at once. Panes that are not

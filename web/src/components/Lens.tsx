@@ -12,8 +12,26 @@ export function WorkingMark() {
   );
 }
 
+// The word of a pane's state, and under a parked pane what waits there.
+// A header says it at its end, apart from the mark at its start.
+export function LensWord({ status, attention }: { status: Status; attention?: Attention }) {
+  if (status === 'quiet') return null;
+  return (
+    <>
+      <span className="mx-word">{word(status, attention?.kind)}</span>
+      {status === 'later' && attention && (
+        <span className="mx-dim" data-testid="under-later">
+          {' '}
+          · {GLYPH[attention.kind]} {attention.kind}
+        </span>
+      )}
+    </>
+  );
+}
+
 // A pane's state as the lens sees it: the badge while it waits for you,
-// a turning mark while it works, and the word after it when asked.
+// a turning mark while it works, a check in the ink for a turn that
+// ended and was not answered, and the word after it when asked.
 export function LensMark({
   status,
   attention,
@@ -27,7 +45,7 @@ export function LensMark({
     return (
       <>
         <Badge attention={attention} />
-        {withWord && <span className="mx-word">{word(status, attention?.kind)}</span>}
+        {withWord && <LensWord status={status} attention={attention} />}
       </>
     );
   }
@@ -35,13 +53,7 @@ export function LensMark({
     return (
       <>
         <Badge attention={attention} later />
-        {withWord && <span className="mx-word">{word(status)}</span>}
-        {withWord && attention && (
-          <span className="mx-dim" data-testid="under-later">
-            {' '}
-            · {GLYPH[attention.kind]} {attention.kind}
-          </span>
-        )}
+        {withWord && <LensWord status={status} attention={attention} />}
       </>
     );
   }
@@ -51,7 +63,21 @@ export function LensMark({
         <span className="mx-badge mx-working" data-testid="working" title={glyph(status)}>
           <WorkingMark />
         </span>
-        {withWord && <span className="mx-word">{word(status)}</span>}
+        {withWord && <LensWord status={status} />}
+      </>
+    );
+  }
+  if (status === 'done') {
+    return (
+      <>
+        <span
+          className="mx-badge mx-turn"
+          data-testid="turn"
+          title="its turn ended: it waits for an answer"
+        >
+          {glyph(status)}
+        </span>
+        {withWord && <LensWord status={status} />}
       </>
     );
   }
