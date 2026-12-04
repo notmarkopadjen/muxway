@@ -79,14 +79,39 @@ for (const [who, token] of [
   });
 }
 
+// The pane the arrangement test splits off, removed after it whether it
+// passed or not: a failure that left the split behind gave every spec
+// after it one pane more than it expects (#419).
+let split = '';
+test.afterEach(async ({ page, request }) => {
+  if (!split) return;
+  const id = split;
+  split = '';
+  await page.goto('/').catch(() => {});
+  await control(request, '/kill-pane', { target: id });
+  await atRest(request, 'work:1');
+});
+
 test('62 l and ▦ lay the window out the next preset way on the host; with fit off the size stays', async ({
   page,
   request,
 }, info) => {
   // Window 1 split below: two writable panes, stacked.
-  const id = await control(request, '/split', { target: 'work:1.0', dir: 'v' });
+  split = await control(request, '/split', { target: 'work:1.0', dir: 'v' });
   const layout = () => control(request, '/layout', { target: 'work:1' });
   const shape = async () => ((await layout()).includes('{') ? 'row' : 'column');
+  // The host and the page are read in one poll: the shape once the page
+  // draws the layout the host has at that moment, and until then what
+  // each of them says, which is then the failure's message. Two reads
+  // apart compared the page with a layout the host had a request later
+  // (#419).
+  const agreed = async () => {
+    const host = await layout();
+    const drawn = await page.getByTestId('window').getAttribute('data-layout');
+    if (host !== drawn) return `host ${host}, page ${drawn}`;
+    return host.includes('{') ? 'row' : 'column';
+  };
+  const arranged = (want: 'row' | 'column') => expect.poll(agreed, { timeout: 16_000 }).toBe(want);
   await signIn(page);
   await expect(page.getByTestId('pane-row').filter({ hasText: `${HOST}/work/1.1` })).toBeVisible({
     timeout: 10_000,
@@ -98,21 +123,12 @@ test('62 l and ▦ lay the window out the next preset way on the host; with fit 
   expect(await shape()).toBe('column');
   // The presets cycle from the first: row, then column.
   await page.keyboard.press('l');
-  await expect.poll(shape, { timeout: 8000 }).toBe('row');
-  await expect(page.getByTestId('window')).toHaveAttribute('data-layout', await layout(), {
-    timeout: 8000,
-  });
+  await arranged('row');
   await page.waitForTimeout(1100);
   await page.getByTestId('arrange').click();
-  await expect.poll(shape, { timeout: 8000 }).toBe('column');
-  await expect(page.getByTestId('window')).toHaveAttribute('data-layout', await layout(), {
-    timeout: 8000,
-  });
+  await arranged('column');
   await shot(page, info, '62-arranged');
   await page.waitForTimeout(1100);
   await page.keyboard.press('l');
   await expect.poll(shape, { timeout: 8000 }).toBe('row');
-  await page.goto('/');
-  await control(request, '/kill-pane', { target: id });
-  await atRest(request, 'work:1');
 });
