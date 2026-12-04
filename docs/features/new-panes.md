@@ -92,7 +92,9 @@ home these tools install themselves to (`~/.local/bin`, `~/bin`, npm's,
 bun's, volta's and nvm's). The new pane is the host's shell, and the
 agent types the CLI's name and Enter into it as you would, so the CLI
 runs with your shell's environment and leaving it leaves you at the
-prompt. A CLI your shell finds somewhere else is not offered; type its
+prompt. A CLI that was found stays offered for five minutes after a
+look that misses it, since these tools replace their own file when they
+update themselves. A CLI your shell finds somewhere else is not offered; type its
 name, or use the command row.
 
 The directories are the **host's**, not the window's: a pane may start

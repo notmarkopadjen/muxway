@@ -11,6 +11,13 @@ import (
 // How long a look for the installed CLIs is believed.
 const startersFor = 30 * time.Second
 
+// How long a CLI that was found stays offered after a look that did not
+// find it. These tools update themselves by replacing their own file,
+// and for the seconds that takes the file is not there: a look in that
+// moment would take the CLI off every client for no reason. One that
+// was really removed is gone after this long.
+const starterKept = 5 * time.Minute
+
 // starterDirs are the directories a CLI is looked for in: the agent's
 // own PATH, then the places under the user's home where these tools put
 // themselves and which a service's PATH usually leaves out. A pane's
@@ -51,10 +58,31 @@ func installed(dirs []string) []string {
 func (a *Agent) starters() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.startersAt.IsZero() || time.Since(a.startersAt) > startersFor {
-		a.startersList, a.startersAt = installed(starterDirs(os.Getenv("PATH"), homeDir())), time.Now()
+	now := time.Now()
+	if a.startersAt.IsZero() || now.Sub(a.startersAt) > startersFor {
+		if a.starterSeen == nil {
+			a.starterSeen = map[string]time.Time{}
+		}
+		a.startersList, a.startersAt = kept(a.starterSeen, installed(starterDirs(os.Getenv("PATH"), homeDir())), now), now
 	}
 	return a.startersList
+}
+
+// kept notes the starters a look found and answers the ones found now or
+// within starterKept, in the order of the fixed list.
+func kept(seen map[string]time.Time, found []string, now time.Time) []string {
+	for _, name := range found {
+		seen[name] = now
+	}
+	out := []string{}
+	for _, name := range wire.Starters {
+		if at, ok := seen[name]; ok && now.Sub(at) <= starterKept {
+			out = append(out, name)
+		} else {
+			delete(seen, name)
+		}
+	}
+	return out
 }
 
 // canStart says whether name is a starter found on this host.

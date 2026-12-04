@@ -194,6 +194,7 @@ type Agent struct {
 	owner        map[string]string     // window id -> the client key the window's size belongs to
 	startersList []string              // the AI CLIs found installed, and when they were looked for
 	startersAt   time.Time
+	starterSeen  map[string]time.Time   // when each was last found
 	made         map[string]time.Time   // pane id -> when a split made it, while the hub may still undo it
 	sessions     map[string]bool        // session ids started for clients
 	standing     map[string]bool        // sessions given their standing mark, by server, id and creation time

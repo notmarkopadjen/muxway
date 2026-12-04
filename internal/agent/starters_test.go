@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestInstalled(t *testing.T) {
@@ -50,5 +51,27 @@ func TestStarterDirs(t *testing.T) {
 	}
 	if d := starterDirs("/x/bin", "relative/home"); len(d) != 1 {
 		t.Errorf("a home that is no absolute path adds nothing: %v", d)
+	}
+}
+
+func TestKeptOutlivesAnUpdate(t *testing.T) {
+	seen := map[string]time.Time{}
+	t0 := time.Unix(1_700_000_000, 0)
+	if got := kept(seen, []string{"claude", "codex"}, t0); !reflect.DeepEqual(got, []string{"claude", "codex"}) {
+		t.Fatalf("found: %v", got)
+	}
+	// The file is away while the CLI replaces itself: it stays offered.
+	if got := kept(seen, []string{"codex"}, t0.Add(40*time.Second)); !reflect.DeepEqual(got, []string{"claude", "codex"}) {
+		t.Fatalf("during an update: %v", got)
+	}
+	// One that stays away is gone after starterKept, and only that one.
+	if got := kept(seen, []string{"codex"}, t0.Add(starterKept+time.Second)); !reflect.DeepEqual(got, []string{"codex"}) {
+		t.Fatalf("removed: %v", got)
+	}
+	if _, ok := seen["claude"]; ok {
+		t.Fatal("a removed starter is still remembered")
+	}
+	if got := kept(seen, nil, t0.Add(3*starterKept)); len(got) != 0 || got == nil {
+		t.Fatalf("none: %#v", got)
 	}
 }
