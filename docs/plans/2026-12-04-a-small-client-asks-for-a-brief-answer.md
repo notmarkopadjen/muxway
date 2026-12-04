@@ -260,11 +260,32 @@ no hint, and the feature page says so.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations and what the plan did not say:
+
+- A text with `brief` into a pane that does not run Claude Code, or on
+  a host that refuses, counts as any other text: it drops a draft that
+  pane had. The plan said only that the flag is ignored there.
+- A draft that outgrew its 64 KiB stays lost until the next Enter, so
+  the pieces that follow are not filed as a prompt of their own.
+- `"brief": false` with a `key` or a `mouse` is `400 bad_input` like
+  `true`: the field goes with a text alone.
+- The tests are 247 to 252 in `e2e/s38_brief_test.go` and the unit tests
+  in `internal/agent/brief_test.go`; the plan's rows 1 to 16 are spread
+  over them by subject, not one test a row.
+- The web client is untouched, so `web/dist` is as it was.
+
+By hand, 2026-12-04, against Claude Code 2.1.336 in a throwaway tmux
+server with a test hub and a test agent, the hooks as `muxway hooks
+claude-code` prints them: a question sent without the wish was answered
+in 439 words; a question of the same kind with it in 68; a prompt with
+it that asked for a full, step by step explanation in 855. The agent
+logged `brief hint given` for the two and nothing for the first.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+To be linked: the recorded run of the pull request's commit.
