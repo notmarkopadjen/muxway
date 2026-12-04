@@ -104,8 +104,23 @@ func (a *Agent) cwdFor(p tmux.Pane) string {
 // named, resolved under the roots as a preview is, or nothing at all
 // when it named none, which leaves the new pane where its source
 // stands. A path the roots do not cover is the one code, as every
-// refusal here is.
-func (a *Agent) splitDir(src tmux.Pane, path string) (string, string) {
+// refusal here is. Home is the other answer: this user's own home
+// directory, found here and never named by a client, so it asks for no
+// root; with a path as well the request contradicts itself.
+func (a *Agent) splitDir(src tmux.Pane, path string, home bool) (string, string) {
+	if home {
+		if path != "" {
+			return "", wire.ErrBadInput
+		}
+		dir, err := os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(dir) {
+			return "", wire.ErrBadInput
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			return "", wire.ErrBadInput
+		}
+		return dir, ""
+	}
 	if path == "" {
 		return "", ""
 	}

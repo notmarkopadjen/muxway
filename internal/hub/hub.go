@@ -194,6 +194,7 @@ type agentConn struct {
 	mailbox bool   // the agent holds mail for its panes
 	dir     bool   // the agent lists directories under its roots
 	cwd     bool   // a split may name the directory the new pane starts in
+	home    bool   // a split may start the new pane in the agent's home
 	rename  bool   // the agent names panes for writers
 	evts    bucket
 	warned  time.Time
@@ -342,7 +343,7 @@ func (a *agentConn) keep(gen uint64, r wire.Response) {
 	sanePanes(r.Panes)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.later, a.rename = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Later, r.Rename
+	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.home, a.later, a.rename = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Home, r.Later, r.Rename
 	if a.gen != gen {
 		return
 	}
@@ -446,6 +447,17 @@ func (a *agentConn) takesCwd(ctx context.Context) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.cwd
+}
+
+// takesHome says, from the agent's listing, whether a split may start
+// the new pane in the agent's own home directory.
+func (a *agentConn) takesHome(ctx context.Context) bool {
+	if _, err := a.panes(ctx); err != nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.home
 }
 
 // closesPanes says, from the agent's listing, whether clients may close panes there.

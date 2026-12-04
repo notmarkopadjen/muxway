@@ -419,6 +419,7 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		resp.Preview = len(a.cfg.Preview) > 0
 		resp.Dir = resp.Preview
 		resp.Cwd = resp.Preview
+		resp.Home = true
 		resp.Ask = true
 		resp.Mailbox = true
 		resp.Later = true
@@ -857,7 +858,10 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool) {
 // hub can judge it. A request may name the directory it starts in: an
 // absolute path, which has to resolve under one of the owner's preview
 // roots, the same boundary that decides which directories a listing
-// names at all. Without one the new pane starts where the source stands.
+// names at all. Or it may ask for home, a word and never a path: the
+// home directory of the user this agent runs as, which needs no root
+// because nothing of it is shown. Without either the new pane starts
+// where the source stands.
 func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string) {
 	if !wire.ValidDirection(req.Direction) {
 		return nil, wire.ErrBadInput
@@ -869,7 +873,7 @@ func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string
 	if p.Mode != tmux.ModeWrite {
 		return nil, wire.ErrReadOnly
 	}
-	dir, code := a.splitDir(p, req.Path)
+	dir, code := a.splitDir(p, req.Path, req.Home)
 	if code != "" {
 		return nil, code
 	}
@@ -1305,6 +1309,9 @@ func (a *Agent) audit(req wire.Request, code string, extra ...any) {
 	// preview's own audit records one, never anything from a pane.
 	if req.Op == wire.OpSplit && req.Path != "" {
 		attrs = append(attrs, "dir", req.Path)
+	}
+	if req.Op == wire.OpSplit && req.Home {
+		attrs = append(attrs, "home", true)
 	}
 	if req.Name != "" {
 		attrs = append(attrs, "name", req.Name)

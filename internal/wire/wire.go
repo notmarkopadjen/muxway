@@ -84,6 +84,10 @@ type Request struct {
 	// diff, as the status listed it; or, with a split, the directory the
 	// new pane starts in, which the agent resolves under its roots.
 	Path string `json:"path,omitempty"`
+	// Home, with a split, starts the new pane in the home directory of
+	// the user the agent runs as. The agent finds it; no path is named.
+	// Never together with Path.
+	Home bool `json:"home,omitempty"`
 	// Choice, with answer, is the answer picked among the question's choices.
 	Choice string `json:"choice,omitempty"`
 	// From names the pane an input, an answer or a mail came from,
@@ -205,9 +209,11 @@ type Response struct {
 	Cut     bool     `json:"cut,omitempty"`
 	// Dir, with a list, says the agent lists directories under its roots;
 	// Listing is one of them. Cwd says a split may name the directory the
-	// new pane starts in, under the same roots.
+	// new pane starts in, under the same roots. Home says a split may
+	// start the new pane in the agent's own home directory, roots or not.
 	Dir     bool     `json:"dir,omitempty"`
 	Cwd     bool     `json:"cwd,omitempty"`
+	Home    bool     `json:"home,omitempty"`
 	Listing *Listing `json:"listing,omitempty"`
 	// Rename, with a list, says the agent names panes for writers.
 	Rename bool `json:"rename,omitempty"`

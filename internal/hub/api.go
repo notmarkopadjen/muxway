@@ -291,6 +291,7 @@ type hostView struct {
 	Mail     bool   `json:"mail,omitempty"`
 	Dir      bool   `json:"dir,omitempty"`
 	Cwd      bool   `json:"cwd,omitempty"`
+	Home     bool   `json:"home,omitempty"`
 	Later    bool   `json:"later,omitempty"`
 	Rename   bool   `json:"rename,omitempty"`
 }
@@ -309,6 +310,7 @@ func (h *Hub) hostViews(r *http.Request, t Principal) []hostView {
 			v.Mail = a.mails(r.Context())
 			v.Dir = a.listsDirs(r.Context())
 			v.Cwd = a.takesCwd(r.Context())
+			v.Home = a.takesHome(r.Context())
 			v.Later = a.parks(r.Context())
 			v.Rename = a.renames(r.Context())
 		}
