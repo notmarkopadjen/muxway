@@ -78,7 +78,18 @@ func TestUI_WebClient(t *testing.T) {
 	// whoever runs the suite.
 	agentHome := filepath.Join(e.dir, "agent-home")
 	os.MkdirAll(agentHome, 0o700)
-	a := e.pairAgentEnv(host, ts, []string{"HOME=" + agentHome}, "--allow-sessions", "--inbox", "default", "--preview", preview, "--preview", side)
+	// Two of the AI CLIs are installed here as stand-ins that say their
+	// name and where they run, and stay: the agent finds them on its
+	// PATH, and a pane it makes has the suite's bare shell with them on
+	// its own, so a CLI of the machine the suite runs on is never the
+	// one a spec starts.
+	bin := filepath.Join(e.dir, "agent-bin")
+	os.MkdirAll(bin, 0o700)
+	for _, name := range []string{"claude", "codex"} {
+		os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\necho \"stand-in $(basename \"$0\") at $PWD\"\nexec sleep 600\n"), 0o700)
+	}
+	ts.must("set-option", "-g", "default-command", strings.Replace(shell(), "PATH=", "PATH="+bin+":", 1))
+	a := e.pairAgentEnv(host, ts, []string{"HOME=" + agentHome, "PATH=" + bin + ":/usr/bin:/bin"}, "--allow-sessions", "--inbox", "default", "--preview", preview, "--preview", side)
 	ts.must("send-keys", "-t", "work:0.0", "cd "+filepath.Join(preview, "docs")+" && clear", "Enter")
 	ts.split("work:0.0")
 	ts.must("new-window", "-t", "work:1", "-n", "logs", shell())

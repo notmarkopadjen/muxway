@@ -778,7 +778,8 @@ export function resizePane(
 // dir, an absolute path of the host under its preview roots, the new pane
 // starts there instead of where the pane it is split from stands; with
 // home, in the home directory of the host's user, which the agent finds
-// and no client names.
+// and no client names. With start, one of the host's starters, the new
+// pane begins with that AI CLI.
 export function splitWindow(
   host: string,
   session: string,
@@ -787,10 +788,12 @@ export function splitWindow(
   hub?: string,
   dir?: string,
   home?: boolean,
+  start?: string,
 ): Promise<{ pane: Pane }> {
+  const where = home ? { home } : dir ? { dir } : {};
   return api<{ pane: Pane }>(`/v1/windows/${host}/${session}/${window}/panes`, {
     method: 'POST',
-    body: JSON.stringify(home ? { direction, home } : dir ? { direction, dir } : { direction }),
+    body: JSON.stringify({ direction, ...where, ...(start ? { start } : {}) }),
     hub: hub ? originOfHub(hub) : undefined,
   }).then((r) => ({ pane: claim(joinAddress(hub, r.pane.address), r.pane) }));
 }

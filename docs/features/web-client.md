@@ -690,7 +690,12 @@ sequenceDiagram
   last, a little apart, `~  home`. `1`–`8` or a click picks a
   directory, `0` picks home, `↑` `↓` and `Enter` walk the rows, and the
   tile becomes the pane; `Esc` or its `×` takes the tile away and
-  nothing was made (see [new panes](new-panes.md)).
+  nothing was made. Where the host names the AI CLIs it has, the tile
+  also asks what the pane begins with: cards to the right of the rows,
+  a shell and each CLI with its mark, the ones not installed set back.
+  There a click chooses a row and a card starts the pane in it; a
+  card's letter starts its CLI in the row the arrows stand on (see
+  [new panes](new-panes.md)).
   `+ session` asks the hub and opens the new pane
   beside the others; a pick of a listed pane asks nothing and becomes
   one more tile, focused. With four tiles open the menu's heading says *four open: a
@@ -1108,6 +1113,7 @@ pane's cursor is a block). See [direct typing](direct.md).
 | `d` | minimise: park the focused tile's pane, or the selected row's, for [later](notifications.md#later); the tile leaves for the row above the keys and its tab for the row's, with `☾`, and no toast, flash or notification calls for it; a click on it there, opening it, typing, an answer or a mail wakes it; off on a read-only pane and on a host older than the mark. The window view: park or wake the focused cell's pane, whose cell stays |
 | `+` | the list: one more pane in the selected row's window, asked for in an empty tile that opens alone. Tiles: the add menu |
 | `1`–`8`, `0`, `↑` `↓`, `Enter`, `Esc` | on the empty tile of a new pane, while it has the focus: a directory by its number, home, walk the rows, pick the one they stand on, no new pane |
+| `c` `x` `a` `g` `p` `o` | on the empty tile, where the host names its starters: Claude, Codex, Antigravity, Gemini, Copilot or OpenCode in the row the arrows stand on, when the host has it |
 | `-` | tiles: minimise the focused tile, as `d` does; a click on its tab in the row, or its entry in the add menu, wakes it and brings it back; on the last tile the next awake pane takes the tile, or, with none, the view goes back to the list |
 | `S` | a new session on the selected row's host (or the first that allows it): a one-line form, `Enter` starts, `Esc` cancels |
 | `f` | fit: the host pane (window view: the window) follows the box |

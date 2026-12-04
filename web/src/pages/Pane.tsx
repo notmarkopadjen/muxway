@@ -113,6 +113,7 @@ import {
 import { setLastPlace, setTabOrder as keepTabOrder } from '../settings';
 import { forgetMade, madeLast, noteMade } from '../term/made';
 import { forgetPick, forgetPicks, notePick, picksFor } from '../term/picks';
+import { startersOf } from '../term/starters';
 import { asks, splitDirection, whereTo, type Where } from '../term/where';
 import {
   follow,
@@ -1436,6 +1437,10 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     // emptyWhy: a refused pick is forgotten, and the list is read again.
     [emptySource, all.data, hosts.data, emptyWhy],
   );
+  const emptyStarters = useMemo(
+    () => (emptySource ? startersOf(hostOf(hosts.data, emptySource.address)) : undefined),
+    [emptySource, hosts.data],
+  );
   const closeEmpty = () => {
     if (empty?.back) void navigate({ to: empty.back });
     setEmpty(null);
@@ -1471,7 +1476,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     } else go(replace(kept, index, a));
   };
   const making = useRef(false);
-  const makePane = async (src: Pane, w?: Where) => {
+  const makePane = async (src: Pane, w?: Where, start?: string) => {
     if (making.current) return;
     making.current = true;
     const asked = empty;
@@ -1488,6 +1493,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         src.hub,
         w?.dir || undefined,
         w?.home,
+        start,
       );
       if (w?.dir) notePick(src.hub, src.host, w.dir);
       noteMade(made.pane.pane_id);
@@ -1525,13 +1531,14 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         key="empty"
         host={empty.host}
         entries={emptyEntries}
+        starters={emptyStarters}
         focused={emptyOn}
         several={several || empty.at === null}
         busy={emptyBusy}
         refused={emptyWhy || undefined}
         style={style}
         onFocus={() => setEmptyFocused(true)}
-        onPick={(w) => emptySource && void makePane(emptySource, w)}
+        onPick={(w, start) => emptySource && void makePane(emptySource, w, start)}
         onClose={closeEmpty}
       />
     );

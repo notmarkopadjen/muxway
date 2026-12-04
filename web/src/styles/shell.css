@@ -711,6 +711,18 @@ button:disabled {
   color: var(--mx-antigravity);
   filter: drop-shadow(0 0 3px var(--mx-antigravity));
 }
+.mx-mark-gemini {
+  color: var(--mx-gemini);
+  filter: drop-shadow(0 0 3px var(--mx-gemini));
+}
+.mx-mark-copilot {
+  color: var(--mx-copilot);
+  filter: drop-shadow(0 0 3px var(--mx-copilot));
+}
+.mx-mark-opencode {
+  color: var(--mx-opencode);
+  filter: drop-shadow(0 0 3px var(--mx-opencode));
+}
 /* a starter's mark on its button, and in the completion list */
 .mx-cmdbar button .mx-mark,
 .mx-complete .mx-mark {

@@ -54,6 +54,43 @@ one stays until it is answered or dismissed. If the host refuses (*too
 many*, *rate limited*), the reason stands under the rows and the tile
 stays for another pick.
 
+**What it begins with.** A host whose agent found AI CLIs installed
+says which, and the tile then asks a second thing to the right of the
+first:
+
+```
+┌─ new pane · alice-laptop ───────────────────────────── × ─┐
+│                                                           │
+│    WHERE                        START IN …/other          │
+│    1 ▌ ~/src/app/docs   here    ┌────────┐ ┌────────┐     │
+│    2 ▌ ~/src/other              │↵  >_   │ │c  ✳    │     │
+│    3 ▌ ~/notes                  │ shell  │ │ Claude │     │
+│                                 └────────┘ └────────┘     │
+│    0 ▌ ~  home                  ┌────────┐ ┌ ─ ─ ─ ─┐     │
+│    ↑↓ where · a letter          │x  ⬡    │   Anti-        │
+│    starts it there · esc        │ Codex  │ │ gravity│     │
+│                                 └────────┘ └ ─ ─ ─ ─┘     │
+└───────────────────────────────────────────────────────────┘
+```
+
+A card for a shell, and one for each of Claude, Codex, Antigravity,
+Gemini, Copilot and OpenCode; the ones the host has not got are set
+back and cannot be picked. With the cards there, a click on a row only
+chooses it, and a card starts the pane in the chosen row: the shell's
+card a bare shell, a CLI's card that CLI. From the keys: the arrows
+choose the row, a card's letter (`c`, `x`, `a`, `g`, `p`, `o`) starts
+its CLI there, and `Enter`, a row's number and a double click on a row
+stay the shell. So Claude where you stand is one key, `c`, or one click.
+
+The host decides what is installed: the agent looks for a program of
+each CLI's name in its own `PATH` and in the places under its user's
+home these tools install themselves to (`~/.local/bin`, `~/bin`, npm's,
+bun's, volta's and nvm's). The new pane is the host's shell, and the
+agent types the CLI's name and Enter into it as you would, so the CLI
+runs with your shell's environment and leaving it leaves you at the
+prompt. A CLI your shell finds somewhere else is not offered; type its
+name, or use the command row.
+
 The directories are the **host's**, not the window's: a pane may start
 in any of them. They are read from the listing the client already holds
 — the directories of the panes of that host you may type into, which
@@ -63,8 +100,10 @@ after the host made the pane, forgotten when you sign out and one by
 one when the host no longer takes one. Nothing is kept on the hub or
 the host.
 
-A host whose agent takes neither a directory nor home (one older than
-this) has nothing to ask: there `+ pane` splits at once, where the
+A host whose agent names no starters (one older than this) shows no
+cards, and a click on a row starts the pane there at once. A host whose
+agent takes neither a directory nor home nor a starter (one older still)
+has nothing to ask: there `+ pane` splits at once, where the
 source pane stands, as it always did.
 
 ```mermaid
@@ -109,11 +148,13 @@ sequenceDiagram
     participant H as Hub
     participant A as Agent
     C->>C: + pane → an empty tile asks where; a pick
-    C->>H: POST /v1/windows/{host}/{session}/{window}/panes {"direction": "v", "dir": "…"} or {"direction": "v", "home": true}
+    C->>H: POST /v1/windows/{host}/{session}/{window}/panes {"direction": "v", "dir": "…"} or {"direction": "v", "home": true}, either with "start": "claude"
     H->>H: a pane in the window the principal may type into? the directory's shape? dir and home not both?
-    H->>A: split {pane, direction, path | home}
+    H->>H: start, if any: a word of the list, and one the host named?
+    H->>A: split {pane, direction, path | home, start}
     A->>A: the path resolves under a --preview root, or: its own home directory
     A->>A: split-window -c, copy a pane-level mark
+    A->>A: start, if any: installed here? then type the word and Enter into the new pane
     A-->>H: the new pane as listed
     H->>H: write grant covers its address? else kill-pane
     H-->>C: 201 {"pane": {...}}
@@ -213,6 +254,18 @@ sequenceDiagram
   agent resolves the directory itself, no answer, listing or hub log
   names the path unless home lies under a root, and the client draws
   `~  home`. `home` together with `dir` is refused.
+- What a pane begins with is a word of a fixed list of six, decided by
+  the owner on 2026-12-04, and never a command: the hub refuses any
+  other string and any word the host did not list, the agent checks it
+  again against the list and against what it found installed, and what
+  is typed into the new pane is the agent's own word for that CLI and
+  Enter. It gives a writer nothing new, since a writer of the window may
+  type any line into the pane the split makes, and it needs the same
+  write grant as the split: a pane outside the grant is closed again,
+  and the CLI with it. Both audit lines name the word. The list of
+  installed CLIs is told to every token that may see the host, as its
+  other flags are: six booleans about the machine, no path and no
+  version.
 - What the browser remembers of its picks is paths the hub already told
   it, never pane content: eight per host, checked against the shape of
   a `dir` when read back, drawn as text, and sent only through the same

@@ -86,9 +86,9 @@ export function whereTo(input: {
 }
 
 // asks says whether `+ pane` on this host has a question to ask: its
-// agent takes home, or it takes a directory and there is more than one
-// to pick from. Otherwise the pane is made straight away, where the
+// agent takes home or names what a pane may begin with, or it takes a
+// directory and there is more than one to pick from. Otherwise the pane is made straight away, where the
 // source stands, as it always was.
 export function asks(entries: Where[], host: Host | undefined): boolean {
-  return !!host?.home || (!!host?.cwd && entries.length > 1);
+  return !!host?.home || !!host?.start || (!!host?.cwd && entries.length > 1);
 }

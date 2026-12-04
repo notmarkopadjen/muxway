@@ -33,9 +33,13 @@ async function cwdOf(page: Page, id: string): Promise<string> {
 }
 
 // What a split asked for, from the request the client sent.
-function asked(post: { postData: () => string | null }): { dir?: string; home?: boolean } {
-  return JSON.parse(post.postData() ?? '{}') as { dir?: string; home?: boolean };
+type Asked = { dir?: string; home?: boolean; start?: string };
+function asked(post: { postData: () => string | null }): Asked {
+  return JSON.parse(post.postData() ?? '{}') as Asked;
 }
+
+const card = (page: Page, word: string) =>
+  page.locator(`[data-testid="empty-start"][data-start="${word}"]`);
 
 const isSplit = (r: { url: () => string; request: () => { method: () => string } }) =>
   r.url().includes('/v1/windows/') && r.request().method() === 'POST';
@@ -140,9 +144,13 @@ test.describe(() => {
     // The list stands in the middle of the tile, across and down, and
     // home under the directories.
     const body = (await empty.locator('.mx-empty-body').boundingBox())!;
-    const list = (await empty.locator('.mx-empty-list').boundingBox())!;
+    const list = (await empty.locator('.mx-empty-pick').boundingBox())!;
     expect(Math.abs(list.x + list.width / 2 - (body.x + body.width / 2))).toBeLessThan(3);
     expect(Math.abs(list.y + list.height / 2 - (body.y + body.height / 2))).toBeLessThan(3);
+    // In a tile this narrow the cards are a row of squares under the list.
+    const squares = (await empty.getByTestId('empty-starters').boundingBox())!;
+    expect(squares.y).toBeGreaterThan((await home.boundingBox())!.y);
+    expect(squares.x + squares.width).toBeLessThanOrEqual(body.x + body.width);
     expect((await home.boundingBox())!.y).toBeGreaterThan((await rows.nth(1).boundingBox())!.y);
     await shot(page, info, '150-empty-tile');
 
@@ -275,5 +283,127 @@ test.describe(() => {
     await expect(empty).toHaveCount(0);
     await expect(page.getByTestId('pane')).toHaveAttribute('data-panes', pane.address);
     await expect(here(page)).toHaveCount(0);
+  });
+
+  test('150 the tile offers what the pane begins with: a card for a shell and for each AI CLI, the ones the host has not got set back; a card starts it in the chosen row', async ({
+    page,
+    request,
+  }, info) => {
+    made.push(await control(request, '/split', { target: 'work:0.0', dir: 'h' }));
+    await signIn(page);
+    await control(request, '/send', { target: made[0], text: `cd ${SIDE} && clear` });
+    await expect.poll(() => cwdOf(page, made[0]), { timeout: 20_000 }).toBe(SIDE);
+    // A window wide enough for the cards beside the list.
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto(`/p/${SHELL0}`);
+    await paneLoaded(page);
+    let posts = 0;
+    page.on('request', (r) => {
+      if (r.url().includes('/v1/windows/') && r.method() === 'POST') posts++;
+    });
+    await addPane(page);
+    const empty = page.getByTestId('empty-tile');
+
+    // A shell first, then the six CLIs in the list's order; the two the
+    // host has are live and carry their key, the rest are dead.
+    const cards = empty.getByTestId('empty-start');
+    await expect(cards).toHaveCount(7);
+    expect(await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-start')))).toEqual([
+      '',
+      'claude',
+      'codex',
+      'agy',
+      'gemini',
+      'copilot',
+      'opencode',
+    ]);
+    for (const word of ['', 'claude', 'codex']) await expect(card(page, word)).toBeEnabled();
+    for (const word of ['agy', 'gemini', 'copilot', 'opencode']) {
+      await expect(card(page, word)).toBeDisabled();
+      await expect(card(page, word)).toHaveAttribute('data-off', '');
+      await expect(card(page, word)).toHaveAttribute('title', /not installed/);
+    }
+    await expect(card(page, 'claude').locator('.mx-mark-claude')).toBeVisible();
+    await expect(card(page, 'claude')).toContainText('c');
+    // The cards stand beside the list, to its right, and the pair in the
+    // middle of the tile.
+    const list = (await empty.locator('.mx-empty-list').boundingBox())!;
+    const what = (await empty.getByTestId('empty-starters').boundingBox())!;
+    expect(what.x).toBeGreaterThan(list.x + list.width);
+    const body = (await empty.locator('.mx-empty-body').boundingBox())!;
+    const pick = (await empty.locator('.mx-empty-pick').boundingBox())!;
+    expect(Math.abs(pick.x + pick.width / 2 - (body.x + body.width / 2))).toBeLessThan(3);
+    expect(Math.abs(pick.y + pick.height / 2 - (body.y + body.height / 2))).toBeLessThan(3);
+
+    // A click on a row chooses it and makes nothing; the cards say where
+    // they would start. A dead card and its key make nothing either.
+    await expect(empty.getByTestId('empty-start-in')).toContainText('docs');
+    await dirRow(page, SIDE).click();
+    await expect(dirRow(page, SIDE)).toHaveAttribute('data-cursor', '');
+    await expect(empty.getByTestId('empty-start-in')).not.toContainText('docs');
+    await card(page, 'gemini').click({ force: true });
+    await page.keyboard.press('g');
+    await page.keyboard.press('z');
+    await expect(empty).toBeVisible();
+    expect(posts).toBe(0);
+    await shot(page, info, '150-starters');
+
+    // The card starts its CLI in the chosen row: the request names the
+    // word and the directory, and the stand-in says where it runs.
+    const [res] = await Promise.all([madePost(page), card(page, 'claude').click()]);
+    expect(res.status()).toBe(201);
+    expect(asked(res.request())).toEqual({
+      direction: expect.any(String),
+      dir: SIDE,
+      start: 'claude',
+    });
+    const { pane } = (await res.json()) as Made;
+    made.push(pane.pane_id);
+    await control(request, '/rename', { what: 'title', target: pane.pane_id, name: 'test-pane' });
+    await expect(empty).toHaveCount(0);
+    await expect(page.getByTestId('tile').nth(1)).toHaveAttribute('data-pane', pane.address);
+    await expect
+      .poll(
+        async () =>
+          (await control(request, '/capture', { target: pane.pane_id })).replace(/\n/g, ''),
+        {
+          timeout: 20_000,
+        },
+      )
+      .toContain(`stand-in claude at ${SIDE}`);
+    await named(page);
+    await shot(page, info, '150-started');
+
+    // A letter starts its CLI where the arrows stand: *here* at first,
+    // which is where the pane just made stands.
+    await page.waitForTimeout(2100);
+    await addPane(page);
+    const [res2] = await Promise.all([madePost(page), page.keyboard.press('x')]);
+    expect(res2.status()).toBe(201);
+    expect(asked(res2.request())).toEqual({
+      direction: expect.any(String),
+      dir: SIDE,
+      start: 'codex',
+    });
+    const second = (await res2.json()) as Made;
+    made.push(second.pane.pane_id);
+    await expect
+      .poll(
+        async () =>
+          (await control(request, '/capture', { target: second.pane.pane_id })).replace(/\n/g, ''),
+        {
+          timeout: 20_000,
+        },
+      )
+      .toContain(`stand-in codex at ${SIDE}`);
+
+    // The shell's card asks for no CLI, as `Enter` and a double click
+    // on a row do not.
+    await page.waitForTimeout(2100);
+    await addPane(page);
+    const [res3] = await Promise.all([madePost(page), card(page, '').click()]);
+    expect(res3.status()).toBe(201);
+    expect(asked(res3.request()).start).toBeUndefined();
+    made.push(((await res3.json()) as Made).pane.pane_id);
   });
 });

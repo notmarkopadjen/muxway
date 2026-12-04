@@ -311,6 +311,37 @@ of a real machine.
     a pane started in home never stands in the home of whoever runs the
     suite; and spec 150's shots wait for the test title, since a pane
     the host makes is titled with the machine's name.
+  - **Added after the first review, on the owner's word of 2026-12-04:
+    what the pane begins with, and a lit ground.** The owner saw the
+    tile on their own hub, chose among three mock-ups and asked for it
+    in this pull request. (1) A split takes `start`, the word of one of
+    six AI CLIs (`claude`, `codex`, `agy`, `gemini`, `copilot`,
+    `opencode`); the agent says which it found installed (`start`,
+    `starters` on the host, `start=…` in text mode), and types the word
+    and Enter into the pane it made. (2) The tile shows a card for a
+    shell and for each CLI to the right of the rows, the ones not
+    installed set back; with the cards a click on a row chooses it and
+    a card starts the pane there, a card's letter does so from the
+    keys, and `Enter`, a number and a double click stay the shell. (3)
+    The tile's ground is lit in the middle and black toward the
+    corners, with a grid of dots. (4) Gemini, Copilot and OpenCode got
+    marks, which their panes now carry everywhere a mark is drawn.
+    **The security decision, the owner's:** a starter is a word of a
+    fixed list and never a command; the hub and the agent both check it
+    against the list and against what the host has; it needs the
+    split's own write grant and gives a writer nothing a line typed
+    into the new pane would not; both audits name it. Which CLIs are
+    installed is told to every token that sees the host.
+  - **The agent finds a CLI by looking, not by asking a shell.** It
+    checks its own `PATH` and the usual places under its user's home
+    for an executable of the name. Running the user's login shell to
+    ask would have run their profile from a service; the cost is that
+    a CLI installed somewhere else is not offered, and the owner types
+    its name instead.
+  - **The word is typed into a shell, not run in place of one**, so the
+    CLI has the shell's environment and leaving it leaves a prompt. The
+    typed word can be echoed twice in the new pane, once before the
+    shell's prompt is up; nothing runs twice.
 - [x] Security rules (AGENTS.md section 2) hold: one boolean on the
   split, refused with `dir`; the directory is the agent's own to find
   and reaches tmux as an argument; no answer, listing or hub log names
@@ -322,6 +353,14 @@ of a real machine.
   request.
 
 ## Test run
+
+After the addition: tests 244 to 246 (a starter is a word of the list
+and never a command; it needs the split's write grant; the host names
+its starters and a split begins with one) passed with 231 to 243, and
+spec 150, now three tests, with specs 90, 98, 105 and 134, on their
+own. The browser tests' agent has stand-ins for two of the CLIs, and
+the panes it makes run the suite's bare shell, so no CLI of the machine
+the suite runs on is ever started.
 
 Tests 240 to 243 and 231 to 234 (Go, end to end) and spec 150 passed on
 their own in the main environment, with the specs that make a pane or
