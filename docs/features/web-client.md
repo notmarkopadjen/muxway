@@ -606,6 +606,9 @@ view, each live and typable. The page is the Android client's pane view:
   follows its panes by id and rewrites its address. Moving them needs a
   write grant on every pane of the window; with a read-only one among
   them the tiles follow the host, `▦` is off and a drop says why.
+  This fit is the one that **means to move panes**, and says so
+  (`"move": true`, on a host that lists `move`): a fit without that
+  word never moves a pane.
 
 ```mermaid
 sequenceDiagram
@@ -615,7 +618,7 @@ sequenceDiagram
     participant T as tmux
     V->>H: GET /v1/panes (window_layout)
     Note over V: every pane of one window: the tiles take the host's layout
-    V->>H: POST resize {scope: window, layout by pane id}
+    V->>H: POST resize {scope: window, layout by pane id, move}
     H->>A: resize, arrange (write on every pane of the window)
     A->>T: swap-pane into the layout's order, select-layout
     A-->>H: ok, audit line
@@ -912,6 +915,17 @@ its key:
 | `⎇` | the changes window over the focused cell, as in the pane view (see [changes](changes.md)); the count stands in every writable cell's header; off for a read-only pane or a host without preview roots | `g` |
 | `⊡` | the focused pane alone, in the pane view with everything it has | `z`, `Enter`, double-click the header |
 | `≡` | go to a pane or window | `p` |
+
+**The window view's own fit never moves a pane.** It sizes the window
+to this box and sends the host's own tree with the browser's
+proportions; `▦` and `l` are what move panes here, with a request of
+their own. A fit is measured against the window as the page last read
+it, so one sent just before `▦` could arrive after it: the host then
+takes its size, drops its layout (the window has another shape now) and
+says so, and the page reads the window again at once. Before
+2026-12-04 such a fit laid the window out the old way again, and the
+window turned, turned back and turned once more
+([protocol](../protocol/v1.md#post-v1panesaddressresize)).
 
 One pane is focused (its tab, a click on its header, or `]` and `[`);
 the input line and key bar go to it, and a key's echo is drawn in its

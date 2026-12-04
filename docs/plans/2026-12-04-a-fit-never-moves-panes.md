@@ -190,10 +190,37 @@ host, person, service or secret in code, docs or screenshots.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations:
+
+- **Test 254's second half is a unit test.** What the hub does for a
+  host whose agent does not list `move` is decided in one function
+  (`mayArrange`), tested in `internal/hub/arrange_test.go` with every
+  case. An end-to-end test would need a stand-in for an older agent,
+  which the suite does not have; the first half (the host lists `move`)
+  is end to end.
+- **The hub tells a new agent what the principal may, not what the
+  listing shows.** For a move from a principal with every grant the
+  hub sets `arrange` even where the window as it last listed it has the
+  layout's shape: that listing may be a moment old, and the agent
+  compares with the window it has. Without this a move sent right
+  after the window changed would have been dropped as a fit.
+- **The body of a fit is built in `web/src/term/fitbody.ts`**, so the
+  rule "`move` only with a layout, only where the host lists it" has a
+  unit test without a browser.
+- **The window view reads the window again on `layout_dropped`**, as
+  planned; the pane view's window fit needs nothing for it, its tiles
+  already follow the host's layout.
+- `hosts[].move` is JSON only: the text clients send no layout, so the
+  text row's flags are unchanged.
+
+Found in review: the comment on the stored viewport's replay described
+the refusal the agent no longer gives; rewritten. The answer lists
+`panes` only where the layout was taken.
 
 ## Test run
 
