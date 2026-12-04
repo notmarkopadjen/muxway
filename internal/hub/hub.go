@@ -182,20 +182,22 @@ type agentConn struct {
 	pending map[uint64]chan wire.Response
 	list    []tmux.Pane
 	listAt  time.Time
-	gen     uint64 // forgets so far: a listing asked before one is never kept
-	starts  bool   // the agent starts sessions for clients
-	closes  bool   // the agent closes panes for clients
-	keys    int    // the key names the agent takes, 0 before the grammar
-	inbox   bool   // the agent takes files for its panes
-	preview bool   // the agent serves files under its roots
-	repeat  bool   // the agent takes a count with a key
-	ask     bool   // the agent takes answers to questions
-	later   bool   // the agent parks panes for later
-	mailbox bool   // the agent holds mail for its panes
-	dir     bool   // the agent lists directories under its roots
-	cwd     bool   // a split may name the directory the new pane starts in
-	home    bool   // a split may start the new pane in the agent's home
-	rename  bool   // the agent names panes for writers
+	gen     uint64   // forgets so far: a listing asked before one is never kept
+	starts  bool     // the agent starts sessions for clients
+	closes  bool     // the agent closes panes for clients
+	keys    int      // the key names the agent takes, 0 before the grammar
+	inbox   bool     // the agent takes files for its panes
+	preview bool     // the agent serves files under its roots
+	repeat  bool     // the agent takes a count with a key
+	ask     bool     // the agent takes answers to questions
+	later   bool     // the agent parks panes for later
+	mailbox bool     // the agent holds mail for its panes
+	dir     bool     // the agent lists directories under its roots
+	cwd     bool     // a split may name the directory the new pane starts in
+	home    bool     // a split may start the new pane in the agent's home
+	begin   bool     // a split may name an AI CLI to begin the new pane with
+	begins  []string // the ones the agent found installed
+	rename  bool     // the agent names panes for writers
 	evts    bucket
 	warned  time.Time
 	// Reads of one pane in flight, shared by the clients asking for the
@@ -343,7 +345,7 @@ func (a *agentConn) keep(gen uint64, r wire.Response) {
 	sanePanes(r.Panes)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.home, a.later, a.rename = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Home, r.Later, r.Rename
+	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.home, a.begin, a.begins, a.later, a.rename = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Home, r.Start, saneStarters(r.Starters), r.Later, r.Rename
 	if a.gen != gen {
 		return
 	}
@@ -447,6 +449,32 @@ func (a *agentConn) takesCwd(ctx context.Context) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.cwd
+}
+
+// starters says, from the agent's listing, whether a split may name an
+// AI CLI to begin the new pane with, and which ones the agent found.
+func (a *agentConn) starters(ctx context.Context) (bool, []string) {
+	if _, err := a.panes(ctx); err != nil {
+		return false, nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.begin, a.begins
+}
+
+// saneStarters keeps of an agent's list only the words of the fixed
+// one, each once, in its order: nothing else is ever shown to a client.
+func saneStarters(in []string) []string {
+	out := []string{}
+	for _, name := range wire.Starters {
+		for _, s := range in {
+			if s == name {
+				out = append(out, name)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // takesHome says, from the agent's listing, whether a split may start

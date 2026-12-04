@@ -55,11 +55,14 @@ func (h *Hub) handleSplit(w http.ResponseWriter, r *http.Request, t Principal) {
 		// host's agent runs as. A word, not a path: the agent finds it and
 		// a client is never told where it is. Never together with Dir.
 		Home bool `json:"home"`
+		// Start names the AI CLI the new pane begins with: one of the
+		// host's starters, a word and never a command.
+		Start string `json:"start"`
 	}
 	if !decodeBody(w, r, &in) {
 		return
 	}
-	if !wire.ValidDirection(in.Direction) || (in.Dir != nil && !wire.ValidAbsPath(*in.Dir)) || (in.Dir != nil && in.Home) {
+	if !wire.ValidDirection(in.Direction) || (in.Dir != nil && !wire.ValidAbsPath(*in.Dir)) || (in.Dir != nil && in.Home) || (in.Start != "" && !wire.ValidStarter(in.Start)) {
 		fail(w, http.StatusBadRequest, "bad_input")
 		return
 	}
@@ -111,6 +114,9 @@ func (h *Hub) handleSplit(w http.ResponseWriter, r *http.Request, t Principal) {
 	if in.Home {
 		attrs = append(attrs, "home", true)
 	}
+	if in.Start != "" {
+		attrs = append(attrs, "start", in.Start)
+	}
 	if !found {
 		fail(w, http.StatusNotFound, "not_found")
 		return
@@ -120,15 +126,22 @@ func (h *Hub) handleSplit(w http.ResponseWriter, r *http.Request, t Principal) {
 		fail(w, http.StatusForbidden, "read_only")
 		return
 	}
-	// An agent older than this would ignore the directory, or the word
-	// home, and open the pane where the source stands: a client is told
-	// no instead.
-	if (dir != "" && !a.takesCwd(r.Context())) || (in.Home && !a.takesHome(r.Context())) {
+	// An agent older than this would ignore the directory, the word
+	// home or the CLI to begin with, and open a bare pane where the
+	// source stands: a client is told no instead. So is one that names
+	// a CLI the host has not got.
+	startable := in.Start == ""
+	if _, names := a.starters(r.Context()); !startable {
+		for _, s := range names {
+			startable = startable || s == in.Start
+		}
+	}
+	if (dir != "" && !a.takesCwd(r.Context())) || (in.Home && !a.takesHome(r.Context())) || !startable {
 		h.log.Info("audit split", append(attrs, "result", "bad_input")...)
 		fail(w, http.StatusBadRequest, "bad_input")
 		return
 	}
-	resp, err := a.request(r.Context(), wire.Request{Op: wire.OpSplit, Actor: t.ID, Pane: src.PaneID, Direction: in.Direction, Path: dir, Home: in.Home})
+	resp, err := a.request(r.Context(), wire.Request{Op: wire.OpSplit, Actor: t.ID, Pane: src.PaneID, Direction: in.Direction, Path: dir, Home: in.Home, Start: in.Start})
 	a.forget()
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, "host_offline")

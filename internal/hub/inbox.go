@@ -52,6 +52,11 @@ func textFlags(v hostView) string {
 			f = append(f, x.name)
 		}
 	}
+	// The starters are one flag, start=, with the installed ones after
+	// it, comma-separated; none installed leaves it bare.
+	if v.Start {
+		f = append(f, "start="+strings.Join(v.Starters, ","))
+	}
 	return strings.Join(f, "|")
 }
 

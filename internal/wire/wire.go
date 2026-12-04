@@ -88,6 +88,10 @@ type Request struct {
 	// the user the agent runs as. The agent finds it; no path is named.
 	// Never together with Path.
 	Home bool `json:"home,omitempty"`
+	// Start, with a split, names the AI CLI the new pane begins with:
+	// one of Starters, a word and never a command. The agent types its
+	// own command for it into the new pane's shell.
+	Start string `json:"start,omitempty"`
 	// Choice, with answer, is the answer picked among the question's choices.
 	Choice string `json:"choice,omitempty"`
 	// From names the pane an input, an answer or a mail came from,
@@ -215,6 +219,11 @@ type Response struct {
 	Cwd     bool     `json:"cwd,omitempty"`
 	Home    bool     `json:"home,omitempty"`
 	Listing *Listing `json:"listing,omitempty"`
+	// Start, with a list, says a split may name an AI CLI to begin the
+	// new pane with; Starters are the ones the agent found installed,
+	// in the order of the fixed list, and may be none.
+	Start    bool     `json:"start,omitempty"`
+	Starters []string `json:"starters,omitempty"`
 	// Rename, with a list, says the agent names panes for writers.
 	Rename bool `json:"rename,omitempty"`
 	// Held, with a resize, says the host could not give the pane or the
