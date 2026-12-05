@@ -226,7 +226,7 @@ No UI test: no client draws it in this feature.
 
 - [x] Diff matches the plan, deviations explained here
 - [x] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
 - [x] Docs and diagrams updated
 
 Deviations:
