@@ -54,9 +54,33 @@ prints keeps its own colours and contrast. The tab of a pane that is in
 the view is a box on the same ground, bordered in the colour; a tab of
 a pane that is not has only its `▌`. A waiting header and tab keep the
 colour under the glow that says they wait, and a working pane steps
-back (12 % on its header, 14 % in its screen). A
-monochrome client (the glasses, MIDP) shows the entry's index (`1`…`12`)
-or its letter (`a`…`l`) instead of a hue.
+back (12 % on its header, 14 % in its screen). The glasses, which have
+no colour, show the entry's letter (`a`…`l`) instead of a hue; the
+keypad phone draws the hue on its MIDP 2.0 build and the letter on its
+1.0 build (decided by the owner on 2026-12-05).
+
+**A text-mode client is told the colour.** The keypad phone reads the
+listing as text, with the directory rewritten for its charset
+(`bücher` reads `bucher` in ASCII). The formula runs over the path's
+own bytes, so hashing what the phone was sent would paint such a
+directory another colour than the browser does, and a pin on the true
+path would not be found under the rewritten one. The hub holds the
+path and the map, so the text listing ends in the colour's name — the
+pin, `none`, or the formula's entry — and the phone reads one word. It
+is told on a row that has a directory and on no other, so the rule
+below holds there as well.
+
+```mermaid
+sequenceDiagram
+    participant P as Keypad phone
+    participant H as Hub
+    participant A as Host agent
+    P->>H: GET /v1/panes (Accept: text/plain, charset=latin1)
+    H->>A: list
+    A-->>H: panes, each with its directory
+    Note over H: per row: the pin on the true path,<br/>else the formula over its bytes
+    H-->>P: rows ending in …<TAB>%3<TAB><TAB>cyan
+```
 
 **A pane without a directory keeps the ink it has.** The listing gives
 `cwd` to a pane's *writers* only, and only for a directory under one of

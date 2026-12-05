@@ -7,7 +7,7 @@ feature phone, a pair of glasses, a script with `curl`. Ask for it with
 | Endpoint | One line per | Columns, tab-separated |
 |---|---|---|
 | `GET /v1/hosts` | host | name, `online` or `offline`, the flags that are on joined by `\|` (`sessions`, `close`, `preview`, `repeat`, `ask`, `mail`, `later`, `dir`, `rename`, `brief`, `keys2`) |
-| `GET /v1/panes` | pane | address, mode, command, title, kind, unread mail, talk partners joined by `\|`, alias, folder, pending (what waits under a parked pane), pane id |
+| `GET /v1/panes` | pane | address, mode, command, title, kind, unread mail, talk partners joined by `\|`, alias, folder, pending (what waits under a parked pane), pane id, when its harness last ended a turn (`done_at`), the directory's colour by name |
 | `GET /v1/panes/{address}` | row of the screen | the text, see below; the `Muxway-Pane` header names the pane that answered |
 | `GET /v1/inbox` | waiting pane, oldest first, parked last | address, kind, when, the text, choices joined by `\|`, pending, pane id |
 | `GET /v1/events` | event | seq, when, address, kind, text; then `next` and the cursor |
@@ -24,7 +24,13 @@ The details and the examples are in the [protocol](../protocol/v1.md).
   command, title, pending attention, unread mail, talk partners, alias,
   the folder the pane works in (for a writer, under a preview root),
   for a parked pane what waits underneath, so the row can say `zz · !`,
-  and last the pane's id, `%<digits>`, what a client knows the pane by.
+  the pane's id, `%<digits>`, what a client knows the pane by, when its
+  harness last ended a turn (empty until one did, and again once it
+  works), and last the colour of its directory by name (`cyan`, `none`,
+  empty without a directory): the owner's pin, else the formula's. The
+  hub says the colour here, because the folder column is rewritten for
+  the client's charset and the [formula](colours.md) runs over the
+  path's own bytes; a text client hashes nothing and reads no map.
   Columns were added at the end over time, so a client reads the ones it
   knows and ignores the rest; that holds for every text-mode row, the
   hosts' too.
@@ -57,7 +63,7 @@ sequenceDiagram
     participant H as Hub
     participant A as Host agent
     P->>H: GET /v1/panes, Accept text/plain
-    H-->>P: rows ending in …<TAB>pending<TAB>%3
+    H-->>P: rows ending in …<TAB>pending<TAB>%3<TAB>done_at<TAB>colour
     P->>P: holds the pane as host + %3, at work/0.1
     Note over A: work/0.0 closes, the host renumbers: %3 is now work/0.0
     P->>H: GET /v1/panes/host/work/0.1, If-None-Match

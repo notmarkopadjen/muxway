@@ -33,12 +33,21 @@ func (e *env) paneIDAt(tok, address string) string {
 
 var paneIDCol = regexp.MustCompile(`^%[0-9]+$`)
 
-// lastColumns is the last column of every row of a text listing.
-func lastColumns(body string) []string {
+// idColumns is the pane id column of every row of a text listing: the
+// last one in the inbox, the eleventh in the pane listing, which goes on
+// with the turn's end and the colour.
+func idColumns(path, body string) []string {
 	var out []string
 	for _, line := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
 		f := strings.Split(line, "\t")
-		out = append(out, f[len(f)-1])
+		at := len(f) - 1
+		if path == "/v1/panes" {
+			if len(f) != 13 {
+				return append(out, "not thirteen columns: "+line)
+			}
+			at = 10
+		}
+		out = append(out, f[at])
 	}
 	return out
 }
@@ -60,13 +69,13 @@ func TestSec223_TextRowsEndInTheIdOfAPaneTheTokenReads(t *testing.T) {
 	for _, path := range []string{"/v1/panes", "/v1/inbox"} {
 		r := e.getText(alice, path)
 		expect(t, r, http.StatusOK, path)
-		cols := lastColumns(r.body)
+		cols := idColumns(path, r.body)
 		if (path == "/v1/panes" && len(cols) != 2) || (path == "/v1/inbox" && len(cols) != 1) {
 			t.Fatalf("%s for alice: %q", path, r.body)
 		}
 		for _, c := range cols {
 			if !paneIDCol.MatchString(c) {
-				t.Fatalf("%s: a row ends in %q, not a pane id: %q", path, c, r.body)
+				t.Fatalf("%s: the id column is %q, not a pane id: %q", path, c, r.body)
 			}
 		}
 		// Bob's pane is a stranger to alice: its row is not there. Its id may coincide with one of
@@ -77,16 +86,16 @@ func TestSec223_TextRowsEndInTheIdOfAPaneTheTokenReads(t *testing.T) {
 	}
 	// The full token sees bob's row, with bob's id.
 	r := e.getText(full, "/v1/panes")
-	if !strings.Contains(r.body, "bob-desktop/work/0.0\t") || !strings.Contains(r.body, "\t"+bobID+"\n") {
+	if !strings.Contains(r.body, "bob-desktop/work/0.0\t") || !strings.Contains(r.body, "\t"+bobID+"\t") {
 		t.Fatalf("full listing: %q", r.body)
 	}
-	for _, c := range lastColumns(r.body) {
+	for _, c := range idColumns("/v1/panes", r.body) {
 		if !paneIDCol.MatchString(c) {
-			t.Fatalf("full listing: a row ends in %q: %q", c, r.body)
+			t.Fatalf("full listing: the id column is %q: %q", c, r.body)
 		}
 	}
 	r = e.getText(full, "/v1/inbox")
-	if cols := lastColumns(r.body); len(cols) != 2 || !paneIDCol.MatchString(cols[0]) || !paneIDCol.MatchString(cols[1]) {
+	if cols := idColumns("/v1/inbox", r.body); len(cols) != 2 || !paneIDCol.MatchString(cols[0]) || !paneIDCol.MatchString(cols[1]) {
 		t.Fatalf("full inbox: %q", r.body)
 	}
 }

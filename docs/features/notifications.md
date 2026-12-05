@@ -315,7 +315,8 @@ tile back less than the rest while another one waits. The time is the
 agent's own clock; nothing a client sends sets or clears it. A harness
 that exits without a hook leaves the mark on its pane, where a client
 shows it only while a harness is named there: a new session at its
-prompt is the owner's move as well.
+prompt is the owner's move as well. Text mode carries it as the
+listing's `done_at` column, for the keypad phone's list.
 
 Security: the field rides the listing, so a token gets it for the panes
 it may read and no other; it holds a time and none of the notice's

@@ -86,3 +86,39 @@ func TestSetColoursRevision(t *testing.T) {
 		t.Fatalf("after a restart: %+v", c)
 	}
 }
+
+func TestTextColour(t *testing.T) {
+	pins := map[string]string{
+		"/home/alice/src/app": "mint",
+		"/home/alice/tmp":     colour.None,
+		"/home/alice/odd":     "crimson",
+		"/srv/www/":           "pink",
+	}
+	for _, c := range []struct{ cwd, want string }{
+		// No directory, no colour.
+		{"", ""},
+		// The guideline's worked examples, unpinned.
+		{"/home/alice/src/muxway", "cyan"},
+		{"/home/alice/src/muxway/web", "violet"},
+		{"/home/alice", "azure"},
+		{"/", "lime"},
+		{"/home/bob/notes", "blue"},
+		// A pin, and none.
+		{"/home/alice/src/app", "mint"},
+		{"/home/alice/tmp", colour.None},
+		// The pin is found under the normalised path, then as it stands,
+		// as web/src/term/colour.ts finds it.
+		{"/home/alice/src/app/", "mint"},
+		{"/srv/www/", "pink"},
+		{"/srv/www", "tan"},
+		// A stored name that is not of the table is no pin: the formula.
+		{"/home/alice/odd", colour.Of("/home/alice/odd")},
+	} {
+		if got := textColour(c.cwd, pins); got != c.want {
+			t.Errorf("textColour(%q) = %q, want %q", c.cwd, got, c.want)
+		}
+	}
+	if got := textColour("/home/alice/src/app", nil); got != "green" {
+		t.Errorf("without a map: %q", got)
+	}
+}
