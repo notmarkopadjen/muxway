@@ -27,6 +27,23 @@ test('98 new pane: + pane splits the window and opens the new pane; + on a selec
   page,
   request,
 }, info) => {
+  // What the empty tile holds the moment it is put into the page: a key
+  // pressed right after `+` is only the tile's when its rows are there
+  // from the first paint (#436).
+  await page.addInitScript(() => {
+    const w = window as unknown as { emptyFirst: number[] };
+    w.emptyFirst = [];
+    new MutationObserver((ms) => {
+      for (const m of ms)
+        for (const n of m.addedNodes) {
+          if (!(n instanceof Element)) continue;
+          const t = n.matches('[data-testid="empty-tile"]')
+            ? n
+            : n.querySelector('[data-testid="empty-tile"]');
+          if (t) w.emptyFirst.push(t.querySelectorAll('.mx-empty-row').length);
+        }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await signIn(page);
   await settled(page);
   const row = page.locator(`[data-testid="new-pane"][data-window="${HOST}/work/0"]`);
@@ -82,6 +99,9 @@ test('98 new pane: + pane splits the window and opens the new pane; + on a selec
   // pane being split stands.
   await page.keyboard.press('+');
   await expect(page.getByTestId('empty-tile')).toBeVisible();
+  expect(
+    await page.evaluate(() => (window as unknown as { emptyFirst: number[] }).emptyFirst),
+  ).not.toContain(0);
   const [res2] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',
