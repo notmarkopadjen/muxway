@@ -240,3 +240,10 @@ what each CLI hands its hook and that the output reaches the model.
 what tests 262 to 264 run.
 
 ## Test run
+
+Tests 262 to 264 (Go, end to end) and the unit tests passed on their
+own in the main environment, with the end-to-end tests 247 to 252 and
+those around hooks and notifications. The whole suite passed in the
+`e2e` workflow on pull request #442, at commit `074c708`
+([run 47532661337](https://github.com/notmarkopadjen/muxway/actions/runs/47532661337)),
+and is recorded as a test run on main after the merge.
