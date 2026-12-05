@@ -520,7 +520,7 @@ export function WindowPage() {
     if (!src) return;
     const h = (hosts.data ?? []).find((x) => x.name === src.host && x.hub === src.hub);
     if (asks(whereTo({ panes: stripPanes, source: src, host: h }), h)) {
-      openingEmpty(src, `/w/${host}/${session}/${win}`);
+      openingEmpty(src, `/w/${host}/${session}/${win}`, stripPanes, h);
       void navigate({ to: '/p/$', params: { _splat: src.address } });
       return;
     }

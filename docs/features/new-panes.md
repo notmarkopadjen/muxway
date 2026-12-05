@@ -14,7 +14,9 @@ where you may type in the pane list (`+` on a selected row) — puts an
 others, or the focused tile's place when eight are open. Nothing runs
 in it and nothing is made on the host yet. From the pane list and the
 window view, which have no tile, the pane view opens with the empty
-tile alone.
+tile alone, and the tile has its rows from what that page already
+listed: `+` and a row's number typed as one start the pane, with no
+wait for the pane view's own listing.
 
 **Where it starts.** The tile asks, in its middle:
 
