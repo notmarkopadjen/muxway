@@ -75,8 +75,8 @@ func another(path string) string {
 	return "mint"
 }
 
-// 262
-func TestSec262_AReadersTextRowTellsNoColourAndNoPin(t *testing.T) {
+// 265
+func TestSec265_AReadersTextRowTellsNoColourAndNoPin(t *testing.T) {
 	e, ts, a, docs := textColsEnv(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	reader := e.token("reader", []string{host + "/*"}, nil)
@@ -119,8 +119,8 @@ func TestSec262_AReadersTextRowTellsNoColourAndNoPin(t *testing.T) {
 	}
 }
 
-// 263
-func TestSec263_AShareCarriesNeitherColumn(t *testing.T) {
+// 266
+func TestSec266_AShareCarriesNeitherColumn(t *testing.T) {
 	e, _, _, docs := textColsEnv(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	e.pin(full, docs, another(docs))
@@ -143,8 +143,8 @@ func TestSec263_AShareCarriesNeitherColumn(t *testing.T) {
 	}
 }
 
-// 264
-func TestSec264_TheColourIsThePathsOwnWhateverTheCharset(t *testing.T) {
+// 267
+func TestSec267_TheColourIsThePathsOwnWhateverTheCharset(t *testing.T) {
 	e, ts, _, docs := textColsEnv(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	dir := filepath.Join(filepath.Dir(docs), "bücher")
@@ -185,8 +185,8 @@ func TestSec264_TheColourIsThePathsOwnWhateverTheCharset(t *testing.T) {
 	}
 }
 
-// 265
-func TestFlow265_TheTextRowSaysWhenATurnEnded(t *testing.T) {
+// 268
+func TestFlow268_TheTextRowSaysWhenATurnEnded(t *testing.T) {
 	e, ts, a, _ := textColsEnv(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	id := paneIDOf(ts, "work:0.0")
@@ -209,8 +209,8 @@ func TestFlow265_TheTextRowSaysWhenATurnEnded(t *testing.T) {
 	waitFor(t, "working again", func() bool { return e.textRow(full, shell0)[11] == "" })
 }
 
-// 266
-func TestFlow266_TheTextRowSaysTheDirectorysColour(t *testing.T) {
+// 269
+func TestFlow269_TheTextRowSaysTheDirectorysColour(t *testing.T) {
 	e, ts, _, docs := textColsEnv(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	waitFor(t, "the colour", func() bool { return e.textRow(full, shell0)[12] != "" })
@@ -225,8 +225,8 @@ func TestFlow266_TheTextRowSaysTheDirectorysColour(t *testing.T) {
 	})
 }
 
-// 267
-func TestFlow267_APinNoneAndThePinGone(t *testing.T) {
+// 270
+func TestFlow270_APinNoneAndThePinGone(t *testing.T) {
 	e, _, _, docs := textColsEnv(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	waitFor(t, "the colour", func() bool { return e.textRow(full, shell0)[12] == colour.Of(docs) })
