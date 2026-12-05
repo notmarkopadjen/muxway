@@ -15,7 +15,7 @@ the CLI's own prompt hook, the one muxway installs for the
 
 **On the client.** The small clients have a setting, *brief answers*,
 on by default (see [the guideline](../ui-guideline.md), §1.6). With it
-on, a text sent to a pane that runs Claude Code, on a host that lists
+on, a text sent to a pane that runs an AI CLI, on a host that lists
 `brief`, carries `"brief": true`:
 
 ```http
@@ -29,10 +29,14 @@ Content-Type: application/json
 Any client may send it; the web client and the phone have no setting
 for it.
 
-**On the host.** Nothing to set up beyond the Claude Code hooks
-`muxway hooks claude-code` prints (see
-[notifications](notifications.md#hooks-for-every-harness)); hooks installed since
-[mail](mail.md) already do it. The hint is on by default. An owner who
+**On the host.** Nothing to set up beyond the hooks `muxway hooks
+<harness>` prints for the AI CLI (see
+[notifications](notifications.md#hooks-for-every-harness)). Claude
+Code's, installed since [mail](mail.md), Gemini CLI's and Copilot CLI's
+already do it; those of Codex CLI, Antigravity CLI and OpenCode have to
+be **printed and merged again**, because the hint needs something the
+earlier ones did not have (the table below says what). The hint is on
+by default. An owner who
 does not want prompts coloured this way starts the agent with
 
 ```
@@ -48,7 +52,22 @@ typed all the same.
 > answer in two or three sentences where that is enough; take the room
 > a full answer needs when one is asked for.
 
-The sentence is the agent's own and is the same on every host.
+The sentence is the agent's own and is the same on every host and for
+every AI CLI.
+
+**Which AI CLIs**, and how the sentence reaches each one's model:
+
+| AI CLI | Its hook | The prompt in the payload | What the hook prints | In the printed hooks since this |
+|---|---|---|---|---|
+| Claude Code | `UserPromptSubmit` | `prompt` | the sentence, as text | nothing new |
+| Codex CLI | `UserPromptSubmit` | `prompt` | the sentence, as text | the prompt's hook is no longer `"async"`: Codex waits for it, since what a background hook prints reaches a later request |
+| Gemini CLI | `BeforeAgent` | `prompt` | `{"hookSpecificOutput": {"hookEventName": "BeforeAgent", "additionalContext": "…"}}` | nothing new |
+| Copilot CLI | `UserPromptSubmit` | `prompt` | `{"additionalContext": "…", "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "…"}}` | nothing new |
+| Antigravity CLI | `PreInvocation` | `lastUserInput` | `{"injectSteps": [{"ephemeralMessage": "…"}]}`, and `{}` when there is no hint | the handler is `notify --from agy --kind working`, so that it reads its payload |
+| OpenCode (1.x) | the plugin's `chat.message` | the text parts the person wrote | the sentence, which the plugin adds to the message as a part marked `synthetic` | the plugin has that hook, and hands the prompt to `notify --from opencode` on stdin as `{"prompt": "…"}` |
+
+Antigravity's `PreInvocation` fires before every model call of a turn:
+the first takes the hint, the later ones ask and get none.
 
 ## How it works
 
@@ -57,7 +76,7 @@ sequenceDiagram
     participant C as Small client
     participant H as Hub
     participant A as Host agent
-    participant P as Claude Code in the pane
+    participant P as AI CLI in the pane
     participant K as Its prompt hook
     C->>H: POST /v1/panes/{address}/input {"text": "…", "brief": true}
     H->>A: input {pane, text, brief}
@@ -67,10 +86,10 @@ sequenceDiagram
     H->>A: input {pane, key}
     A->>P: Enter
     A->>A: pending += sha256(draft), draft dropped
-    P->>K: UserPromptSubmit {prompt}
+    P->>K: its prompt event, with the prompt
     K->>A: brief? {pane, sha256(prompt)}
     A-->>K: the hint, entry dropped
-    K-->>P: stdout: the hint
+    K-->>P: stdout: the hint, in this CLI's shape
     P->>P: answers, briefly where it can
 ```
 
@@ -84,18 +103,18 @@ pane it keeps, in memory only:
 
 | Input into the pane | What the agent does beside typing it |
 |---|---|
-| a text with `brief`, the pane runs Claude Code, the host takes the wish | appends it to the draft |
+| a text with `brief`, the pane runs one of the AI CLIs above, the host takes the wish | appends it to the draft |
 | a text with `brief`, anywhere else | nothing; the draft, if any, is dropped |
 | a text without `brief`, a key that is not `Enter`, a click | the draft is dropped |
 | `Enter`, with a draft | the draft is hashed into pending and dropped |
 
-When Claude Code submits a prompt it runs `muxway notify --from
-claude-code`, as for every prompt. The hook hashes the prompt **in its
+When the AI CLI submits a prompt it runs `muxway notify --from
+<harness>`, as for every prompt. The hook hashes the prompt **in its
 own process** and asks the agent, over the agent's socket, whether that
 hash is pending for its pane. On a match the agent forgets the entry
-and answers with the sentence; the hook prints it, after the pane's
-mail if there is any, and Claude Code adds it to the context of that
-prompt.
+and answers with the sentence; the hook prints it in the shape the
+table gives (for Claude Code after the pane's mail, if there is any),
+and the CLI adds it to the context of that prompt.
 
 ```mermaid
 stateDiagram-v2
@@ -109,15 +128,32 @@ stateDiagram-v2
 ```
 
 A prompt sent while Claude Code is busy waits in its queue and is
-submitted when the turn ends; its hash is still pending then.
+submitted when the turn ends; its hash is still pending then. Codex CLI
+and Antigravity CLI hand their hook such a prompt as it was sent, too.
 
 ## Limits
 
-- **Claude Code only.** The other AI CLIs get no hint yet; a text with
-  the wish is typed into their panes as any other.
-- **The hooks have to be installed.** A host whose Claude Code has no
-  muxway hooks lists `brief`, takes the wish and gives no hint; nothing
-  tells the client.
+- **The six AI CLIs of the table.** A text with the wish into a pane
+  that runs any other program is typed as any other.
+- **The hooks have to be installed**, and for Codex CLI, Antigravity
+  CLI and OpenCode they have to be the ones printed since this. A host
+  whose AI CLI has no muxway hooks, or the earlier ones, lists `brief`,
+  takes the wish and gives no hint; nothing tells the client.
+- **What was checked against the real CLI.** Claude Code, Codex CLI
+  0.166 and Antigravity CLI 1.5: a typed line, a pasted block and a
+  prompt sent while the CLI was busy reach the hook as sent, and the
+  answer is shorter. Gemini CLI, Copilot CLI and OpenCode are built from
+  their documentation and source and tested on payloads shaped as those
+  describe. Copilot CLI's documentation contradicts its release notes
+  on whether a prompt hook's context reaches the model (they say it
+  does since 1.0.65); the hook prints both shapes it names.
+- **Gemini CLI: a prompt with an `@file`, and prompts that waited.**
+  Its hook is handed the prompt with the file's contents in it, and the
+  prompts that waited behind a turn joined into one; neither is the
+  text that was sent, so neither gets a hint.
+- **OpenCode 2** has a new plugin interface and, by its migration
+  guide, does not run the plugin muxway prints: no hint there, and no
+  notification either, until muxway prints a plugin for it.
 - **An edited prompt gets no hint**: one that was changed in the pane
   after it was sent, or typed on top of text that was already in the
   box. Only a prompt that is submitted as it was sent is matched.
@@ -153,7 +189,17 @@ submitted when the turn ends; its hash is still pending then.
   byte count, on the host and on the hub; the agent logs `brief hint
   given` with the pane. The prompt, the draft, the hash and the sentence
   are in no log.
-- **The hook's power.** The prompt hook already hands a session its
-  mail; it now also hands it one fixed sentence. It decides nothing:
-  it cannot block a prompt, allow a tool or answer a question.
+- **The hook's power.** Claude Code's prompt hook already hands a
+  session its mail; every prompt hook now also hands its session one
+  fixed sentence. It decides nothing: it cannot block a prompt, allow a
+  tool or answer a question. Where the CLI reads JSON, the hook prints
+  an object built from the constant alone: no field of the payload, and
+  no word of the prompt, is copied into it.
+- **A hook the CLI waits for.** Codex CLI waits for its prompt hook
+  since this, as Claude Code, Gemini CLI, Copilot CLI and Antigravity
+  CLI always did. The hook asks a local socket and is given ten seconds
+  by the printed configuration; with no agent it fails at once.
+- **OpenCode's plugin** hands the prompt to `muxway notify` on stdin,
+  never as an argument, so it is in no process list; the command hashes
+  it and sends the agent the hash.
 - **The host's say.** `--no-brief` refuses the wish for the whole host.

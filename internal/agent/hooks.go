@@ -27,8 +27,9 @@ func KnownHarness(name string) bool {
 	return false
 }
 
-// SelfKinded harnesses have no hook payload worth reading: their printed
-// configuration names the kind in the command itself.
+// SelfKinded harnesses have no hook payload that names what happened:
+// their printed configuration names the kind in the command itself. The
+// payload is read for the prompt alone (HookPrompt).
 func SelfKinded(harness string) bool { return harness == "opencode" || harness == "agy" }
 
 // ParseHook reads one harness's hook payload. ok is false for events that
@@ -155,13 +156,19 @@ func indent(v any) []byte {
 }
 
 // codexHooks: ~/.codex/hooks.json, event → matcher group → handlers,
-// timeout in seconds, async so Codex never waits.
+// timeout in seconds, async so Codex never waits. The prompt's hook is
+// the one it waits for: what a background hook prints reaches a later
+// request, and the hint for a brief answer belongs to this prompt.
 func codexHooks(command string) []byte {
-	group := []map[string]any{{"hooks": []map[string]any{{
-		"type": "command", "command": command, "timeout": 10, "async": true,
-	}}}}
+	group := func(async bool) []map[string]any {
+		h := map[string]any{"type": "command", "command": command, "timeout": 10}
+		if async {
+			h["async"] = true
+		}
+		return []map[string]any{{"hooks": []map[string]any{h}}}
+	}
 	return indent(map[string]any{"hooks": map[string]any{
-		"UserPromptSubmit": group, "PermissionRequest": group, "Stop": group, "SessionEnd": group,
+		"UserPromptSubmit": group(false), "PermissionRequest": group(true), "Stop": group(true), "SessionEnd": group(true),
 	}})
 }
 
@@ -190,24 +197,34 @@ func copilotHooks(command string) []byte {
 // the event, so each handler carries its kind. PreInvocation fires
 // before every model call (working, again and again, which is fine) and
 // Stop when the turn ends; a permission has no event, the watcher sees it.
+// The PreInvocation handler says where its payload is from: it carries
+// the prompt, which may have been sent with the wish for a brief answer.
 func agyHooks(command string) []byte {
-	handler := func(kind string) []map[string]any {
-		return []map[string]any{{"type": "command", "command": command + " --kind " + kind, "timeout": 10}}
+	handler := func(args string) []map[string]any {
+		return []map[string]any{{"type": "command", "command": command + args, "timeout": 10}}
 	}
 	return indent(map[string]any{"muxway": map[string]any{
-		"PreInvocation": handler(wire.KindWorking),
-		"Stop":          handler(wire.KindDone),
+		"PreInvocation": handler(" --from agy --kind " + wire.KindWorking),
+		"Stop":          handler(" --kind " + wire.KindDone),
 	}})
 }
 
 // opencodePlugin: a plugin for ~/.config/opencode/plugins/ that calls
 // notify itself, kind by kind; command here is the bare notify command.
+// Its chat.message hook runs before a prompt reaches the model: it asks
+// notify, with the prompt on stdin and in no argument, whether the
+// prompt was sent with the wish for a brief answer, and adds the host's
+// sentence to that message as a part the person did not write.
 func opencodePlugin(command string) []byte {
 	return []byte(`// muxway: tell the hub what OpenCode in this pane is up to.
 // Printed by "muxway hooks opencode"; $TMUX_PANE names the pane.
 export const MuxwayPlugin = async ({ $ }) => {
   const notify = (kind, text = "") =>
     $` + "`" + command + ` --kind ${kind} --text ${text}` + "`" + `.quiet().nothrow();
+  const brief = async (prompt) => {
+    const stdin = new Response(JSON.stringify({ prompt }));
+    return (await $` + "`" + command + ` --from opencode < ${stdin}` + "`" + `.quiet().nothrow().text()).trim();
+  };
   return {
     event: async ({ event }) => {
       switch (event.type) {
@@ -220,6 +237,26 @@ export const MuxwayPlugin = async ({ $ }) => {
         case "message.updated":
           if (event.properties?.info?.role === "user") await notify("working");
           break;
+      }
+    },
+    "chat.message": async (_input, output) => {
+      try {
+        const typed = output.parts.filter((p) => p.type === "text" && !p.synthetic && !p.ignored);
+        const prompt = typed.map((p) => p.text).join("");
+        if (!prompt.trim()) return;
+        const hint = await brief(prompt);
+        if (!hint) return;
+        const last = output.parts[output.parts.length - 1];
+        output.parts.push({
+          id: last.id + "0",
+          sessionID: last.sessionID,
+          messageID: last.messageID,
+          type: "text",
+          text: hint,
+          synthetic: true,
+        });
+      } catch {
+        // a prompt is never held up by its hint
       }
     },
   };
