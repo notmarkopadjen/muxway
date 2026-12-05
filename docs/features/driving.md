@@ -23,6 +23,7 @@ muxway client connect --hub https://hub.example.com --token-file ./tok   # once
 muxway client panes                      # every pane the token may read
 muxway client inbox                      # what waits for its owner, oldest first
 muxway client read alice-laptop/work/0.0 --lines 50
+muxway client last alice-laptop/work/0.0        # what its AI CLI said last; --sentence, --lines N
 muxway client send alice-laptop/work/0.0 "make test" --enter
 muxway client key alice-laptop/work/0.0 C-c
 muxway client answer alice-laptop/work/0.0 yes
@@ -52,6 +53,8 @@ it, for a one-off or a service. The token is never printed.
 
 Output is the hub's text mode for people (`panes`, `inbox`, `read`,
 `events`), one line per thing; `--json` prints the hub's JSON as it is.
+`last` prints the answer and says on stderr whether it is the AI CLI's
+own or the screen's last lines, so a pipe gets the text alone.
 `wait` prints `<address><TAB><kind><TAB><text>[<TAB><choices joined by |>]`
 for the first pane that needs its owner, what already waits in the inbox
 first, then the event feed, and exits 2 when the time runs out. A
@@ -69,7 +72,7 @@ panes, and `talk` prints that record; see [talk](talk.md) and
 
 ## `muxway mcp`
 
-The same operations, twelve tools, as [MCP](https://modelcontextprotocol.io) tools
+The same operations, thirteen tools, as [MCP](https://modelcontextprotocol.io) tools
 over stdio, for an AI agent's MCP configuration:
 
 ```sh
@@ -91,6 +94,7 @@ claude mcp add muxway -- muxway mcp            # Claude Code
 | `talk` | what panes said to panes lately: who, to whom, the kind and the text |
 | `mail` | leave a message for a pane's process, never typed (`address`, `text`) |
 | `mailbox` | the mail a pane holds, read and unread (`address`) |
+| `last` | what a pane's AI CLI said last, or its screen's last lines where the host keeps no answers (`address`, `part`: `all`, `sentence` or `lines`, `lines`); see [the last answer](last-answer.md) |
 | `my_mail` | the unread mail for the pane this server runs in, then marked read; `timeout_seconds` waits for one |
 
 Newline-delimited JSON-RPC 2.0, protocol `2025-06-18`, `initialize`,
