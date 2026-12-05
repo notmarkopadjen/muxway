@@ -301,6 +301,8 @@ type hostView struct {
 	Starters []string `json:"starters,omitempty"`
 	Later    bool     `json:"later,omitempty"`
 	Rename   bool     `json:"rename,omitempty"`
+	// Brief says an input's text may carry the wish for a brief answer.
+	Brief bool `json:"brief,omitempty"`
 }
 
 // hostViews lists the hosts the token may read with what each agent takes.
@@ -322,6 +324,7 @@ func (h *Hub) hostViews(r *http.Request, t Principal) []hostView {
 			v.Start, v.Starters = a.starters(r.Context())
 			v.Later = a.parks(r.Context())
 			v.Rename = a.renames(r.Context())
+			v.Brief = a.briefs(r.Context())
 		}
 		out = append(out, v)
 	}
@@ -780,6 +783,10 @@ func (h *Hub) handleInput(w http.ResponseWriter, r *http.Request, t Principal) {
 		// window back to the size this client is showing it at, so the
 		// host has to know which client typed.
 		Client string `json:"client,omitempty"`
+		// Brief: the answer to this text will be read on a small
+		// screen. A wish, and one boolean: the words of the hint are
+		// the host's own.
+		Brief *bool `json:"brief"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
 	dec.DisallowUnknownFields()
@@ -825,6 +832,12 @@ func (h *Hub) handleInput(w http.ResponseWriter, r *http.Request, t Principal) {
 		fail(w, http.StatusBadRequest, "bad_input")
 		return
 	}
+	// A brief answer is wished for with a text, never with a key or a click.
+	if in.Brief != nil && in.Text == nil {
+		fail(w, http.StatusBadRequest, "bad_input")
+		return
+	}
+	brief := in.Brief != nil && *in.Brief
 	// With read=1 the answer carries the screen, as a read of the pane
 	// with these parameters would give it; a bad one is refused before
 	// anything is typed.
@@ -881,7 +894,7 @@ func (h *Hub) handleInput(w http.ResponseWriter, r *http.Request, t Principal) {
 			client = c
 		}
 	}
-	req := wire.Request{Op: wire.OpInput, Actor: t.ID, ActorName: t.Name, Client: client, Pane: p.PaneID, Text: in.Text, Key: in.Key, Count: count, Mouse: in.Mouse}
+	req := wire.Request{Op: wire.OpInput, Actor: t.ID, ActorName: t.Name, Client: client, Pane: p.PaneID, Text: in.Text, Key: in.Key, Count: count, Mouse: in.Mouse, Brief: brief}
 	// The screen goes back only to a token that may read the pane: a
 	// write grant alone gets 204, as without read.
 	if read && t.canRead(host, p) {
@@ -902,6 +915,9 @@ func (h *Hub) handleInput(w http.ResponseWriter, r *http.Request, t Principal) {
 	switch {
 	case in.Text != nil:
 		attrs = append(attrs, "text_bytes", len(*in.Text))
+		if brief {
+			attrs = append(attrs, "brief", true)
+		}
 	case in.Mouse != nil:
 		attrs = append(attrs, "mouse", in.Mouse.Button)
 	case count > 1:

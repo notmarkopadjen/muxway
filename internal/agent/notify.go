@@ -39,6 +39,9 @@ type NotifyRequest struct {
 	Mail   string `json:"mail,omitempty"`
 	How    string `json:"how,omitempty"`
 	MailID uint64 `json:"mail_id,omitempty"`
+	// Brief is a prompt hook's question: was the prompt with this sum
+	// (BriefSum) sent to the pane with the wish for a brief answer?
+	Brief string `json:"brief,omitempty"`
 }
 
 type notifyResponse struct {
@@ -46,6 +49,8 @@ type notifyResponse struct {
 	Error  string      `json:"error,omitempty"`
 	Answer string      `json:"answer,omitempty"`
 	Mail   []wire.Mail `json:"mail,omitempty"`
+	// Text, to a hook's question about a brief answer, is the hint.
+	Text string `json:"text,omitempty"`
 }
 
 // How an ask ends without an answer, as the asking command sees it.
@@ -94,6 +99,10 @@ func (a *Agent) serveOne(ctx context.Context, c net.Conn) {
 		a.serveMail(ctx, c, req)
 		return
 	}
+	if req.Brief != "" {
+		json.NewEncoder(c).Encode(a.serveBrief(req))
+		return
+	}
 	if !req.Ask {
 		resp := notifyResponse{OK: true}
 		if code := a.Notify(ctx, req, sourceHook); code != "" {
@@ -131,6 +140,20 @@ func (a *Agent) serveOne(ctx context.Context, c net.Conn) {
 	}
 	c.SetDeadline(time.Now().Add(10 * time.Second))
 	json.NewEncoder(c).Encode(resp)
+}
+
+// serveBrief answers a prompt hook: the hint, once, for a prompt that
+// was sent to the pane with the wish for a brief answer. The log names
+// the pane, never the prompt or its sum.
+func (a *Agent) serveBrief(req NotifyRequest) notifyResponse {
+	if !paneID.MatchString(req.Pane) || !briefSum.MatchString(req.Brief) {
+		return notifyResponse{Error: wire.ErrBadInput}
+	}
+	if a.cfg.NoBrief || !a.brief.take(req.Pane, req.Brief, time.Now()) {
+		return notifyResponse{OK: true}
+	}
+	a.log.Info("brief hint given", "pane", req.Pane)
+	return notifyResponse{OK: true, Text: BriefHint}
 }
 
 // serveMail answers a process's mailbox request over its socket.
@@ -400,6 +423,14 @@ func Exchange(dir string, req NotifyRequest) (string, error) {
 func ExchangeMail(dir string, req NotifyRequest) ([]wire.Mail, error) {
 	resp, err := exchange(dir, req)
 	return resp.Mail, err
+}
+
+// TakeBrief asks the agent, for a prompt hook, whether the prompt was
+// sent with the wish for a brief answer; the hint when it was, "" when
+// not. Only the prompt's sum leaves the process.
+func TakeBrief(dir, pane, prompt string) (string, error) {
+	resp, err := exchange(dir, NotifyRequest{Pane: pane, Brief: BriefSum(prompt)})
+	return resp.Text, err
 }
 
 func exchange(dir string, req NotifyRequest) (notifyResponse, error) {

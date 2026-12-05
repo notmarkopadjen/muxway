@@ -149,15 +149,15 @@ host, person, service or secret in code, docs or screenshots.
 
 | # | Test | Kind | Expected |
 |---|------|------|----------|
-| 246 | A move needs the grant on every pane: `move: true` with another shape from a token that writes one pane | e2e-security | `403 read_only`, panes where they were |
-| 247 | A sized layout of another shape without `move`, from the same token | e2e-security | `200`, `layout_dropped`, window sized, no pane moved, no address changed |
-| 248 | `move` without a layout, with pane scope, with a release | e2e-security | `400 bad_parameter` each |
-| 249 | A hub that sends `arrange` unset with an arrangement alone of another shape (the agent alone) | e2e-security | `read_only`, as test 55 has it for the other cases |
-| 250 | The audit lines of both carry `move` and `layout_dropped`, and no layout string | e2e-security | present, booleans only |
-| 251 | The race itself: arrange a column, then a sized row layout without `move` | e2e | the window stays a column, sized as asked, `layout_dropped` |
-| 252 | The same with `move: true` | e2e | the window is a row, `panes` lists the new addresses |
-| 253 | A sized layout of the window's own shape, without `move` | e2e | proportions taken, no `layout_dropped` |
-| 254 | `hosts[].move` is listed; a host whose agent does not say it keeps the old rule | e2e | flag present; old rule by a fake agent without it |
+| 253 | A move needs the grant on every pane: `move: true` with another shape from a token that writes one pane | e2e-security | `403 read_only`, panes where they were |
+| 254 | A sized layout of another shape without `move`, from the same token | e2e-security | `200`, `layout_dropped`, window sized, no pane moved, no address changed |
+| 255 | `move` without a layout, with pane scope, with a release | e2e-security | `400 bad_parameter` each |
+| 256 | A hub that sends `arrange` unset with an arrangement alone of another shape (the agent alone) | e2e-security | `read_only`, as test 55 has it for the other cases |
+| 257 | The audit lines of both carry `move` and `layout_dropped`, and no layout string | e2e-security | present, booleans only |
+| 258 | The race itself: arrange a column, then a sized row layout without `move` | e2e | the window stays a column, sized as asked, `layout_dropped` |
+| 259 | The same with `move: true` | e2e | the window is a row, `panes` lists the new addresses |
+| 260 | A sized layout of the window's own shape, without `move` | e2e | proportions taken, no `layout_dropped` |
+| 261 | `hosts[].move` is listed; a host whose agent does not say it keeps the old rule | e2e | flag present; old rule by a fake agent without it |
 | — | 123, 124, 55 and the fit tests 56–59, 170–180 | e2e | pass unchanged |
 | — | Spec 62: `l` and `▦` with a stale fit sent by hand between them | UI | host and page stay a column; screenshot `62-arranged` |
 | — | Specs of the pane view's window fit (122 and the #352 ones) | UI | pass: the tiles still lay the window out |
@@ -178,9 +178,9 @@ host, person, service or secret in code, docs or screenshots.
 
 1. Protocol: the field, the answer, the flag, the diagram.
 2. Wire and agent: the flag, the drop, `layout_dropped`, the audit
-   line; tests 249, 251–253.
+   line; tests 256, 258–260.
 3. Hub: `move`, the grant check where it is asked, the old rule for a
-   host without the flag, `hosts[].move`; tests 246–248, 250, 254.
+   host without the flag, `hosts[].move`; tests 253–255, 257, 261.
 4. Web client: `move` from the pane view's window fit, the window
    view's re-read on `layout_dropped`; vitest; `make web`.
 5. Spec 62's stale fit; the touched specs.
@@ -197,7 +197,7 @@ host, person, service or secret in code, docs or screenshots.
 
 Deviations:
 
-- **Test 254's second half is a unit test.** What the hub does for a
+- **Test 261's second half is a unit test.** What the hub does for a
   host whose agent does not list `move` is decided in one function
   (`mayArrange`), tested in `internal/hub/arrange_test.go` with every
   case. An end-to-end test would need a stand-in for an older agent,
@@ -234,4 +234,4 @@ logs, screenshots and traces in its artifacts.
   nothing between the two keys is a resize. It is #436.
 - Second attempt, the same commit: passed.
 
-Tests 246–254 and spec 62 with the stale fit passed in both.
+Tests 253–261 and spec 62 with the stale fit passed in both.

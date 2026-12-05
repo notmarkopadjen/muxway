@@ -39,8 +39,8 @@ func paneOrder(ts *tmuxServer) string {
 	return strings.Join(ids, " ")
 }
 
-// 246
-func TestSec246_AMoveNeedsWriteOnEveryPane(t *testing.T) {
+// 253
+func TestSec253_AMoveNeedsWriteOnEveryPane(t *testing.T) {
 	e, ts := arrangeEnv(t, true)
 	a, b, c := paneIDOf(ts, "work:0.0"), paneIDOf(ts, "work:0.1"), paneIDOf(ts, "work:0.2")
 	one := e.token("one-pane", []string{"*"}, []string{shell0})
@@ -54,8 +54,8 @@ func TestSec246_AMoveNeedsWriteOnEveryPane(t *testing.T) {
 	}
 }
 
-// 247
-func TestSec247_AFitOfAnotherShapeMovesNothing(t *testing.T) {
+// 254
+func TestSec254_AFitOfAnotherShapeMovesNothing(t *testing.T) {
 	e, ts := arrangeEnv(t, true)
 	a, b, c := paneIDOf(ts, "work:0.0"), paneIDOf(ts, "work:0.1"), paneIDOf(ts, "work:0.2")
 	one := e.token("one-pane", []string{"*"}, []string{shell0})
@@ -83,8 +83,8 @@ func TestSec247_AFitOfAnotherShapeMovesNothing(t *testing.T) {
 	}
 }
 
-// 248
-func TestSec248_MoveGoesWithAWindowLayoutOnly(t *testing.T) {
+// 255
+func TestSec255_MoveGoesWithAWindowLayoutOnly(t *testing.T) {
 	e, ts := arrangeEnv(t, true)
 	full := e.token("browser", []string{"*"}, []string{"*"})
 	before := ts.layout("work:0")
@@ -102,8 +102,8 @@ func TestSec248_MoveGoesWithAWindowLayoutOnly(t *testing.T) {
 	}
 }
 
-// 249
-func TestSec249_TheAgentMovesNothingWithoutTheHubsWord(t *testing.T) {
+// 256
+func TestSec256_TheAgentMovesNothingWithoutTheHubsWord(t *testing.T) {
 	e := newEnv(t)
 	ts := newTmux(t)
 	ts.split("work:0.0")
@@ -170,8 +170,8 @@ func TestSec249_TheAgentMovesNothingWithoutTheHubsWord(t *testing.T) {
 	}
 }
 
-// 250
-func TestSec250_TheAuditSaysMoveAndDroppedAndNoLayout(t *testing.T) {
+// 257
+func TestSec257_TheAuditSaysMoveAndDroppedAndNoLayout(t *testing.T) {
 	e, ts := arrangeEnv(t, true)
 	a, b, c := paneIDOf(ts, "work:0.0"), paneIDOf(ts, "work:0.1"), paneIDOf(ts, "work:0.2")
 	full := e.token("browser", []string{"*"}, []string{"*"})
@@ -194,8 +194,8 @@ func TestSec250_TheAuditSaysMoveAndDroppedAndNoLayout(t *testing.T) {
 	}
 }
 
-// 251: the race of #419, in the order that turned the window back.
-func TestFlow251_AStaleFitDoesNotTurnTheWindowBack(t *testing.T) {
+// 258: the race of #419, in the order that turned the window back.
+func TestFlow258_AStaleFitDoesNotTurnTheWindowBack(t *testing.T) {
 	e, ts := arrangeEnv(t, true)
 	a, b, c := paneIDOf(ts, "work:0.0"), paneIDOf(ts, "work:0.1"), paneIDOf(ts, "work:0.2")
 	full := e.token("browser", []string{"*"}, []string{"*"})
@@ -221,8 +221,8 @@ func TestFlow251_AStaleFitDoesNotTurnTheWindowBack(t *testing.T) {
 	}
 }
 
-// 252
-func TestFlow252_AFitThatSaysMoveMovesPanes(t *testing.T) {
+// 259
+func TestFlow259_AFitThatSaysMoveMovesPanes(t *testing.T) {
 	e, ts := arrangeEnv(t, true)
 	a, b, c := paneIDOf(ts, "work:0.0"), paneIDOf(ts, "work:0.1"), paneIDOf(ts, "work:0.2")
 	full := e.token("browser", []string{"*"}, []string{"*"})
@@ -255,8 +255,8 @@ func TestFlow252_AFitThatSaysMoveMovesPanes(t *testing.T) {
 	}
 }
 
-// 253
-func TestFlow253_AFitOfTheWindowsShapeTakesItsProportions(t *testing.T) {
+// 260
+func TestFlow260_AFitOfTheWindowsShapeTakesItsProportions(t *testing.T) {
 	e, ts := arrangeEnv(t, true)
 	a, b, c := paneIDOf(ts, "work:0.0"), paneIDOf(ts, "work:0.1"), paneIDOf(ts, "work:0.2")
 	full := e.token("browser", []string{"*"}, []string{"*"})
@@ -279,9 +279,9 @@ func TestFlow253_AFitOfTheWindowsShapeTakesItsProportions(t *testing.T) {
 	}
 }
 
-// 254: the host says a fit never moves panes there. What the hub does
+// 261: the host says a fit never moves panes there. What the hub does
 // for a host that does not say it is the hub's unit test (TestMayArrange).
-func TestFlow254_TheHostSaysAFitNeverMovesPanes(t *testing.T) {
+func TestFlow261_TheHostSaysAFitNeverMovesPanes(t *testing.T) {
 	e, _ := arrangeEnv(t, true)
 	full := e.token("browser", []string{"*"}, []string{"*"})
 	r := e.get(full, "/v1/hosts")

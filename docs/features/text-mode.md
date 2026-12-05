@@ -6,7 +6,7 @@ feature phone, a pair of glasses, a script with `curl`. Ask for it with
 
 | Endpoint | One line per | Columns, tab-separated |
 |---|---|---|
-| `GET /v1/hosts` | host | name, `online` or `offline`, the flags that are on joined by `\|` (`sessions`, `close`, `preview`, `repeat`, `ask`, `mail`, `later`, `dir`, `rename`, `keys2`) |
+| `GET /v1/hosts` | host | name, `online` or `offline`, the flags that are on joined by `\|` (`sessions`, `close`, `preview`, `repeat`, `ask`, `mail`, `later`, `dir`, `rename`, `brief`, `keys2`) |
 | `GET /v1/panes` | pane | address, mode, command, title, kind, unread mail, talk partners joined by `\|`, alias, folder, pending (what waits under a parked pane), pane id |
 | `GET /v1/panes/{address}` | row of the screen | the text, see below; the `Muxway-Pane` header names the pane that answered |
 | `GET /v1/inbox` | waiting pane, oldest first, parked last | address, kind, when, the text, choices joined by `\|`, pending, pane id |

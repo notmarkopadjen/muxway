@@ -216,6 +216,11 @@ exchange in the messages window. See
 [driving muxway](docs/features/driving.md),
 [talk](docs/features/talk.md) and [mail](docs/features/mail.md).
 
+A prompt sent from glasses, a watch or a feature phone can say that its
+answer will be read on a small screen, and Claude Code answers in a few
+sentences where that is enough; nothing is added to the prompt. See
+[brief answers](docs/features/brief-answers.md).
+
 ## The web client
 
 Served by the hub, nothing to install; and it installs as an app from
