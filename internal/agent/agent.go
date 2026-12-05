@@ -56,6 +56,8 @@ type Config struct {
 	// Watch reads the screens of panes that run a known AI harness and
 	// reports their state when no hook does.
 	Watch bool `json:"-"`
+	// NoBrief refuses the wish for a brief answer: no hint is ever given.
+	NoBrief bool `json:"-"`
 }
 
 func configPath(dir string) string { return filepath.Join(dir, "agent.json") }
@@ -202,6 +204,7 @@ type Agent struct {
 	extKeys      bool                   // tmux's extended-keys seen to, or given up on
 	mail         map[string]*mailbox    // pane id -> mail held for its process
 	replies      map[uint64]chan string // reply id -> the hub's word, for the process waiting
+	brief        briefs                 // prompts sent with the wish for a brief answer
 	nextReply    uint64
 
 	// The lanes: reads hold a permit, writes to one pane queue, ops that
@@ -430,6 +433,7 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		resp.Mailbox = true
 		resp.Later = true
 		resp.Rename = true
+		resp.Brief = !a.cfg.NoBrief
 	case wire.OpRead:
 		lines := req.Lines
 		if lines <= 0 {
@@ -491,6 +495,21 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 			a.clearAttention(ctx, p.PaneID, p.Later)
 			a.endAsk(ctx, p.PaneID, AskTyped, false)
 		}
+		// A text with the wish for a brief answer is the prompt being
+		// written; Enter submits it, and anything else typed, pressed or
+		// clicked means the box no longer holds what was sent.
+		brief := false
+		if code == "" {
+			switch {
+			case req.Text != nil && req.Brief && a.takesBrief(p):
+				brief = true
+				a.brief.typed(p.PaneID, *req.Text, time.Now())
+			case req.Key == "Enter":
+				a.brief.entered(p.PaneID, time.Now())
+			default:
+				a.brief.other(p.PaneID, time.Now())
+			}
+		}
 		// The screen once the program has echoed, so a client draws the
 		// key's echo from this answer rather than from a read of its own.
 		// A failed capture leaves the input's answer as it is.
@@ -500,7 +519,11 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 			}
 		}
 		resp.Error = code
-		a.audit(req, code)
+		if brief {
+			a.audit(req, code, "brief", true)
+		} else {
+			a.audit(req, code)
+		}
 	case wire.OpAnswer:
 		resp.Error = a.answer(ctx, req)
 		a.audit(req, resp.Error)
@@ -1375,6 +1398,17 @@ func (a *Agent) audit(req wire.Request, code string, extra ...any) {
 }
 
 // auditMade is audit with the pane a creation made.
+// takesBrief says whether a text into this pane may carry the wish for
+// a brief answer: the host takes it and the pane runs the CLI whose
+// hook hands the hint on.
+func (a *Agent) takesBrief(p tmux.Pane) bool {
+	if a.cfg.NoBrief {
+		return false
+	}
+	h := detectHarness(p.Command, p.Title)
+	return h != nil && h.name == briefHarness
+}
+
 func (a *Agent) auditMade(req wire.Request, resp wire.Response) {
 	if resp.Pane != nil {
 		a.audit(req, resp.Error, "made", resp.Pane.PaneID)

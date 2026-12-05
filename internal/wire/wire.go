@@ -55,6 +55,9 @@ type Request struct {
 	// Count, with Key, sends it that many times: 1 to MaxKeyCount.
 	Count int    `json:"count,omitempty"`
 	Mouse *Mouse `json:"mouse,omitempty"`
+	// Brief, with Text, says the answer to this prompt will be read on
+	// a small screen: the agent has the AI CLI's prompt hook say so.
+	Brief bool   `json:"brief,omitempty"`
 	Cols  int    `json:"cols,omitempty"`
 	Rows  int    `json:"rows,omitempty"`
 	Fit   string `json:"fit,omitempty"` // "auto" gives the window back to tmux
@@ -226,6 +229,9 @@ type Response struct {
 	Starters []string `json:"starters,omitempty"`
 	// Rename, with a list, says the agent names panes for writers.
 	Rename bool `json:"rename,omitempty"`
+	// Brief, with a list, says the agent takes the wish for a brief
+	// answer that an input's text may carry.
+	Brief bool `json:"brief,omitempty"`
 	// Held, with a resize, says the host could not give the pane or the
 	// window the size asked: another pane's fit shares the axis, or the
 	// floor leaves no room. An agent that does not send it leaves the

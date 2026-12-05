@@ -83,7 +83,10 @@ flowchart LR
   an agent is mail: held by the host agent in a mailbox per pane, beside
   the questions waiting for answers, read over the agent's socket or
   handed over by the harness's hooks, never typed; see
-  [features/mail.md](features/mail.md).
+  [features/mail.md](features/mail.md). A prompt sent from a small
+  client may wish for a brief answer: a flag beside the text, and the
+  host's own sentence handed to the AI CLI by its prompt hook, nothing
+  typed; see [features/brief-answers.md](features/brief-answers.md).
 
 - **Input**: text, and a fixed grammar of named keys (`keys: 2`), never
   a raw escape sequence; the web's keyboard window and the phones' key

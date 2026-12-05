@@ -92,6 +92,7 @@ muxway agent run --expose work=write   # mark the session "work" whenever it exi
 muxway agent run --preview ~/work --preview ~/notes   # files under these, previewed by writers
 muxway agent run --preview ~/work --preview-hidden    # .github and such too; never .git, .ssh, .env
 muxway agent run --watch=false         # do not read the screens of AI harnesses without hooks
+muxway agent run --no-brief            # never hint an AI CLI that a small client wants a brief answer
 ```
 
 Run it as the user who owns the tmux server, as a service (a systemd user
@@ -134,7 +135,10 @@ the agent (see [changes](changes.md)); the agent reads them with its own
 rights, so choose roots the agent's user should show. `--watch`, on by
 default, reads the visible screens of exposed panes that run a known AI
 harness and reports working, a prompt or done when no hook does (see
-[the watcher](notifications.md#the-watcher)).
+[the watcher](notifications.md#the-watcher)). A prompt a small client
+sends may wish for a brief answer, which the agent has Claude Code's
+prompt hook say in a sentence of its own; `--no-brief` refuses that for
+the host (see [brief answers](brief-answers.md)).
 
 ## Tokens
 
