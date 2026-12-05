@@ -118,16 +118,18 @@ the guideline's worked examples only.
 
 ## 6. Test plan
 
-Numbers follow main's, which ends at 264 (they were 262–267 until main took 262–264 for the brief answers of the other CLIs).
+Numbers follow main's, which ends at 272: they were 262–267 and then
+265–270, and main took those twice while this waited (the other CLIs'
+brief answers, then the last answer).
 
 | # | Test | Kind | Expected |
 |---|------|------|----------|
-| 265 | A read-only token's text rows | e2e-security | both new columns of a pane it may not write: `done_at` as the JSON gives it, colour empty; the same with the directory pinned, so a pin is not told |
-| 266 | A share's observer | e2e-security | no listing at all, as today (`401`); the share's own pane read carries neither |
-| 267 | A path with a tab, and a pin on a non-ASCII path with `charset=ascii` | e2e-security | every row has thirteen columns; the colour is the pin's, though the folded directory column no longer equals the pinned path |
-| 268 | A writer's text row after a `done` notification | e2e | `done_at` set; gone after a `working` one |
-| 269 | A writer's text rows for the guideline's worked examples | e2e | `cyan`, `violet`, `green`, `azure`, `lime`, `tan`, `blue` |
-| 270 | A pin, then `none`, then the pin removed | e2e | the pinned name, `none`, the formula's name again |
+| 273 | A read-only token's text rows | e2e-security | both new columns of a pane it may not write: `done_at` as the JSON gives it, colour empty; the same with the directory pinned, so a pin is not told |
+| 274 | A share's observer | e2e-security | no listing at all, as today (`401`); the share's own pane read carries neither |
+| 275 | A path with a tab, and a pin on a non-ASCII path with `charset=ascii` | e2e-security | every row has thirteen columns; the colour is the pin's, though the folded directory column no longer equals the pinned path |
+| 276 | A writer's text row after a `done` notification | e2e | `done_at` set; gone after a `working` one |
+| 277 | A writer's text rows for the guideline's worked examples | e2e | `cyan`, `violet`, `green`, `azure`, `lime`, `tan`, `blue` |
+| 278 | A pin, then `none`, then the pin removed | e2e | the pinned name, `none`, the formula's name again |
 | — | `textColour` | unit | empty path, pin, `none`, an unknown stored name, the trailing slash as the web client has it |
 
 No UI test: no client of this repository reads the columns.
@@ -149,8 +151,8 @@ No UI test: no client of this repository reads the columns.
 
 1. `textColour` and its unit test, matched against the web client's pin
    lookup.
-2. The two columns in `handlePanes`; tests 268–270.
-3. Tests 265–267.
+2. The two columns in `handlePanes`; tests 276–278.
+3. Tests 273–275.
 4. Docs of section 7.
 5. Local review, `make e2e`, the run recorded; one pull request closing
    #444 and #445.
@@ -172,15 +174,15 @@ Deviations:
   and the two must agree. The column is still only ever a word of the
   table, `none` or empty. The pin is looked up as the web looks it up:
   under the normalised path, then under the path as it stands.
-- **Test 267 has no path with a tab.** The hub already drops a
+- **Test 275 has no path with a tab.** The hub already drops a
   directory with a control character before any view is made
   (`internal/hub/hub.go`), so such a path never reaches the row; the
   test keeps the charset half, with a real directory named `bücher`,
   and checks thirteen columns in each of the three charsets.
-- **Test 266** checks the share's answers for the fields and the pinned
+- **Test 274** checks the share's answers for the fields and the pinned
   name, not for the path as text: the screen may show a path someone
   typed, which is the pane's content and what a share is for.
-- **Test 269** runs against the test's own temporary directory, whose
+- **Test 277** runs against the test's own temporary directory, whose
   colour it takes from the formula; the guideline's worked examples are
   in the unit test `TestTextColour`, since the suite cannot stand in
   `/home/alice`.
