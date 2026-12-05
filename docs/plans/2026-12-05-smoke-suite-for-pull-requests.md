@@ -124,9 +124,38 @@ itself checked by the runs it produces.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations and what the plan did not say:
+
+- Rows 3 and 4 of the test plan were not run by hand: the choice
+  between the list, a changed spec and every spec is a `git diff` and a
+  `grep` in `scripts/e2e.sh`, read and not exercised. The first pull
+  request that changes a spec, and the first that changes a helper,
+  show it.
+- The whole-suite path through the matrix (`all`) and the nightly
+  schedule first run on `main` after the merge.
+- The night's run is recorded like any run on `main`, so a `main` that
+  did not change gets a second issue for the same commit.
 
 ## Test run
+
+Locally, 2026-12-05, `MX_SMOKE=1 scripts/e2e.sh` in one piece: passed in
+10 min 41 s, 375 tests, 6 skipped (the six browser environments none of
+whose specs is in the list); the twelve smoke specs took 2 min 27 s.
+
+Pull request #450, at commit `98d7b62`
+([run 47568123535](https://github.com/notmarkopadjen/muxway/actions/runs/47568123535)),
+the first run in three parts, all passed:
+
+| Part | Tests | Time |
+|---|---|---|
+| security | 153 | 3.2 min |
+| flows | 228 | 4.9 min |
+| browser | 7 environments, 6 skipped | 3.5 min |
+
+The pull request's checks took 5 minutes from start to end; the whole
+suite took 34 that day.
