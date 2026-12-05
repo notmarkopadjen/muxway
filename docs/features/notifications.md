@@ -69,8 +69,11 @@ pass `--dir` to `hooks` if the agent uses another one.
 "Cleared" is a `working` notification with no text: the attention goes
 when the harness exits. Only a harness's own notice to its user travels
 as text (Claude's, Gemini's and Copilot's `message`); a prompt, a tool's
-input or a model's answer never does (Codex's `Stop` carries
-`last_assistant_message`; the event carries nothing). Copilot's hooks are
+input or a model's answer never does: the event carries nothing of it.
+Claude Code's and Codex's `Stop` carry `last_assistant_message`, which
+the hook hands to the agent beside the notification; an agent started
+with `--last-answers` keeps it for a reader of the pane, any other
+drops it (see [the last answer](last-answer.md)). Copilot's hooks are
 registered under their PascalCase names so the payload names its event.
 OpenCode has no hook command: its plugin calls `muxway notify --kind`
 itself from the events it sees; Antigravity's payload does not name its

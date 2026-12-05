@@ -29,6 +29,7 @@ answer    ADDRESS CHOICE                      answer a question with one of its 
 later     ADDRESS [--off]                     park a pane for later (its tab goes last); --off wakes it
 mail      ADDRESS TEXT                        leave a message for the pane's process; nothing is typed
 mailbox   ADDRESS [--json]                    the mail a pane holds, read and unread
+last      ADDRESS [--sentence | --lines N]    what the pane's AI CLI said last, or its screen's last lines
 wait      [ADDRESS] [--timeout D] [--json]    until a pane (or any) needs its owner; exit 2 on timeout
 events    [--follow] [--json]                 the recent events, or a feed
 talk      [--follow] [--json]                 what panes said to panes lately, or a feed
@@ -276,6 +277,52 @@ func runClient(args []string) error {
 			return err
 		}
 		fmt.Printf("mail %d\n", id)
+		return nil
+	case "last":
+		sentence := fs.Bool("sentence", false, "only its last sentence")
+		lines := fs.Int("lines", 0, "only its last N lines")
+		if err := fs.Parse(flagsOnly); err != nil {
+			return err
+		}
+		if len(pos) != 1 || *lines < 0 || (*sentence && *lines > 0) {
+			return errors.New("last ADDRESS [--sentence | --lines N] [--json]")
+		}
+		c, err := clientFor(*dir)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			raw, err := c.Do(ctx, "GET", "/v1/panes/"+pos[0]+"/last", "application/json", nil)
+			if err != nil {
+				return err
+			}
+			os.Stdout.Write(raw)
+			return nil
+		}
+		v, err := c.Last(ctx, pos[0])
+		if err != nil {
+			return err
+		}
+		// Where it comes from goes to stderr, so a pipe gets the text alone.
+		note := "from the screen: the host keeps no answer for this pane"
+		if v.Source == "hook" {
+			note = "the AI CLI's answer"
+			if v.Interim {
+				note += ", while its turn went on"
+			}
+			if v.Cut {
+				note += ", cut to its end"
+			}
+		}
+		fmt.Fprintln(os.Stderr, "muxway:", note)
+		out := v.Text
+		switch {
+		case *sentence:
+			out = client.LastSentence(out)
+		case *lines > 0:
+			out = client.LastLines(out, *lines)
+		}
+		fmt.Println(out)
 		return nil
 	case "mailbox":
 		if err := fs.Parse(flagsOnly); err != nil {

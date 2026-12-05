@@ -87,6 +87,10 @@ flowchart LR
   client may wish for a brief answer: a flag beside the text, and the
   host's own sentence handed to the AI CLI by its prompt hook, nothing
   typed; see [features/brief-answers.md](features/brief-answers.md).
+  Where a host's owner turned it on, the agent keeps what each pane's
+  AI CLI said when its turn ended, as the hook hands it over, and a
+  reader of the pane asks for it; see
+  [features/last-answer.md](features/last-answer.md).
 
 - **Input**: text, and a fixed grammar of named keys (`keys: 2`), never
   a raw escape sequence; the web's keyboard window and the phones' key

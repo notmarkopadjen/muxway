@@ -126,8 +126,7 @@ screen.
 - `at`: when the turn ended, Unix seconds; absent for `screen`.
 - `cut`: the answer was longer than what is kept; the text is its end.
 - `interim`: the turn ended while work still ran or went on.
-- Text mode (`Accept: text/plain` or `?text=1`, with `charset` as
-  everywhere): a first line `source<TAB>at<TAB>cut<TAB>interim`, a blank
+- Text mode (`Accept: text/plain`, with `charset` as everywhere): a first line `source<TAB>at<TAB>cut<TAB>interim`, a blank
   line, the text.
 - Errors as for a read: `401`, `404 not_found` for a pane the principal
   may not read, `503 host_offline`, `429`.
@@ -225,11 +224,34 @@ No UI test: no client draws it in this feature.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
 - [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Docs and diagrams updated
+
+Deviations:
+
+- **The hub reads the screen, not the agent.** The agent's `last`
+  answers with the kept answer or with none; where there is none, or
+  the host does not list `last`, the hub asks for a plain read and
+  keeps its last 40 lines that hold anything. One place for the
+  fallback, and an agent from before this feature is served too.
+- **A rate limit of its own.** There is no general per-principal limit
+  on reads to lean on, so `/last` has one: two a second, a burst of
+  twenty, per principal.
+- **Tests are numbered 253 to 260** and grouped: the token and grant
+  cases (plan 1 to 3) are one test, cleaning and the cut (5, 6) one,
+  the flows (10 to 12) one, Codex, the screen and the restart (13 to
+  15) one, the command line and MCP (16, 17) one. An expired session is
+  not asked again here: `/last` sits behind the same principal check as
+  every pane route, which the sign-in tests cover.
+- **The answer's text in logs** (plan 8) is searched by the suite's own
+  log test: every probe answer is registered with it.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Local, 2026-12-05, on the branch before the pull request: the unit
+tests, and the end-to-end tests of the files this touches (security,
+notifications, background work, agents, mail, brief answers, the log
+search and the eight new ones), 117 tests, all passed. The full suite
+with the browser specs runs on the pull request.

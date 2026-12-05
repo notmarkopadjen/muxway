@@ -42,6 +42,11 @@ type NotifyRequest struct {
 	// Brief is a prompt hook's question: was the prompt with this sum
 	// (BriefSum) sent to the pane with the wish for a brief answer?
 	Brief string `json:"brief,omitempty"`
+	// Answer, from a turn-ended hook, is what the AI CLI said last; Cut
+	// says the hook kept only its end. Kept by an agent that keeps last
+	// answers, dropped by any other.
+	Answer string `json:"answer,omitempty"`
+	Cut    bool   `json:"cut,omitempty"`
 }
 
 type notifyResponse struct {
@@ -89,7 +94,8 @@ func (a *Agent) serveNotify(ctx context.Context, ln net.Listener) {
 func (a *Agent) serveOne(ctx context.Context, c net.Conn) {
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(10 * time.Second))
-	rd := bufio.NewReader(io.LimitReader(c, 64<<10))
+	// Room for an answer of MaxAnswer bytes, each escaped at JSON's worst.
+	rd := bufio.NewReader(io.LimitReader(c, 8*MaxAnswer))
 	var req NotifyRequest
 	if err := json.NewDecoder(rd).Decode(&req); err != nil {
 		json.NewEncoder(c).Encode(notifyResponse{Error: "bad_json"})
@@ -226,6 +232,7 @@ func (a *Agent) Notify(ctx context.Context, req NotifyRequest, source string) st
 	}
 	a.mu.Lock()
 	if source == sourceHook {
+		a.keepAnswer(p.PaneID, req)
 		a.hooked[p.PaneID] = true
 		// The hooks spoke: whatever the watcher raised is theirs to settle
 		// now, and a turn it sees running from here is a new one.
