@@ -104,7 +104,9 @@ Every feature follows `docs/templates/feature.md`:
 3. **Local review.** Review the full diff against the plan, the security
    rules and the privacy rules above, and fix what is found.
 4. **End-to-end tests.** Write and run them (section 6). A feature is not
-   done until its end-to-end tests pass and the run is recorded.
+   done until its own end-to-end tests pass, locally and in its pull
+   request's smoke run; the whole suite is run and recorded on `main`
+   after the merge and every night.
 5. **Docs.** Feature page, protocol changes and diagrams updated.
 
 Until the project is public, work is pushed directly to `main`. After that,
@@ -125,7 +127,12 @@ limits; and that no secret appears in any response or log.
 - Every run writes a run directory: a summary, the full log of every
   component, and for UI tests a screenshot (and a trace) at each step and on
   failure.
-- Every run is recorded as a test run: a GitHub issue labelled `test-run` (see `docs/testing.md`), with its
+- A pull request runs the **smoke suite**: everything but the browser
+  specs, and of those the ones `web/e2e/smoke.list` names and the ones
+  the change touches. The **whole suite** runs on `main` after each
+  merge and every night. A red run on `main` is fixed before anything
+  else is merged.
+- Every run on `main` is recorded as a test run: a GitHub issue labelled `test-run` (see `docs/testing.md`), with its
   date, commit, environment, result per test, and links to the logs and
   screenshots.
 
@@ -159,5 +166,8 @@ Building and testing:
   tmux, Node 22 and Playwright's Chromium (`cd web && npx playwright
   install chromium`). `MX_GREP=<pattern>` runs only the browser specs
   whose title matches, for example `MX_GREP=94-hubs make e2e`.
+- `make smoke` runs what a pull request runs (`MX_SMOKE=1
+  scripts/e2e.sh`): the same, with the browser specs cut down to the
+  smoke list and the specs the branch changed against `origin/main`.
 - `scripts/record-run.sh <run directory>` records a run as the GitHub
   issue section 6 asks for; it needs `gh`, signed in.
