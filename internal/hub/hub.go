@@ -199,6 +199,7 @@ type agentConn struct {
 	begins  []string // the ones the agent found installed
 	rename  bool     // the agent names panes for writers
 	brief   bool     // the agent takes the wish for a brief answer
+	lasts   bool     // the agent keeps what each pane's AI CLI said last
 	evts    bucket
 	warned  time.Time
 	// Reads of one pane in flight, shared by the clients asking for the
@@ -346,7 +347,7 @@ func (a *agentConn) keep(gen uint64, r wire.Response) {
 	sanePanes(r.Panes)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.home, a.begin, a.begins, a.later, a.rename, a.brief = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Home, r.Start, saneStarters(r.Starters), r.Later, r.Rename, r.Brief
+	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.home, a.begin, a.begins, a.later, a.rename, a.brief, a.lasts = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Home, r.Start, saneStarters(r.Starters), r.Later, r.Rename, r.Brief, r.LastAnswers
 	if a.gen != gen {
 		return
 	}
@@ -420,6 +421,17 @@ func (a *agentConn) previews(ctx context.Context) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.preview
+}
+
+// keepsAnswers says, from the agent's listing, whether the agent keeps
+// what each pane's AI CLI said last.
+func (a *agentConn) keepsAnswers(ctx context.Context) bool {
+	if _, err := a.panes(ctx); err != nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lasts
 }
 
 // briefs says, from the agent's listing, whether the agent takes the wish
