@@ -329,9 +329,13 @@ its own repository). The lens glyph and word, the talk frame and the
 alert are untouched; a talk
 frame and a colour mark sit on one row without fighting, the frame being
 the border and the mark a glyph inside it. A pane with no directory
-keeps the ink it has. A monochrome client (the glasses, MIDP) shows the
-entry's index (`1`…`12`, one more than the table's) or its letter
-(`a`…`l`) where a hue would be. The owner may pin a directory's colour
+keeps the ink it has. The glasses, which have no colour, show the
+entry's letter (`a`…`l`) where a hue would be and read no pins. MIDP
+draws the table's hue on its 2.0 build and the letter on its 1.0
+build, pins included, from the colour the hub names in the text
+listing's last column: a text client does not work the colour out,
+since its directory column is rewritten for its charset (decided by
+the owner on 2026-12-05). The owner may pin a directory's colour
 by hand, or take its colour away (`none`); the map is the hub's, one per
 hub, and follows the person to every client (§1.3).
 
