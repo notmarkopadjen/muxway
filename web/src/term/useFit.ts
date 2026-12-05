@@ -3,6 +3,7 @@ import { ApiError } from '../api/client';
 import { resizePane } from '../api/queries';
 import type { Pane } from '../api/types';
 import { CLIENT_LABEL } from './client';
+import { fitBody } from './fitbody';
 import { spared } from './spare';
 import { cellsFor, inner } from './measure';
 import { useScreenFont } from '../settings';
@@ -42,8 +43,13 @@ export interface FitOptions {
   known?: () => { cols: number; rows: number; zoomed?: boolean } | undefined;
   // Window scope takes a cell off for the window view's cell chrome.
   inset?: boolean;
-  // The host's answer, which after a layout lists the window's panes.
-  onDone?: (r: { panes?: Pane[] }) => void;
+  // The host's answer, which after a layout lists the window's panes,
+  // and says when the layout was dropped for having another shape.
+  onDone?: (r: { panes?: Pane[]; layout_dropped?: boolean }) => void;
+  // The layout means to move panes, on a host that takes the word: the
+  // tiles of the pane view, laid out as the browser has them. Without it
+  // a fit sizes and never moves (the window view's).
+  move?: boolean;
   // A refusal other than the rate limit, with its status.
   onRefused?: (status: number) => void;
   slack?: () => number;
@@ -109,6 +115,8 @@ export function useFit(
   done.current = opts.onDone;
   const refused = useRef(opts.onRefused);
   refused.current = opts.onRefused;
+  const move = useRef(opts.move);
+  move.current = opts.move;
 
   useEffect(() => {
     if (!enabled || !box.current) return;
@@ -134,14 +142,7 @@ export function useFit(
         setAnswer({ n: mine, held: false });
         return;
       }
-      resizePane(address, {
-        cols,
-        rows,
-        scope,
-        layout: lay,
-        zoom: zoom || undefined,
-        client: CLIENT_LABEL,
-      })
+      resizePane(address, fitBody(cols, rows, scope, lay, zoom, CLIENT_LABEL, !!move.current))
         .then((r) => {
           // An ask of ours that a newer one has overtaken says the size
           // the pane had, not the one it has: it is not the size fitted,
