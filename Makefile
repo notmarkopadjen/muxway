@@ -1,5 +1,5 @@
 # Common tasks. The web client is built into web/dist, which is committed.
-.PHONY: build web test e2e lint
+.PHONY: build web test e2e smoke lint
 
 build: ## the muxway binary
 	go build ./cmd/muxway
@@ -13,6 +13,9 @@ test: ## unit tests
 
 e2e: ## the full suite with a run directory
 	scripts/e2e.sh
+
+smoke: ## what a pull request runs: all but the browser specs, and of those the smoke list and the ones the branch changed
+	MX_SMOKE=1 scripts/e2e.sh
 
 lint:
 	go vet ./...

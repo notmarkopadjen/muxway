@@ -1,0 +1,16 @@
+# The browser specs a pull request runs: the smoke suite (docs/testing.md).
+# One spec number per line; every spec file with that number runs. The
+# whole of web/e2e runs on main after each merge and every night.
+# Security first, then one spec for each thing nothing else works without.
+40   # hostile names, content and event text render as text
+41   # a page on another origin cannot use the session
+42   # the headers, and nothing leaves the origin
+43   # token sign-in, the session, logout
+45   # read a pane, type into it
+46   # a read-only pane refuses input
+47   # a notification raises a badge and a toast
+48   # the keyboard
+62   # the window view, and its read-only cases
+84   # tiles: open, arrange, drag, swap, close
+85   # the tab strip, the screen
+98   # a new pane, a new session

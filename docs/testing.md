@@ -56,9 +56,61 @@ web checks and the UI test. With Node it also lints, unit-tests and
 rebuilds the client, and fails if `web/dist` differs from the committed
 build. `MX_GREP=<pattern>` limits a run to matching specs.
 
+## The smoke suite and the whole suite
+
+The browser specs are two thirds of the suite's half hour. A pull
+request does not wait for all of them:
+
+| Run | When | What |
+|---|---|---|
+| **smoke** | every pull request; `make smoke` locally | lint, unit tests, the race detector, the `web/dist` check, **every** Go end-to-end test (the security tests among them), and of the browser specs those `web/e2e/smoke.list` names plus those the change itself touches |
+| **whole** | every push to `main`, every night at 02:17 UTC, by hand (`workflow_dispatch`, any branch); `make e2e` locally | everything |
+
+- `web/e2e/smoke.list` holds spec numbers, one a line: the browser
+  security specs, and one spec for each thing nothing else works
+  without (sign-in, a pane read and typed into, a read-only pane, a
+  notification, the keyboard, the window view, tiles, the strip, a new
+  pane). A spec is added to it when what it covers is of that kind, not
+  because it is new.
+- A spec file the pull request adds or changes runs in that pull
+  request, in whichever environment it belongs to.
+- A pull request that changes what the specs share (`web/e2e/fixtures.ts`
+  and the other helpers, `web/playwright.config.ts`,
+  `e2e/s5_ui_test.go`) runs every browser spec.
+- A feature's own specs are run locally before its pull request is
+  opened (`MX_GREP`), as before. What the smoke suite leaves out is run
+  on `main` when the pull request is merged: a red run there is the
+  next thing fixed, and its issue (below) stays open until it is.
+- The night's run finds what a merge's run does not: a spec that fails
+  one time in some, and what changed outside the repository (a browser,
+  a tmux, a runner image).
+
+In CI the smoke suite runs as **three parts side by side**, each a job
+of its own with its own run directory, check run and artifact: the Go
+end-to-end security tests (`MX_PART=security`), every other Go test
+with the race detector (`flows`), and the web client's checks with the
+browser specs (`browser`). The job named `e2e` waits for the parts and
+is the one check a merge needs; the whole suite on `main` runs in one
+piece (`all`), so that its record is one issue.
+
+`MX_SMOKE=1` with `scripts/e2e.sh` is the smoke suite; `MX_SMOKE_BASE`
+names what the change is compared with (`origin/main` by default; CI
+gives the pull request's base). The run's `environment.txt` says which
+suite ran and with which filter.
+
+```mermaid
+flowchart LR
+    PR[pull request] --> S[smoke: all but the browser specs<br/>+ smoke.list + the specs it changes]
+    S -->|green| M[merge]
+    M --> W[whole suite on main]
+    N[every night] --> W
+    W --> R[recorded as a test-run issue]
+    W -->|red| F[fixed before the next merge]
+```
+
 ## Recording runs
 
-Every run on `main`, and each feature's final run, is recorded as a **test
+Every run on `main`, after a merge and at night, is recorded as a **test
 run**: a GitHub issue labelled `test-run`.
 
 - Title: `Run <run id>: <passed|failed> @ <commit>`, labels `test-run` and
