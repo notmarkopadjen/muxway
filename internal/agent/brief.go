@@ -23,8 +23,11 @@ const (
 	briefPendingFor = time.Hour // a prompt may wait in the CLI's queue behind a long turn
 )
 
-// briefHarness is the one AI CLI whose prompt hook hands the hint on.
-const briefHarness = "claude"
+// briefHarnesses are the AI CLIs whose prompt hook hands the hint on,
+// by the name the watcher knows each under.
+var briefHarnesses = map[string]bool{
+	"claude": true, "codex": true, "gemini": true, "copilot": true, "agy": true, "opencode": true,
+}
 
 var briefSum = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -37,13 +40,65 @@ func BriefSum(prompt string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// ClaudePrompt is the prompt a Claude Code UserPromptSubmit payload carries.
-func ClaudePrompt(raw []byte) string {
+// HookPrompt is the prompt a harness's hook payload carries when a
+// prompt is submitted; ok is false for any other event, for a payload
+// that is not that harness's and for an empty prompt.
+//
+//	claude-code, codex, copilot  UserPromptSubmit {prompt}
+//	gemini                       BeforeAgent {prompt}
+//	agy                          PreInvocation {lastUserInput}; the payload
+//	                             of an older CLI does not name its event
+//	opencode                     {prompt}, which muxway's plugin writes
+func HookPrompt(harness string, raw []byte) (prompt string, ok bool) {
 	var in struct {
-		Prompt string `json:"prompt"`
+		Event    string `json:"hook_event_name"`
+		AgyEvent string `json:"hookEventName"`
+		Prompt   string `json:"prompt"`
+		Last     string `json:"lastUserInput"`
 	}
-	json.Unmarshal(raw, &in)
-	return in.Prompt
+	if json.Unmarshal(raw, &in) != nil {
+		return "", false
+	}
+	switch harness {
+	case "claude-code", "codex", "copilot":
+		ok = in.Event == "UserPromptSubmit"
+	case "gemini":
+		ok = in.Event == "BeforeAgent"
+	case "agy":
+		in.Prompt = in.Last
+		ok = in.AgyEvent == "" || in.AgyEvent == "PreInvocation"
+	case "opencode":
+		ok = true
+	}
+	if !ok || strings.TrimSpace(in.Prompt) == "" {
+		return "", false
+	}
+	return in.Prompt, true
+}
+
+// BriefOutput is the hint in the shape a harness's prompt hook hands
+// its model added context in. Claude Code and Codex take plain text;
+// the others read JSON alone. Every word of it is the host's.
+func BriefOutput(harness, hint string) string {
+	var v any
+	switch harness {
+	case "gemini":
+		v = map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "BeforeAgent", "additionalContext": hint}}
+	case "copilot":
+		// Its releases read the field at the top; the form it shares
+		// with Claude Code nests it. Both say the same.
+		v = map[string]any{
+			"additionalContext":  hint,
+			"hookSpecificOutput": map[string]string{"hookEventName": "UserPromptSubmit", "additionalContext": hint},
+		}
+	case "agy":
+		// Dropped after the turn, as the hint is for this prompt.
+		v = map[string]any{"injectSteps": []map[string]string{{"ephemeralMessage": hint}}}
+	default:
+		return hint + "\n"
+	}
+	raw, _ := json.Marshal(v)
+	return string(raw) + "\n"
 }
 
 // briefs remembers, per pane, the prompt a client is typing with the
