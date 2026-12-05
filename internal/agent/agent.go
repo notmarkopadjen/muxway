@@ -1399,14 +1399,14 @@ func (a *Agent) audit(req wire.Request, code string, extra ...any) {
 
 // auditMade is audit with the pane a creation made.
 // takesBrief says whether a text into this pane may carry the wish for
-// a brief answer: the host takes it and the pane runs the CLI whose
+// a brief answer: the host takes it and the pane runs a CLI whose
 // hook hands the hint on.
 func (a *Agent) takesBrief(p tmux.Pane) bool {
 	if a.cfg.NoBrief {
 		return false
 	}
 	h := detectHarness(p.Command, p.Title)
-	return h != nil && h.name == briefHarness
+	return h != nil && briefHarnesses[h.name]
 }
 
 func (a *Agent) auditMade(req wire.Request, resp wire.Response) {
