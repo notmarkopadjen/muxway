@@ -58,6 +58,10 @@ type Config struct {
 	Watch bool `json:"-"`
 	// NoBrief refuses the wish for a brief answer: no hint is ever given.
 	NoBrief bool `json:"-"`
+	// LastAnswers keeps what each pane's AI CLI said last, as its
+	// turn-ended hook hands it over, for a reader of the pane. Off, no
+	// answer is kept and none leaves the host.
+	LastAnswers bool `json:"-"`
 }
 
 func configPath(dir string) string { return filepath.Join(dir, "agent.json") }
@@ -205,6 +209,7 @@ type Agent struct {
 	mail         map[string]*mailbox    // pane id -> mail held for its process
 	replies      map[uint64]chan string // reply id -> the hub's word, for the process waiting
 	brief        briefs                 // prompts sent with the wish for a brief answer
+	answers      map[string]lastAnswer  // pane id -> what its AI CLI said last, with LastAnswers
 	nextReply    uint64
 
 	// The lanes: reads hold a permit, writes to one pane queue, ops that
@@ -435,6 +440,7 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		resp.Later = true
 		resp.Rename = true
 		resp.Brief = !a.cfg.NoBrief
+		resp.LastAnswers = a.cfg.LastAnswers
 	case wire.OpRead:
 		lines := req.Lines
 		if lines <= 0 {
@@ -536,6 +542,11 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		a.audit(req, resp.Error, "later", req.Later != nil && *req.Later)
 	case wire.OpMailList:
 		resp.Mail, resp.Error = a.mailList(ctx, req)
+	case wire.OpLast:
+		resp.Last, resp.Error = a.last(ctx, req.Pane)
+		if resp.Error == wire.ErrNotExposed {
+			a.audit(req, resp.Error)
+		}
 	case wire.OpAlias:
 		var old string
 		old, resp.Error = a.setAlias(ctx, req)
@@ -1145,6 +1156,15 @@ func (a *Agent) list(ctx context.Context) ([]tmux.Pane, error) {
 			panes[i].Attention = &att
 		}
 		panes[i].DoneAt = a.ended[panes[i].PaneID]
+		// An answer is kept for an exposed pane only.
+		if !panes[i].Exposed() {
+			delete(a.answers, panes[i].PaneID)
+		}
+	}
+	for id := range a.answers {
+		if !alive[id] {
+			delete(a.answers, id)
+		}
 	}
 	var gone []*pendingAsk
 	for id := range a.attention {

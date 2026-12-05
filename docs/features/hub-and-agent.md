@@ -93,6 +93,7 @@ muxway agent run --preview ~/work --preview ~/notes   # files under these, previ
 muxway agent run --preview ~/work --preview-hidden    # .github and such too; never .git, .ssh, .env
 muxway agent run --watch=false         # do not read the screens of AI harnesses without hooks
 muxway agent run --no-brief            # never hint an AI CLI that a small client wants a brief answer
+muxway agent run --last-answers        # keep what each pane's AI CLI said last, for a reader of the pane
 ```
 
 Run it as the user who owns the tmux server, as a service (a systemd user
@@ -138,7 +139,10 @@ harness and reports working, a prompt or done when no hook does (see
 [the watcher](notifications.md#the-watcher)). A prompt a small client
 sends may wish for a brief answer, which the agent has Claude Code's
 prompt hook say in a sentence of its own; `--no-brief` refuses that for
-the host (see [brief answers](brief-answers.md)).
+the host (see [brief answers](brief-answers.md)). A model's answer
+does not leave the host: with `--last-answers` the agent keeps what
+each pane's AI CLI said when its turn ended, in memory, and serves it
+to a client that may read the pane (see [the last answer](last-answer.md)).
 
 ## Tokens
 
