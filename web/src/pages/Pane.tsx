@@ -25,7 +25,7 @@ import { lineFor, nameIndex, shellQuote, titleFor } from '../term/names';
 import { firstWord, nextShadow, screenCommands, suggest } from '../term/suggest';
 import { parse } from '../term/sgr';
 import { joinAddress, splitAddress } from '../hubs';
-import type { Mouse, Pane, PaneContent, TalkPartner } from '../api/types';
+import type { Host, Mouse, Pane, PaneContent, TalkPartner } from '../api/types';
 import { ChainMark, MailMark } from '../components/TalkMark';
 import { groupsOf } from '../term/groups';
 import { colourOf } from '../term/colour';
@@ -219,10 +219,26 @@ export function wakingOnOpen(p: Pane, failed = false) {
 // even arrangement for their count, whatever the view used last.
 // A new pane asked for from the pane list: the view opens on the pane to
 // be split with the empty tile in its place, alone, asking where.
-// `back` is where leaving the tile without a pick returns to.
-let askNext: { source: string; host: string; hub?: string; back: string } | null = null;
-export function openingEmpty(source: Pane, back = '/') {
-  askNext = { source: source.pane_id, host: source.host, hub: source.hub, back };
+// `back` is where leaving the tile without a pick returns to. `seen` is
+// what the asking page knew: the pane, its host and the host's panes. The
+// pane list holds no listing of this view's kind, so the view opens
+// before its own has come, and a tile that waited for it would show no
+// row and take no key meanwhile: `+` then `1`, typed as one, made
+// nothing (#436).
+interface Seen {
+  pane: Pane;
+  panes: Pane[];
+  host?: Host;
+}
+let askNext: { source: string; host: string; hub?: string; back: string; seen: Seen } | null = null;
+export function openingEmpty(source: Pane, back = '/', panes: Pane[] = [source], host?: Host) {
+  askNext = {
+    source: source.pane_id,
+    host: source.host,
+    hub: source.hub,
+    back,
+    seen: { pane: source, panes, host },
+  };
   focusNext = null;
 }
 
@@ -237,6 +253,8 @@ interface Empty {
   hub?: string;
   at: number | null;
   back?: string;
+  // What the page that asked knew, until this view's listing has come.
+  seen?: Seen;
 }
 
 export function openingEven(panes: string[], layout: Layout) {
@@ -1422,30 +1440,38 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
   // A new pane. Where its host has a question to ask, an empty tile takes
   // the pane's place and asks it; the split is sent on the pick. Else the
   // pane is made at once where the focused one stands, as it always was.
-  const emptySource = empty
-    ? (all.data ?? []).find(
-        (p) =>
-          p.pane_id === empty.source &&
-          p.host === empty.host &&
-          (p.hub ?? '') === (empty.hub ?? ''),
-      )
+  // Until the view's own listing has come, the pane is the one the page
+  // that asked held; once it has, the listing alone says the pane is
+  // there.
+  const emptySource = !empty
+    ? undefined
+    : all.data
+      ? all.data.find(
+          (p) =>
+            p.pane_id === empty.source &&
+            p.host === empty.host &&
+            (p.hub ?? '') === (empty.hub ?? ''),
+        )
+      : empty.seen?.pane;
+  const emptyHost = emptySource
+    ? (hostOf(hosts.data, emptySource.address) ?? (hosts.data ? undefined : empty?.seen?.host))
     : undefined;
   const emptyEntries = useMemo(
     () =>
       emptySource
         ? whereTo({
-            panes: all.data ?? [],
+            panes: all.data ?? empty?.seen?.panes ?? [],
             source: emptySource,
-            host: hostOf(hosts.data, emptySource.address),
+            host: emptyHost,
             picks: picksFor(emptySource.hub, emptySource.host),
           })
         : [],
     // emptyWhy: a refused pick is forgotten, and the list is read again.
-    [emptySource, all.data, hosts.data, emptyWhy],
+    [emptySource, emptyHost, all.data, empty?.seen, emptyWhy],
   );
   const emptyStarters = useMemo(
-    () => (emptySource ? startersOf(hostOf(hosts.data, emptySource.address)) : undefined),
-    [emptySource, hosts.data],
+    () => (emptySource ? startersOf(emptyHost) : undefined),
+    [emptySource, emptyHost],
   );
   const closeEmpty = () => {
     if (empty?.back) void navigate({ to: empty.back });

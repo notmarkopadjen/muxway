@@ -656,13 +656,10 @@ export function PanesPage() {
       // Where the host has a question to ask, the pane view opens with
       // an empty tile in the pane's place, alone, and the tile asks it.
       const host = (hosts.data ?? []).find((h) => h.name === src.host && h.hub === src.hub);
-      const entries = whereTo({
-        panes: panesOf.get(hostKey(src.hub, src.host)) ?? panes,
-        source: src,
-        host,
-      });
+      const known = panesOf.get(hostKey(src.hub, src.host)) ?? panes;
+      const entries = whereTo({ panes: known, source: src, host });
       if (asks(entries, host)) {
-        openingEmpty(src);
+        openingEmpty(src, '/', known, host);
         void open([src.address]);
         return;
       }
