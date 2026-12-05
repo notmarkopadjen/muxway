@@ -33,6 +33,7 @@ const (
 	OpReplied    = "replied"     // the hub's word on a reply the agent sent; nothing is answered
 	OpLater      = "later"       // the owner parks a pane, or wakes it
 	OpAlias      = "alias"       // name a pane, or unname it, for a writer
+	OpLast       = "last"        // what the pane's AI CLI said last, where the agent keeps it
 )
 
 // Request from hub to agent. Actor is the id of the client token the hub
@@ -233,6 +234,10 @@ type Response struct {
 	// Brief, with a list, says the agent takes the wish for a brief
 	// answer that an input's text may carry.
 	Brief bool `json:"brief,omitempty"`
+	// LastAnswers, with a list, says the agent keeps what each pane's AI
+	// CLI said last; Last is one pane's, nil when the agent holds none.
+	LastAnswers bool  `json:"last_answers,omitempty"`
+	Last        *Last `json:"last,omitempty"`
 	// Held, with a resize, says the host could not give the pane or the
 	// window the size asked: another pane's fit shares the axis, or the
 	// floor leaves no room. An agent that does not send it leaves the
@@ -244,6 +249,16 @@ type Response struct {
 	// LayoutDropped, with a resize, says that happened.
 	Move          bool `json:"move,omitempty"`
 	LayoutDropped bool `json:"layout_dropped,omitempty"`
+}
+
+// Last is the last answer of a pane's AI CLI: its text, when the turn
+// ended, whether only its end was kept, and whether the turn ended
+// with work still running or went on.
+type Last struct {
+	Text    string `json:"text"`
+	At      int64  `json:"at"`
+	Cut     bool   `json:"cut,omitempty"`
+	Interim bool   `json:"interim,omitempty"`
 }
 
 // Listing is a directory under the roots as a client may see it: its

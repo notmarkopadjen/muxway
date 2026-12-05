@@ -12,7 +12,8 @@ import (
 // the harness's payload to a kind and a text, and prints the harness's
 // own configuration shape with muxway notify as the command. Only the
 // harness's notice to its user travels as text; a prompt, a tool's input
-// or a model's answer never does.
+// or a model's answer never does. The answer goes to the agent beside
+// the notification, for an agent that keeps last answers (last.go).
 
 // Harnesses muxway prints hooks for, in the order the help lists them.
 var Harnesses = []string{"claude-code", "codex", "gemini", "copilot", "opencode", "agy"}

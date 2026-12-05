@@ -449,6 +449,7 @@ func runAgent(cmd string, args []string) error {
 		})
 		watch := fs.Bool("watch", true, "read the screens of panes that run a known AI harness and report their state when no hook does")
 		noBrief := fs.Bool("no-brief", false, "refuse the wish for a brief answer a small client sends with a prompt: the AI CLI in the pane is never given the hint")
+		lastAnswers := fs.Bool("last-answers", false, "keep what each pane's AI CLI said last, as its turn-ended hook hands it over, and serve it to a client that may read the pane; in memory only. Off, a model's answer never leaves this host")
 		previewHidden := fs.Bool("preview-hidden", false, "serve hidden files and directories under the preview roots too (.github, .vscode); never .git, .ssh, .config, .env and the like")
 		if err := fs.Parse(args); err != nil {
 			return err
@@ -474,6 +475,7 @@ func runAgent(cmd string, args []string) error {
 		cfg.PreviewHidden = *previewHidden
 		cfg.Watch = *watch
 		cfg.NoBrief = *noBrief
+		cfg.LastAnswers = *lastAnswers
 		a, err := agent.New(cfg, key, tmux.Server{Socket: *socket, Name: *name}, logger())
 		if err != nil {
 			return err
@@ -498,6 +500,10 @@ func runNotify(args []string) error {
 		return err
 	}
 	hook := *from != ""
+	// What the AI CLI said last, from a turn-ended hook: the agent keeps
+	// it only where its owner turned that on.
+	var answer string
+	var cut bool
 	quiet := func(err error) error {
 		if hook && err != nil {
 			fmt.Fprintln(os.Stderr, "muxway notify:", err)
@@ -525,6 +531,7 @@ func runNotify(args []string) error {
 			}
 			*kind, *text = k, t
 		}
+		answer, cut = agent.HookAnswer(*from, raw)
 		// Mail waiting for the pane goes to the session with the hook's
 		// output: at the end of a turn as the reason to go on, with the
 		// next prompt as context. Never typed.
@@ -562,7 +569,7 @@ func runNotify(args []string) error {
 	if *kind == "" {
 		return fmt.Errorf("--kind is required: question, permission, idle, done or working")
 	}
-	return quiet(agent.SendNotify(*dir, agent.NotifyRequest{Pane: *pane, Kind: *kind, Text: *text}))
+	return quiet(agent.SendNotify(*dir, agent.NotifyRequest{Pane: *pane, Kind: *kind, Text: *text, Answer: answer, Cut: cut}))
 }
 
 // deliverMail takes the pane's unread mail for a Claude Code hook. At

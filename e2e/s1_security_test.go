@@ -268,6 +268,7 @@ func TestSec06_AgentRefusesWhatACompromisedHubAsks(t *testing.T) {
 		readOnly := strings.TrimSpace(string(out))
 		for i, ex := range []exchange{
 			{wire.Request{Op: wire.OpRead, Pane: unexposed}, wire.ErrNotExposed},
+			{wire.Request{Op: wire.OpLast, Pane: unexposed}, wire.ErrNotExposed},
 			{wire.Request{Op: wire.OpInput, Pane: unexposed, Text: &text}, wire.ErrNotExposed},
 			{wire.Request{Op: wire.OpInput, Pane: readOnly, Text: &text}, wire.ErrReadOnly},
 			{wire.Request{Op: wire.OpInput, Pane: readOnly, Key: "Escape"}, wire.ErrReadOnly},
