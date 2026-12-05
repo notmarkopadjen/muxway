@@ -1,17 +1,34 @@
 name: e2e
 
+# A pull request runs the smoke suite: everything but the browser specs,
+# and of those the smoke list and the ones it changes, as three parts
+# side by side (the security tests, the other Go tests, the browser).
+# The whole suite runs in one piece on main after each merge, every
+# night, and by hand on any branch. The job named e2e is the one a
+# merge waits for: it says whether every part passed.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  e2e:
+  suite:
+    name: suite (${{ matrix.part }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '["security", "flows", "browser"]' || '["all"]') }}
     permissions:
       contents: read
       checks: write
@@ -21,6 +38,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+          # A pull request is checked out as its merge into the base:
+          # the parent beside it is what the smoke suite compares with.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
@@ -30,13 +50,15 @@ jobs:
       - name: Install tmux
         run: command -v tmux || (sudo apt-get update && sudo apt-get install -y tmux)
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - if: matrix.part == 'all' || matrix.part == 'browser'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
 
       - name: Install the web client's packages and Chromium
+        if: matrix.part == 'all' || matrix.part == 'browser'
         run: |
           cd web
           npm ci --no-fund --no-audit
@@ -44,6 +66,10 @@ jobs:
 
       - name: Run end-to-end tests
         id: run
+        env:
+          MX_SMOKE: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          MX_SMOKE_BASE: HEAD^1
+          MX_PART: ${{ matrix.part }}
         run: |
           if [ ! -x scripts/e2e.sh ]; then
             echo "no end-to-end suite yet"
@@ -57,7 +83,7 @@ jobs:
         if: always() && steps.run.outputs.suite == 'yes'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: test-run-${{ github.run_id }}
+          name: test-run-${{ github.run_id }}${{ matrix.part != 'all' && format('-{0}', matrix.part) || '' }}
           path: test-runs/
           retention-days: 90
 
@@ -65,7 +91,7 @@ jobs:
         if: always() && steps.run.outputs.suite == 'yes'
         uses: dorny/test-reporter@dc3a92680fcc15842eef52e8c4606ea7ce6bd3f3 # v2.1.1
         with:
-          name: e2e results
+          name: e2e results${{ matrix.part != 'all' && format(' ({0})', matrix.part) || '' }}
           path: test-runs/*/results.xml
           reporter: java-junit
 
@@ -75,3 +101,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: scripts/record-run.sh test-runs/*/
+
+  # The one check a merge waits for, whatever parts the suite ran in.
+  e2e:
+    if: always()
+    needs: suite
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.suite.result }}
+        run: |
+          echo "suite: $RESULT"
+          [ "$RESULT" = success ]
