@@ -239,7 +239,7 @@ Deviations:
 - **A rate limit of its own.** There is no general per-principal limit
   on reads to lean on, so `/last` has one: two a second, a burst of
   twenty, per principal.
-- **Tests are numbered 253 to 260** and grouped: the token and grant
+- **Tests are numbered 265 to 272** (after the tests of a move and of the other CLIs' brief answers, which reached main first) and grouped: the token and grant
   cases (plan 1 to 3) are one test, cleaning and the cut (5, 6) one,
   the flows (10 to 12) one, Codex, the screen and the restart (13 to
   15) one, the command line and MCP (16, 17) one. An expired session is

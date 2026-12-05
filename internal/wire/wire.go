@@ -70,8 +70,9 @@ type Request struct {
 	// Layout, with scope "window", is a tmux layout string whose
 	// proportions the window takes at the new size.
 	Layout string `json:"layout,omitempty"`
-	// Arrange: the hub found the principal may write to every pane of the
-	// window, so the layout may move panes, not only size them.
+	// Arrange: the request means to move panes (an arrangement alone, or
+	// a fit that says move) and the hub found the principal may write to
+	// every pane of the window. Without it a layout sizes and never moves.
 	Arrange bool `json:"arrange,omitempty"`
 	// Zoom, with scope "window", shows the pane alone in its window.
 	Zoom bool `json:"zoom,omitempty"`
@@ -242,6 +243,12 @@ type Response struct {
 	// floor leaves no room. An agent that does not send it leaves the
 	// client to read the size that came back, as clients did before.
 	Held bool `json:"held,omitempty"`
+	// Move, with a list, says the agent moves panes only for a resize
+	// that carries Arrange: a sized layout without it, of another shape
+	// than the window, has its layout dropped and its size taken.
+	// LayoutDropped, with a resize, says that happened.
+	Move          bool `json:"move,omitempty"`
+	LayoutDropped bool `json:"layout_dropped,omitempty"`
 }
 
 // Last is the last answer of a pane's AI CLI: its text, when the turn

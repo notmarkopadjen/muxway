@@ -591,8 +591,20 @@ export function WindowPage() {
   // the area; the fit measures as if it had not.
   const grown = useRef(0);
   const slack = useCallback(() => grown.current, []);
+  // This fit sizes and never moves: its layout is the host's own tree
+  // with the browser's proportions. Where the host has arranged the
+  // window since it was measured, the host drops the layout and says
+  // so, and the window is read again at once instead of a second later.
+  const reread = useCallback(
+    (r: { layout_dropped?: boolean }) => {
+      if (r.layout_dropped)
+        void qc.invalidateQueries({ queryKey: keys.window(host, session, win) });
+    },
+    [qc, host, session, win],
+  );
   const { refit } = useFit(fitVia, fitting, area, 'window', sent, false, {
     slack,
+    onDone: reread,
   });
   // The client touched last wins here too: typing into any pane of the
   // window while another client holds its size sends this fit again.

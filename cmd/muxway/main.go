@@ -519,34 +519,48 @@ func runNotify(args []string) error {
 		if err != nil {
 			return quiet(err)
 		}
-		k, t, ok := agent.ParseHook(*from, raw)
-		if !ok {
-			return nil
+		out := ""
+		if agent.SelfKinded(*from) {
+			// Antigravity's handler names its kind beside the payload;
+			// OpenCode's plugin sends its kinds on their own and comes
+			// here only to ask about a prompt.
+		} else {
+			k, t, ok := agent.ParseHook(*from, raw)
+			if !ok {
+				return nil
+			}
+			*kind, *text = k, t
 		}
-		*kind, *text = k, t
 		answer, cut = agent.HookAnswer(*from, raw)
 		// Mail waiting for the pane goes to the session with the hook's
 		// output: at the end of a turn as the reason to go on, with the
-		// next prompt as context. Never typed. A prompt a small client
-		// sent with the wish for a brief answer gets the host's hint the
-		// same way, after the mail.
+		// next prompt as context. Never typed.
 		if *from == "claude-code" && *pane != "" {
-			event := agent.ClaudeEvent(raw)
-			out, goesOn := deliverMail(*dir, *pane, event)
+			mail, goesOn := deliverMail(*dir, *pane, agent.ClaudeEvent(raw))
 			if goesOn {
 				*kind, *text = wire.KindWorking, "reading mail"
 			}
-			if event == "UserPromptSubmit" {
-				if hint, _ := agent.TakeBrief(*dir, *pane, agent.ClaudePrompt(raw)); hint != "" {
-					if out != "" {
-						out += "\n\n"
-					}
-					out += hint + "\n"
+			out = mail
+		}
+		// A prompt a small client sent with the wish for a brief answer
+		// gets the host's hint the same way, after the mail, in the
+		// shape this harness takes.
+		if prompt, is := agent.HookPrompt(*from, raw); is && *pane != "" {
+			if hint, _ := agent.TakeBrief(*dir, *pane, prompt); hint != "" {
+				if out != "" {
+					out += "\n\n"
 				}
+				out += agent.BriefOutput(*from, hint)
 			}
-			if out != "" {
-				defer os.Stdout.WriteString(out)
-			}
+		}
+		if out == "" && *from == "agy" {
+			out = "{}\n" // Antigravity reads its hooks' output as JSON
+		}
+		if out != "" {
+			defer os.Stdout.WriteString(out)
+		}
+		if *from == "opencode" || (*from == "agy" && *kind == "") {
+			return nil
 		}
 	}
 	if *pane == "" {
@@ -599,7 +613,8 @@ func runHooks(args []string) error {
 	}
 	// The directory is spelled out: hooks run in the harness's environment,
 	// which may resolve the default differently from this shell. OpenCode's
-	// plugin and Antigravity's handlers pass the kind themselves.
+	// plugin and Antigravity's handlers pass the kind themselves, and
+	// --from where they hand over a prompt.
 	cmd := exe + " notify --from " + harness + " --dir " + *dir
 	if agent.SelfKinded(harness) {
 		cmd = exe + " notify --dir " + *dir

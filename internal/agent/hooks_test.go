@@ -68,7 +68,9 @@ func TestHookConfigs(t *testing.T) {
 			t.Errorf("%s: too few events: %v", h, hooks)
 		}
 	}
-	// Codex: matcher groups with async command handlers, timeout in seconds.
+	// Codex: matcher groups with async command handlers, timeout in
+	// seconds; the prompt's hook alone is waited for, so that what it
+	// prints reaches that prompt.
 	raw, _, _ := HookConfig("codex", cmd)
 	var codex struct {
 		Hooks map[string][]struct {
@@ -83,7 +85,7 @@ func TestHookConfigs(t *testing.T) {
 	json.Unmarshal(raw, &codex)
 	for _, ev := range []string{"UserPromptSubmit", "PermissionRequest", "Stop", "SessionEnd"} {
 		g := codex.Hooks[ev]
-		if len(g) != 1 || len(g[0].Hooks) != 1 || g[0].Hooks[0].Type != "command" || g[0].Hooks[0].Timeout != 10 || !g[0].Hooks[0].Async {
+		if len(g) != 1 || len(g[0].Hooks) != 1 || g[0].Hooks[0].Type != "command" || g[0].Hooks[0].Timeout != 10 || g[0].Hooks[0].Async != (ev != "UserPromptSubmit") {
 			t.Errorf("codex %s: %s", ev, raw)
 		}
 	}
@@ -118,12 +120,18 @@ func TestHookConfigs(t *testing.T) {
 	if err != nil || !strings.Contains(where, "opencode/plugins") {
 		t.Fatal(err, where)
 	}
-	for _, want := range []string{"export const MuxwayPlugin", "/usr/local/bin/muxway notify --dir /d --kind", `"permission.asked"`, `"session.idle"`, `"message.updated"`} {
+	for _, want := range []string{"export const MuxwayPlugin", "/usr/local/bin/muxway notify --dir /d --kind", `"permission.asked"`, `"session.idle"`, `"message.updated"`,
+		// The prompt goes to notify on stdin, and the hint comes back as a part the person did not write.
+		`"chat.message"`, "/usr/local/bin/muxway notify --dir /d --from opencode < ${stdin}`", "JSON.stringify({ prompt })", "synthetic: true"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("opencode plugin lacks %q:\n%s", want, raw)
 		}
 	}
-	// Antigravity: a named hook, the kind in each handler's command.
+	if strings.Contains(string(raw), "${prompt}") {
+		t.Errorf("the opencode plugin puts the prompt on a command line:\n%s", raw)
+	}
+	// Antigravity: a named hook, the kind in each handler's command; the
+	// one that carries the prompt says where its payload is from.
 	raw, where, err = HookConfig("agy", "/usr/local/bin/muxway notify --dir /d")
 	if err != nil || !strings.Contains(where, ".gemini/config/hooks.json") {
 		t.Fatal(err, where)
@@ -137,7 +145,7 @@ func TestHookConfigs(t *testing.T) {
 		t.Fatal(err)
 	}
 	mx := agy["muxway"]
-	if len(mx["PreInvocation"]) != 1 || mx["PreInvocation"][0].Command != "/usr/local/bin/muxway notify --dir /d --kind working" ||
+	if len(mx["PreInvocation"]) != 1 || mx["PreInvocation"][0].Command != "/usr/local/bin/muxway notify --dir /d --from agy --kind working" ||
 		len(mx["Stop"]) != 1 || mx["Stop"][0].Command != "/usr/local/bin/muxway notify --dir /d --kind done" || mx["Stop"][0].Timeout != 10 {
 		t.Errorf("agy: %s", raw)
 	}

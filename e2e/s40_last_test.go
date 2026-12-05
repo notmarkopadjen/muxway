@@ -45,7 +45,7 @@ func stopPayload(answer string, more map[string]any) string {
 	return string(raw)
 }
 
-func (e *env) hookFrom(harness string, a *agentProc, pane, payload string) {
+func (e *env) stopFrom(harness string, a *agentProc, pane, payload string) {
 	e.t.Helper()
 	cmd := exec.Command(bin, "notify", "--from", harness, "--dir", a.dir, "--pane", pane)
 	cmd.Stdin = strings.NewReader(payload)
@@ -65,8 +65,8 @@ func (e *env) last(tok, address string) lastView {
 	return v
 }
 
-// 253
-func TestSec253_LastNeedsATokenAndTheReadGrant(t *testing.T) {
+// 265
+func TestSec265_LastNeedsATokenAndTheReadGrant(t *testing.T) {
 	e, ts, a, pane := lastEnv(t, "--last-answers")
 	ts.split("work:0.0")
 	ts.split("work:0.0")
@@ -115,8 +115,8 @@ func TestSec253_LastNeedsATokenAndTheReadGrant(t *testing.T) {
 	}
 }
 
-// 254
-func TestSec254_WithoutTheFlagNoAnswerIsKeptOrServed(t *testing.T) {
+// 266
+func TestSec266_WithoutTheFlagNoAnswerIsKeptOrServed(t *testing.T) {
 	e, _, a, pane := lastEnv(t)
 	tok := e.token("reader", []string{host + "/*"}, nil)
 	const answer = "LASTPROBE254 the build fails in the linker step"
@@ -150,8 +150,8 @@ func TestSec254_WithoutTheFlagNoAnswerIsKeptOrServed(t *testing.T) {
 	}
 }
 
-// 255
-func TestSec255_AnAnswerIsServedAsTextBoundedAndCleaned(t *testing.T) {
+// 267
+func TestSec267_AnAnswerIsServedAsTextBoundedAndCleaned(t *testing.T) {
 	e, _, a, pane := lastEnv(t, "--last-answers")
 	tok := e.token("reader", []string{host + "/*"}, nil)
 
@@ -191,8 +191,8 @@ func TestSec255_AnAnswerIsServedAsTextBoundedAndCleaned(t *testing.T) {
 	}
 }
 
-// 256
-func TestSec256_AnAnswerGoesWithItsPanesExposure(t *testing.T) {
+// 268
+func TestSec268_AnAnswerGoesWithItsPanesExposure(t *testing.T) {
 	e, ts, a, pane := lastEnv(t, "--last-answers")
 	tok := e.token("reader", []string{host + "/*"}, nil)
 	const answer = "LASTPROBE256 kept while exposed"
@@ -216,8 +216,8 @@ func TestSec256_AnAnswerGoesWithItsPanesExposure(t *testing.T) {
 	}
 }
 
-// 257
-func TestSec257_LastRefusesBadParametersAndABurst(t *testing.T) {
+// 269
+func TestSec269_LastRefusesBadParametersAndABurst(t *testing.T) {
 	e, _, a, pane := lastEnv(t, "--last-answers")
 	tok := e.token("reader", []string{host + "/*"}, nil)
 	e.hook(a, pane, stopPayload("LASTPROBE257 short", nil))
@@ -253,8 +253,8 @@ func TestSec257_LastRefusesBadParametersAndABurst(t *testing.T) {
 	}
 }
 
-// 258
-func TestFlow258_TheLastAnswerIsTheHooksAndTheNextReplacesIt(t *testing.T) {
+// 270
+func TestFlow270_TheLastAnswerIsTheHooksAndTheNextReplacesIt(t *testing.T) {
 	e, _, a, pane := lastEnv(t, "--last-answers")
 	tok := e.token("reader", []string{host + "/*"}, nil)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
@@ -318,20 +318,20 @@ func TestFlow258_TheLastAnswerIsTheHooksAndTheNextReplacesIt(t *testing.T) {
 	}
 }
 
-// 259
-func TestFlow259_CodexGivesItsAnswerOtherPanesTheirScreen(t *testing.T) {
+// 271
+func TestFlow271_CodexGivesItsAnswerOtherPanesTheirScreen(t *testing.T) {
 	e, ts, a, pane := lastEnv(t, "--last-answers")
 	tok := e.token("reader", []string{host + "/*"}, nil)
 	ts.split("work:0.0")
 	e.expose(ts, "work:0.1", "--write")
 	other := strings.TrimSpace(paneIDOf(ts, "work:0.1"))
 
-	e.hookFrom("codex", a, pane, stopPayload("LASTPROBE259 codex is done", nil))
+	e.stopFrom("codex", a, pane, stopPayload("LASTPROBE259 codex is done", nil))
 	if v := e.last(tok, shell0); v.Source != "hook" || v.Text != "LASTPROBE259 codex is done" {
 		t.Fatalf("codex: %+v", v)
 	}
 	// A CLI whose hook hands no answer over, and a plain shell: the screen.
-	e.hookFrom("gemini", a, other, `{"hook_event_name":"AfterAgent","last_assistant_message":"LASTPROBE259 not taken","prompt_response":"LASTPROBE259 not taken"}`)
+	e.stopFrom("gemini", a, other, `{"hook_event_name":"AfterAgent","last_assistant_message":"LASTPROBE259 not taken","prompt_response":"LASTPROBE259 not taken"}`)
 	ts.must("send-keys", "-t", "work:0.1", "-l", "clear; printf 'one\\n\\n\\ntwo  \\nSCREEN259 three\\n'")
 	ts.must("send-keys", "-t", "work:0.1", "Enter")
 	waitFor(t, "the screen's last lines", func() bool {
@@ -359,8 +359,8 @@ func TestFlow259_CodexGivesItsAnswerOtherPanesTheirScreen(t *testing.T) {
 	}
 }
 
-// 260
-func TestFlow260_LastFromTheCommandLineAndMCP(t *testing.T) {
+// 272
+func TestFlow272_LastFromTheCommandLineAndMCP(t *testing.T) {
 	e, _, a, pane := lastEnv(t, "--last-answers")
 	tok := e.token("reader", []string{host + "/*"}, nil)
 	const answer = "LASTPROBE260 The build failed twice.\nThe third run passed. Ship it?"
