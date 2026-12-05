@@ -53,6 +53,30 @@ func validColours(c *Colours) string {
 	return ""
 }
 
+// textColour is the colour column of a text-mode row: the pin on the
+// pane's directory when the map has one (none included), else the
+// formula's entry, and nothing for a row without a directory. A text
+// client is told the colour and does not work it out, because the
+// directory column it reads is folded to its charset and the formula
+// runs over the path's own bytes. The pin is looked up as the web
+// client looks it up (web/src/term/colour.ts): under the normalised
+// path, then under the path as it stands; a stored name that is not of
+// the table is no pin. The answer is always a word of the table, none
+// or empty, never a stored string as it stands.
+func textColour(cwd string, pins map[string]string) string {
+	if cwd == "" {
+		return ""
+	}
+	pinned, ok := pins[colour.Normalise(cwd)]
+	if !ok {
+		pinned, ok = pins[cwd]
+	}
+	if ok && colour.ValidName(pinned) {
+		return pinned
+	}
+	return colour.Of(cwd)
+}
+
 func (h *Hub) handleColours(w http.ResponseWriter, r *http.Request, t Principal) {
 	// The map holds the person's own directories, and a path of a host is
 	// for that pane's writers: the listing tells a principal that may only

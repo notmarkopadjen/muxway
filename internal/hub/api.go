@@ -378,12 +378,21 @@ func (h *Hub) handlePanes(w http.ResponseWriter, r *http.Request, t Principal) {
 		// Command, title and cwd are what a program or the host chose; the rest is ASCII already,
 		// the partners' addresses too, so | separates them without escaping. A path may hold
 		// a tab or a line break: those become spaces so the row stays one row. The pane id
-		// comes last, so a client keys a pane on it and follows it when the host renumbers.
+		// comes after them, so a client keys a pane on it and follows it when the host renumbers.
+		// Then when the pane's harness last ended a turn, and the pane's colour by name: the
+		// hub says it, from the path before folding and the owner's pins (see textColour).
+		// A row without a directory, a reader's among them, has no colour, so a pin is told
+		// to nobody the map itself would refuse.
 		w.Header().Set("Content-Type", text.ContentType(charset))
 		oneRow := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
+		pins := h.store.colours().Colours
 		var b strings.Builder
 		for _, v := range out {
 			kind := textKind(v.Pane)
+			done := ""
+			if v.DoneAt > 0 {
+				done = strconv.FormatInt(v.DoneAt, 10)
+			}
 			mail := ""
 			if v.Mail != nil && v.Mail.Unread > 0 {
 				mail = strconv.Itoa(v.Mail.Unread)
@@ -392,7 +401,7 @@ func (h *Hub) handlePanes(w http.ResponseWriter, r *http.Request, t Principal) {
 			for _, p := range v.Talk {
 				partners = append(partners, p.Address)
 			}
-			fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", v.Address, v.Mode, text.Fold(v.Command, charset), text.Fold(v.Title, charset), kind, mail, strings.Join(partners, "|"), v.Alias, text.Fold(oneRow.Replace(v.Cwd), charset), textPending(v.Pane), v.PaneID)
+			fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", v.Address, v.Mode, text.Fold(v.Command, charset), text.Fold(v.Title, charset), kind, mail, strings.Join(partners, "|"), v.Alias, text.Fold(oneRow.Replace(v.Cwd), charset), textPending(v.Pane), v.PaneID, done, textColour(v.Cwd, pins))
 		}
 		w.Write(text.Encode(b.String(), charset))
 		return
