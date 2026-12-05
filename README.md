@@ -221,6 +221,11 @@ answer will be read on a small screen, and Claude Code answers in a few
 sentences where that is enough; nothing is added to the prompt. See
 [brief answers](docs/features/brief-answers.md).
 
+A host whose owner turns it on keeps what each pane's AI CLI said when
+its turn ended, and a client that may read the pane asks for it:
+`muxway client last alice-laptop/work/0.0 --sentence`. See
+[the last answer](docs/features/last-answer.md).
+
 ## The web client
 
 Served by the hub, nothing to install; and it installs as an app from

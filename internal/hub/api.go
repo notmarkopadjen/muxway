@@ -303,6 +303,9 @@ type hostView struct {
 	Rename   bool     `json:"rename,omitempty"`
 	// Brief says an input's text may carry the wish for a brief answer.
 	Brief bool `json:"brief,omitempty"`
+	// Last says the host keeps what each pane's AI CLI said last, so
+	// GET /v1/panes/{address}/last gives that and not the screen.
+	Last bool `json:"last,omitempty"`
 }
 
 // hostViews lists the hosts the token may read with what each agent takes.
@@ -325,6 +328,7 @@ func (h *Hub) hostViews(r *http.Request, t Principal) []hostView {
 			v.Later = a.parks(r.Context())
 			v.Rename = a.renames(r.Context())
 			v.Brief = a.briefs(r.Context())
+			v.Last = a.keepsAnswers(r.Context())
 		}
 		out = append(out, v)
 	}
@@ -700,6 +704,10 @@ func (h *Hub) handleRead(w http.ResponseWriter, r *http.Request, t Principal) {
 	}
 	if path, ok := strings.CutSuffix(r.PathValue("path"), "/mail"); ok {
 		h.handleMailbox(w, r, t, path)
+		return
+	}
+	if path, ok := strings.CutSuffix(r.PathValue("path"), "/last"); ok {
+		h.handleLast(w, r, t, path)
 		return
 	}
 	if i := strings.LastIndex(r.PathValue("path"), "/files/"); i >= 0 {
