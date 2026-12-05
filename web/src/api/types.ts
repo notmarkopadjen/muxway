@@ -121,6 +121,7 @@ export interface Host {
   dir?: boolean; // the agent lists directories under its roots for writers
   cwd?: boolean; // a split may name the directory the new pane starts in
   home?: boolean; // a split may start the new pane in the agent's home directory
+  move?: boolean; // a fit never moves panes: a sized layout moves them only with move
   start?: boolean; // a split may name an AI CLI to begin the new pane with
   starters?: string[]; // the ones installed on the host, by their word
   later?: boolean; // the agent parks panes for later
@@ -174,6 +175,10 @@ export type Resize =
       rows: number;
       scope?: 'pane' | 'window';
       layout?: string;
+      // With a layout, on a host that lists move: the layout means to
+      // move panes. Without it a layout of another shape than the
+      // window is dropped and the size alone taken.
+      move?: boolean;
       zoom?: boolean;
       client?: string;
     }

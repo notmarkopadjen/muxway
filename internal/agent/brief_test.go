@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -23,12 +24,68 @@ func TestBriefSumIgnoresTheWhiteSpaceAtEitherEnd(t *testing.T) {
 	}
 }
 
-func TestClaudePrompt(t *testing.T) {
-	if p := ClaudePrompt([]byte(`{"hook_event_name":"UserPromptSubmit","prompt":"hello\nthere"}`)); p != "hello\nthere" {
-		t.Errorf("prompt %q", p)
+func TestHookPrompt(t *testing.T) {
+	for _, c := range []struct {
+		harness, raw, want string
+	}{
+		{"claude-code", `{"hook_event_name":"UserPromptSubmit","prompt":"hello\nthere"}`, "hello\nthere"},
+		{"codex", `{"hook_event_name":"UserPromptSubmit","turn_id":"t1","prompt":"hello"}`, "hello"},
+		{"copilot", `{"hook_event_name":"UserPromptSubmit","session_id":"s","prompt":"hello"}`, "hello"},
+		{"gemini", `{"hook_event_name":"BeforeAgent","prompt":"hello"}`, "hello"},
+		{"agy", `{"invocationNum":1,"lastUserInput":"hello"}`, "hello"},
+		{"agy", `{"hookEventName":"PreInvocation","lastUserInput":"hello"}`, "hello"},
+		{"opencode", `{"prompt":"hello"}`, "hello"},
+		// Another event, another harness's field, no prompt, no JSON.
+		{"claude-code", `{"hook_event_name":"Stop","prompt":"hello"}`, ""},
+		{"codex", `{"hook_event_name":"Stop","prompt":"hello"}`, ""},
+		{"copilot", `{"hook_event_name":"Notification","prompt":"hello"}`, ""},
+		{"gemini", `{"hook_event_name":"AfterAgent","prompt":"hello"}`, ""},
+		{"gemini", `{"hook_event_name":"UserPromptSubmit","prompt":"hello"}`, ""},
+		{"agy", `{"hookEventName":"Stop","lastUserInput":"hello"}`, ""},
+		{"agy", `{"prompt":"hello"}`, ""},
+		{"opencode", `{"lastUserInput":"hello"}`, ""},
+		{"codex", `{"hook_event_name":"UserPromptSubmit","prompt":7}`, ""},
+		{"codex", `{"hook_event_name":"UserPromptSubmit","prompt":{"text":"hello"}}`, ""},
+		{"codex", `{"hook_event_name":"UserPromptSubmit","prompt":"  \n"}`, ""},
+		{"gemini", `not json`, ""},
+		{"vim", `{"hook_event_name":"UserPromptSubmit","prompt":"hello"}`, ""},
+	} {
+		got, ok := HookPrompt(c.harness, []byte(c.raw))
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%s %s: %q, %v", c.harness, c.raw, got, ok)
+		}
 	}
-	if p := ClaudePrompt([]byte(`not json`)); p != "" {
-		t.Errorf("prompt %q from no JSON", p)
+}
+
+// The hint in each harness's shape: plain text where the harness reads
+// it, JSON where it reads nothing else, and no word that is not the hint.
+func TestBriefOutput(t *testing.T) {
+	for _, h := range []string{"claude-code", "codex", "opencode"} {
+		if out := BriefOutput(h, BriefHint); out != BriefHint+"\n" {
+			t.Errorf("%s: %q", h, out)
+		}
+	}
+	var gemini struct {
+		HookSpecificOutput struct{ HookEventName, AdditionalContext string }
+	}
+	if err := json.Unmarshal([]byte(BriefOutput("gemini", BriefHint)), &gemini); err != nil ||
+		gemini.HookSpecificOutput.HookEventName != "BeforeAgent" || gemini.HookSpecificOutput.AdditionalContext != BriefHint {
+		t.Errorf("gemini: %s", BriefOutput("gemini", BriefHint))
+	}
+	var copilot struct {
+		AdditionalContext  string
+		HookSpecificOutput struct{ HookEventName, AdditionalContext string }
+	}
+	if err := json.Unmarshal([]byte(BriefOutput("copilot", BriefHint)), &copilot); err != nil || copilot.AdditionalContext != BriefHint ||
+		copilot.HookSpecificOutput.HookEventName != "UserPromptSubmit" || copilot.HookSpecificOutput.AdditionalContext != BriefHint {
+		t.Errorf("copilot: %s", BriefOutput("copilot", BriefHint))
+	}
+	var agy struct {
+		InjectSteps []map[string]string
+	}
+	if err := json.Unmarshal([]byte(BriefOutput("agy", BriefHint)), &agy); err != nil || len(agy.InjectSteps) != 1 ||
+		len(agy.InjectSteps[0]) != 1 || agy.InjectSteps[0]["ephemeralMessage"] != BriefHint {
+		t.Errorf("agy: %s", BriefOutput("agy", BriefHint))
 	}
 }
 

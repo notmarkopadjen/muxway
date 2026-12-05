@@ -195,6 +195,7 @@ type agentConn struct {
 	dir     bool     // the agent lists directories under its roots
 	cwd     bool     // a split may name the directory the new pane starts in
 	home    bool     // a split may start the new pane in the agent's home
+	move    bool     // panes move only for a resize that means to
 	begin   bool     // a split may name an AI CLI to begin the new pane with
 	begins  []string // the ones the agent found installed
 	rename  bool     // the agent names panes for writers
@@ -346,7 +347,7 @@ func (a *agentConn) keep(gen uint64, r wire.Response) {
 	sanePanes(r.Panes)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.home, a.begin, a.begins, a.later, a.rename, a.brief = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Home, r.Start, saneStarters(r.Starters), r.Later, r.Rename, r.Brief
+	a.starts, a.closes, a.inbox, a.preview, a.repeat, a.keys, a.ask, a.mailbox, a.dir, a.cwd, a.home, a.begin, a.begins, a.later, a.rename, a.move, a.brief = r.Sessions, r.Close, r.Inbox, r.Preview, r.Repeat, r.Keys, r.Ask, r.Mailbox, r.Dir, r.Cwd, r.Home, r.Start, saneStarters(r.Starters), r.Later, r.Rename, r.Move, r.Brief
 	if a.gen != gen {
 		return
 	}
@@ -498,6 +499,18 @@ func (a *agentConn) takesHome(ctx context.Context) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.home
+}
+
+// movesWhenAsked says, from the agent's listing, whether the agent moves
+// panes only for a resize that means to: an older one moves them
+// whenever a layout has another shape than the window.
+func (a *agentConn) movesWhenAsked(ctx context.Context) bool {
+	if _, err := a.panes(ctx); err != nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.move
 }
 
 // closesPanes says, from the agent's listing, whether clients may close panes there.
