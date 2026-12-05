@@ -1054,6 +1054,7 @@ function WindowFit({
   area,
   layout,
   exact,
+  move,
   onDone,
   onRefused,
   slack,
@@ -1063,6 +1064,10 @@ function WindowFit({
   area: React.RefObject<HTMLElement | null>;
   layout: string;
   exact: () => { cols: number; rows: number; layout: string } | null;
+  // The tiles are laid out as the browser has them, which moves the
+  // host's panes: said so where the host takes the word (hosts[].move).
+  // A host that does not moves them by the layout's shape alone.
+  move: boolean;
   onDone: (r: { panes?: Pane[] }) => void;
   onRefused: () => void;
   slack: () => number;
@@ -1072,6 +1077,7 @@ function WindowFit({
     onRefused,
     slack,
     exact,
+    move,
   });
   return null;
 }
@@ -2561,6 +2567,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
               area={area}
               layout={layoutOf(g)}
               exact={exactOf(g, g === group)}
+              move={!!hostOf(hosts.data, viaOf(g))?.move}
               onDone={followOf(g)}
               onRefused={onRefusedOf(g)}
               slack={slack}

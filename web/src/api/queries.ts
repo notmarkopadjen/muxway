@@ -748,15 +748,20 @@ export function closePane(address: string): Promise<void> {
 // resize asks the host to size the pane's window; the answer is the pane
 // as tmux has it now. 429 means another resize landed within the second.
 // After a layout the answer lists the window's panes, which may have new
-// addresses.
-export function resizePane(
-  address: string,
-  body: Resize,
-): Promise<{ pane: Pane; panes?: Pane[]; held?: boolean }> {
+// addresses. layout_dropped: the layout of a fit had another shape than
+// the window the host has, so the size alone was taken and no pane
+// moved.
+export interface Resized {
+  pane: Pane;
+  panes?: Pane[];
+  held?: boolean;
+  layout_dropped?: boolean;
+}
+export function resizePane(address: string, body: Resize): Promise<Resized> {
   noteOwn(address);
   const t = target(address);
   const { hub } = splitAddress(address);
-  return api<{ pane: Pane; panes?: Pane[]; held?: boolean }>(`/v1/panes/${t.address}/resize`, {
+  return api<Resized>(`/v1/panes/${t.address}/resize`, {
     method: 'POST',
     body: JSON.stringify(body),
     hub: t.hub,
@@ -769,6 +774,7 @@ export function resizePane(
       // agent that does not send it leaves the tile to read the size
       // that came back, as before.
       held: r.held,
+      layout_dropped: r.layout_dropped,
     };
   });
 }
