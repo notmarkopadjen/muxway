@@ -47,13 +47,17 @@ muxway hooks agy             # ~/.gemini/config/hooks.json (Antigravity CLI)
 prints the harness's own configuration shape (merge the `hooks` key with
 what is there; print and merge again after an upgrade, since the shape
 grows: Claude Code's Stop and UserPromptSubmit hooks hand the session
-its [mail](mail.md) and run synchronously since then; the
-UserPromptSubmit hook also hands it the host's sentence for a
+its [mail](mail.md) and run synchronously since then; every harness's
+prompt hook also hands its session the host's sentence for a
 [brief answer](brief-answers.md) when the prompt was sent with that
-wish, which needs no new configuration) with
+wish, for which Codex's prompt hook is no longer `async`, Antigravity's
+`PreInvocation` handler names itself with `--from agy` and OpenCode's
+plugin has a `chat.message` hook: those three are printed and merged
+again, and Codex asks its user to review a hook that changed) with
 `muxway notify --from <harness> --dir <agent dir>` as
-the command, run in the background with a short timeout, so the harness
-never waits for it. The agent directory is spelled out because hooks run
+the command, run with a short timeout, and in the background where the
+harness has that and the hook has nothing to hand back, so the harness
+never waits long for it. The agent directory is spelled out because hooks run
 in the harness's environment, which may resolve the default differently;
 pass `--dir` to `hooks` if the agent uses another one.
 
@@ -73,9 +77,10 @@ input or a model's answer never does (Codex's `Stop` carries
 `last_assistant_message`; the event carries nothing). Copilot's hooks are
 registered under their PascalCase names so the payload names its event.
 OpenCode has no hook command: its plugin calls `muxway notify --kind`
-itself from the events it sees; Antigravity's payload does not name its
-event, so each of its handlers carries the kind in the command the same
-way. Claude Code is the harness tested daily;
+itself from the events it sees (and `muxway notify --from opencode`,
+with a prompt on stdin, to ask for a brief answer's sentence, which
+sends no notification); Antigravity's handlers carry the kind in the
+command the same way, as its payload did not always name its event. Claude Code is the harness tested daily;
 the other parsers are built from the harnesses' documentation and
 tested on payloads shaped as it describes.
 
