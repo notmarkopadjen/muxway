@@ -29,6 +29,9 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 		Scope  string `json:"scope"`
 		Layout string `json:"layout"`
 		Zoom   bool   `json:"zoom"`
+		// Move says a sized layout means to move panes, not only to size
+		// them. An arrangement alone always means it.
+		Move bool `json:"move"`
 		// Client is the fitter's own label for the other clients' headers.
 		Client string `json:"client"`
 	}
@@ -54,6 +57,10 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 		return
 	}
 	if in.Scope != "" && in.Scope != "pane" && in.Scope != "window" || release && in.Scope != "" {
+		fail(w, http.StatusBadRequest, "bad_parameter")
+		return
+	}
+	if in.Move && (in.Layout == "" || in.Scope != "window") {
 		fail(w, http.StatusBadRequest, "bad_parameter")
 		return
 	}
@@ -101,35 +108,37 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 		fail(w, http.StatusForbidden, "read_only")
 		return
 	}
-	// A layout that moves panes, not only sizes them, needs a write grant
-	// on every pane of the window; the agent checks the shape against the
-	// live window and refuses a move without this.
+	// A layout moves panes only where the request means it to: an
+	// arrangement alone, or a fit that says move. That needs a write grant
+	// on every pane of the window, and the agent is told when the
+	// principal has it; the agent, which has the live window, moves
+	// nothing without that word. A fit that does not say move is passed
+	// on as it is: its proportions are taken where the shape is the
+	// window's and its size alone where it is not. A host whose agent
+	// does not know that rule moves panes by the shape, as every host
+	// did, so there the shape decides here too.
 	arrange := false
-	var mates []tmux.Pane
-	if in.Layout != "" {
+	legacy := in.Layout != "" && !a.movesWhenAsked(r.Context())
+	if in.Layout != "" && (arrangeOnly || in.Move || legacy) {
 		panes, _, err := h.readable(r.Context(), t, host)
 		if err != nil {
 			fail(w, http.StatusServiceUnavailable, "host_offline")
 			return
 		}
+		ids, _ := tmux.LayoutPanes(in.Layout)
+		n, all := 0, true
 		for _, q := range panes {
 			if q.WindowID == p.WindowID {
-				mates = append(mates, q)
+				n++
+				all = all && t.canWrite(host, q) && q.Mode == tmux.ModeWrite
 			}
 		}
-		if !tmux.SameShape(in.Layout, p.WindowLayout) {
-			ids, _ := tmux.LayoutPanes(in.Layout)
-			if len(ids) != len(mates) {
-				fail(w, http.StatusForbidden, "read_only")
-				return
-			}
-			for _, q := range mates {
-				if !t.canWrite(host, q) || q.Mode != tmux.ModeWrite {
-					fail(w, http.StatusForbidden, "read_only")
-					return
-				}
-			}
-			arrange = true
+		all = all && n == len(ids)
+		var refused bool
+		arrange, refused = mayArrange(legacy, !tmux.SameShape(in.Layout, p.WindowLayout), all)
+		if refused {
+			fail(w, http.StatusForbidden, "read_only")
+			return
 		}
 	}
 	resp, err := a.request(r.Context(), wire.Request{Op: wire.OpResize, Actor: t.ID, ActorName: t.Name, Client: client, Pane: p.PaneID, Cols: in.Cols, Rows: in.Rows, Fit: in.Fit, Scope: in.Scope, Layout: in.Layout, Arrange: arrange, Zoom: in.Zoom})
@@ -138,7 +147,7 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 		return
 	}
 	a.forget()
-	attrs := []any{"token", t.ID, "method", t.Method, "host", host, "pane", p.PaneID, "cols", in.Cols, "rows", in.Rows, "fit", in.Fit, "scope", in.Scope, "layout", in.Layout != "", "arrange", arrange, "zoom", in.Zoom, "client", client}
+	attrs := []any{"token", t.ID, "method", t.Method, "host", host, "pane", p.PaneID, "cols", in.Cols, "rows", in.Rows, "fit", in.Fit, "scope", in.Scope, "layout", in.Layout != "", "move", in.Move, "arrange", arrange, "zoom", in.Zoom, "client", client}
 	if resp.Error != "" {
 		h.log.Info("audit resize", append(attrs, "result", resp.Error)...)
 		status, code := statusFor(resp.Error)
@@ -147,6 +156,9 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 	}
 	if resp.Held {
 		attrs = append(attrs, "held", true)
+	}
+	if resp.LayoutDropped {
+		attrs = append(attrs, "layout_dropped", true)
 	}
 	h.log.Info("audit resize", append(attrs, "result", "ok")...)
 	// The pane as tmux has it now.
@@ -164,9 +176,14 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 	if resp.Held {
 		out["held"] = true
 	}
+	// A fit whose layout the host did not take: the window had another
+	// shape, and a fit never moves panes.
+	if resp.LayoutDropped {
+		out["layout_dropped"] = true
+	}
 	// After a layout the window's panes may have new indexes, so new
 	// addresses: the answer lists them all.
-	if in.Layout != "" && err == nil {
+	if in.Layout != "" && !resp.LayoutDropped && err == nil {
 		var list []any
 		for _, q := range panes {
 			if q.WindowID == p.WindowID {
@@ -176,6 +193,21 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 		out["panes"] = list
 	}
 	reply(w, out)
+}
+
+// mayArrange decides, for a resize whose layout may move panes, what the
+// agent is told and whether the request is refused. differs: the layout
+// has another shape than the window as listed; all: the principal may
+// write to every pane of the window. A move without all is refused. An
+// agent that knows a fit never moves panes is told what the principal
+// may, since the window as listed may be a moment old and the agent
+// compares with the one it has; an older agent (legacy) moves whenever
+// it is told it may, so it is told only where the shape differs.
+func mayArrange(legacy, differs, all bool) (arrange, refused bool) {
+	if differs && !all {
+		return false, true
+	}
+	return differs || (!legacy && all), false
 }
 
 type paneContent struct {

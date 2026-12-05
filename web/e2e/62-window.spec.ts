@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { atRest, control, HOST, RO_TOKEN, settled, shot, signIn } from './fixtures';
+import { atRest, control, HOST, RO_TOKEN, settled, shot, signIn, TOKEN } from './fixtures';
 
 test('62 the window view mirrors the host layout', async ({ page, request }, info) => {
   await signIn(page);
@@ -124,8 +124,21 @@ test('62 l and ▦ lay the window out the next preset way on the host; with fit 
   // The presets cycle from the first: row, then column.
   await page.keyboard.press('l');
   await arranged('row');
+  const row = await layout();
   await page.waitForTimeout(1100);
   await page.getByTestId('arrange').click();
+  await arranged('column');
+  // A fit measured while the window was a row, arriving now: a fit never
+  // moves panes, so the host takes its size, drops its layout and says
+  // so, and the window stays a column on the host and on the page (#419).
+  const [cols, rows] = (await control(request, '/window-size', { target: 'work:1' })).split('x');
+  const stale = await request.post(`/v1/panes/${HOST}/work/1.0/resize`, {
+    headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+    data: { cols: Number(cols), rows: Number(rows), scope: 'window', layout: row },
+  });
+  expect(stale.status()).toBe(200);
+  expect((await stale.json()).layout_dropped).toBe(true);
+  expect(await shape()).toBe('column');
   await arranged('column');
   await shot(page, info, '62-arranged');
   await page.waitForTimeout(1100);
