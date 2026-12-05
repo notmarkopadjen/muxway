@@ -186,6 +186,11 @@ Deviations:
   `/home/alice`.
 - `textRow` in `e2e/s23_talk_test.go` now asks for thirteen columns, so
   every older text-listing test holds the new shape too.
+- **Three older tests held the row's end** and failed on the pull
+  request's first run (375 of 378 passed): 16, 140 and 223 compared a
+  row's suffix or its last column with the pane id. They now name the
+  two columns after it; 223 reads the id from the eleventh column and
+  refuses a row that has not thirteen.
 
 ## Test run
 

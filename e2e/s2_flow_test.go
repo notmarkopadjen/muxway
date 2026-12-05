@@ -44,8 +44,8 @@ func TestFlow16_ListTreeAndReadInJSONAndTextMode(t *testing.T) {
 	}
 	text := e.getText(tok, "/v1/panes")
 	// The alias is the row's eighth column, the folder its ninth (empty here: no preview roots), the pending column its tenth (empty: awake),
-	// and the pane's id its eleventh, as the JSON gives it.
-	if lines := strings.Split(strings.TrimSuffix(text.body, "\n"), "\n"); len(lines) != 3 || !strings.HasPrefix(lines[2], host+"/work/1.0\twrite\t") || !strings.HasSuffix(lines[2], "\tlogs\t\t\t"+paneIDOf(ts, "work:1.0")) {
+	// the pane's id its eleventh, as the JSON gives it, and after it the turn's end and the colour (empty: no turn, no directory).
+	if lines := strings.Split(strings.TrimSuffix(text.body, "\n"), "\n"); len(lines) != 3 || !strings.HasPrefix(lines[2], host+"/work/1.0\twrite\t") || !strings.HasSuffix(lines[2], "\tlogs\t\t\t"+paneIDOf(ts, "work:1.0")+"\t\t") {
 		t.Fatalf("text list:\n%s", text.body)
 	}
 	// The title is the program's own; a small phone asks for it folded like the content.
@@ -62,7 +62,7 @@ func TestFlow16_ListTreeAndReadInJSONAndTextMode(t *testing.T) {
 		if r.status != http.StatusOK || r.header.Get("Content-Type") != c.ct {
 			t.Fatalf("list%s: %d %q", c.q, r.status, r.header.Get("Content-Type"))
 		}
-		if lines := strings.Split(strings.TrimSpace(r.body), "\n"); len(lines) != 3 || lines[1] != host+"/work/0.1\twrite\tbash\t"+c.title+"\t\t\t\t\t\t\t"+paneIDOf(ts, "work:0.1") {
+		if lines := strings.Split(strings.TrimSuffix(r.body, "\n"), "\n"); len(lines) != 3 || lines[1] != host+"/work/0.1\twrite\tbash\t"+c.title+"\t\t\t\t\t\t\t"+paneIDOf(ts, "work:0.1")+"\t\t" {
 			t.Fatalf("list%s:\n%q", c.q, r.body)
 		}
 	}

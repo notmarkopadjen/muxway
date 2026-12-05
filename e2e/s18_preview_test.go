@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/notmarkopadjen/muxway/internal/colour"
 )
 
 // A file a pane printed the path of, previewed by a writer of the pane,
@@ -98,10 +100,10 @@ func TestSec140_PreviewNeedsRootsAndAWriter(t *testing.T) {
 		return strings.Split(strings.TrimSuffix(e2.getText(tok, "/v1/panes").body, "\n"), "\n")
 	}
 	id0, id1 := e2.paneIDAt(full, shell0), e2.paneIDAt(full, host+"/work/0.1")
-	if r := rows(full); len(r) != 2 || !strings.HasSuffix(r[0], "\t\t"+filepath.Join(root, "docs")+"\t\t"+id0) || !strings.HasSuffix(r[1], "\t\t\t"+id1) {
+	if r := rows(full); len(r) != 2 || !strings.HasSuffix(r[0], "\t\t"+filepath.Join(root, "docs")+"\t\t"+id0+"\t\t"+colour.Of(filepath.Join(root, "docs"))) || !strings.HasSuffix(r[1], "\t\t\t"+id1+"\t\t") {
 		t.Fatalf("text rows for a writer: %q", r)
 	}
-	if r := rows(reader); len(r) != 2 || !strings.HasSuffix(r[0], "\t\t\t"+id0) {
+	if r := rows(reader); len(r) != 2 || !strings.HasSuffix(r[0], "\t\t\t"+id0+"\t\t") {
 		t.Fatalf("text rows for a reader: %q", r)
 	}
 }
