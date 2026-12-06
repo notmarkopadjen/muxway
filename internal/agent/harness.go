@@ -17,6 +17,10 @@ type harness struct {
 	// permission and question match a row near the bottom; prompt is the
 	// input prompt as the last row looks when the harness waits for a line.
 	permission, question, prompt *regexp.Regexp
+	// asks are rows that together say a permission prompt is up, for a
+	// harness that offers its answers side by side and not as numbered
+	// choices or a yes/no: every one of them has to be on the screen.
+	asks []*regexp.Regexp
 }
 
 var (
@@ -56,7 +60,16 @@ var harnesses = []harness{
 	{name: "copilot", title: regexp.MustCompile(`(?i)\bcopilot\b`),
 		permission: regexp.MustCompile(`(?i)allow|approve|confirm|do you want to`),
 		question:   regexp.MustCompile(`\?\s*$`), prompt: promptRow},
-	{name: "opencode", permission: permWords, question: regexp.MustCompile(`\?\s*$`), prompt: promptRow},
+	// OpenCode 1.x leads its input line with a glyph. OpenCode 2 draws a
+	// box with no glyph: at rest its last row is the footer, which ends
+	// with its command key, and a permission is a heading over the three
+	// answers in one row.
+	{name: "opencode", permission: permWords, question: regexp.MustCompile(`\?\s*$`),
+		prompt: regexp.MustCompile(`^\s*[❯›>]\s*(\S.*)?$|\bctrl\+p commands\s*$`),
+		asks: []*regexp.Regexp{
+			regexp.MustCompile(`^△?\s*Permission required\s*$`),
+			regexp.MustCompile(`^Allow once\s{2,}Always allow\s{2,}Reject\b`),
+		}},
 	{name: "aider", permission: yesNo, question: regexp.MustCompile(`\?\s*$`), prompt: promptRow},
 	{name: "goose", permission: permWords, question: regexp.MustCompile(`\?\s*$`), prompt: promptRow},
 	{name: "amp", permission: permWords, question: regexp.MustCompile(`\?\s*$`), prompt: promptRow},
@@ -142,7 +155,20 @@ func classify(h *harness, rows []string) screen {
 			s.busy = true
 		}
 	}
+	asked := len(h.asks) > 0
+	for _, re := range h.asks {
+		found := false
+		for _, r := range tail {
+			if re.MatchString(bare(r)) {
+				found = true
+				break
+			}
+		}
+		asked = asked && found
+	}
 	switch {
+	case asked:
+		s.waiting = "permission"
 	case perm && (choices || yn):
 		s.waiting = "permission"
 	case ask && (choices || yn):

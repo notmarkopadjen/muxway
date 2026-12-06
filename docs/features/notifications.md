@@ -145,6 +145,14 @@ Known harnesses, by `pane_current_command`: `claude`, `codex`, `gemini`,
 Gemini, Antigravity and Copilot by their names in the title when they
 run under `node`.
 
+OpenCode's two lines draw differently, and the watcher reads both: 1.x
+leads its input line with a glyph, as the others do; OpenCode 2 draws a
+box with none, so its turn has ended when the last row is its footer
+(`… ctrl+p commands`) with no `esc interrupt` on it, and its permission
+is the heading `Permission required` over the row `Allow once   Always
+allow   Reject`. Its question is numbered choices under a line that
+ends with a question mark, as elsewhere.
+
 ```mermaid
 stateDiagram-v2
     [*] --> unseen: first look remembers the screen
