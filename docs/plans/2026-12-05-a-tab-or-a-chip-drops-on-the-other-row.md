@@ -315,10 +315,40 @@ written to; another answer changes the lines named.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations, and what the plan did not say:
+
+- **The last tile.** `_` on the last tile shows the next awake pane of
+  the strip in it and goes back to the list only when none is awake.
+  The drop does exactly that, since it calls what `_` calls; the plan's
+  "goes back to the pane list" was the short form.
+- **The spec** is `web/e2e/151-row-drop.spec.ts`, five tests for the
+  sixteen rows: the reader (rows 1, 2); a drop with no drag behind it
+  and a host that does not park (4, 5); a tab parked, the empty row,
+  the waiting pane, the wake at the mark, after the last tab and
+  across a reload, a click still opening (3, 6, 9, 11, 12, 13, 15, 16);
+  a tile's tab and header and the last tile (7, 8, 10); the refused
+  wake (14). Row 3's bodies are asserted wherever a drop is made.
+- **Row 5** has no host in the test environment whose agent does not
+  park: the page is handed its hosts without the `later` flag
+  (`page.route`), which is what it would read from such a host.
+- **Row 14** answers the wake with 403 in the same way; the hub's own
+  refusal of a reader is row 2.
+- **Spec 143** dropped a row's tab on the strip as a place that takes
+  nothing. It no longer does that; the keys are still such a place.
+- A tab's title says that it parks by a drag onto the row, or why it
+  does not, and a tile header's title names the row; the row's tab
+  names the strip.
+- The strip forgets a drag of its own when the dragged tab leaves it
+  under the drag (parked by the drop): that tab's `dragend` is not
+  promised once it is gone from the page.
+- Screenshots beyond the plan's: `151-wake-mark`, `151-park-header`.
+- The Android parity issue is not opened here: its title and body are
+  handed to the owner with this work.
 
 ## Test run
 

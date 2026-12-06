@@ -502,10 +502,75 @@ inspected.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+**Step 1, the check by hand** (2026-12-06, OpenCode 2.4.5 and 1.19.6,
+each with a home of its own under a scratch directory, a throwaway
+tmux server, empty working directories, made-up one-line prompts; the
+binaries and the service removed afterwards):
+
+- A text part appended to the turn's prompt in the `context` hook
+  **reaches the model** (the answer followed it), and the exported
+  session holds the prompt and the answer and **not** the sentence. So
+  the sentence goes on the user message, as question 3 wanted, and
+  `system` is left alone.
+- A typed line reaches the `prompt` hook as sent. A pasted block of
+  three lines (pasted bracketed, as the agent pastes) arrives with one
+  blank added at its end, which the hash ignores. Three prompts sent
+  while a turn ran each got a `prompt` hook of its own, with its own
+  text, and each became a turn of its own.
+- OpenCode 1.19.6 with its own `muxway.ts` and the `muxway/` directory
+  beside it: the 1.x plugin ran (working, the hint, done; this is the
+  first time that plugin met a real OpenCode) and nothing was logged
+  about the directory.
+- The four screens for the watcher. `esc interrupt` is on the footer
+  while a turn runs, which the watcher already read; the footer at
+  rest and the permission needed the new patterns.
+- With the parts as printed (and a stand-in for `muxway` that wrote
+  down how it was started): two panes on one service each reported
+  their own session; the server part asked with the pane its terminal
+  had named, also for a session's first prompt; a permission asked and
+  given gave permission then working, a question asked and answered
+  question then working then done, an interrupted turn idle;
+  `--standalone` the same.
+
+Deviations, and what the plan did not say:
+
+- **Tests** are 279 to 282 in `e2e/s41_opencode2_test.go`, the unit
+  test `TestOpenCode2Plugin` and the watcher's cases in `TestClassify`.
+  279: rows 1 to 4 and the logs of row 7; 280: rows 5, 6, 7; 281: rows
+  8, 9, 10 and the printed parts of row 15; 282: rows 11 to 14.
+- **A prompt of a megabyte** (row 3) is not asked about at all: the
+  server part notes no prompt over 64 KiB, the size past which the
+  agent files none either.
+- **Prompts are noted by message**, the newest 64, not one per
+  session: two prompts that waited behind a turn each get their answer.
+- **A session with no pane** has its prompt noted until its first
+  model request, like any other, because the pane of a session's first
+  prompt is known only then; the plan said nothing is kept. No command
+  is started for it.
+- **The TUI part says `here` again** every 30 seconds and after the
+  terminal joined its server anew, since the server part keeps the
+  pairs in memory and a restart loses them.
+- **One commit** for both parts, not two: they share their head and
+  one test file.
+- **The check by hand used a stand-in for `muxway`**, as the check for
+  #442 did, not a test hub and agent. What it settles is what OpenCode
+  hands the parts and that their output reaches the model; the parts
+  against the real `muxway` and a real agent are tests 279 to 282.
+  That a prompt sent with the wish gets a shorter answer from OpenCode
+  2 was not measured: the stand-in's sentence was one whose effect
+  shows in one word.
+- **Not run against OpenCode:** an OpenCode server on another machine;
+  a permission asked by a subagent's session (tested with synthetic
+  events); `session.execution.failed`.
+- `docs/ARCHITECTURE.md` names OpenCode without a version and is
+  untouched.
+- The 1.x plugin says `working` twice for a prompt on 1.19.6 (its
+  `message.updated` comes twice). Harmless, and left.
 
 ## Test run
 
