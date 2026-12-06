@@ -358,4 +358,11 @@ Deviations, and what the plan did not say:
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Run [#459](https://github.com/notmarkopadjen/muxway/issues/459): **passed**, 400 tests, 0 failed, 0 skipped, at `79f0229`
+(`test-runs/20261206-195757-79f0229`), the whole suite on the
+development machine. The run before it at that commit failed one
+browser spec this work does not touch (124, a toast that did not show
+in time), which then passed twice on its own; an earlier one ran on a
+loaded machine. The pull request's smoke run passed in CI.
+Spec 151's screenshots: `151-reader`, `151-empty-row`, `151-park-tab`,
+`151-wake-mark`, `151-wake-tab`, `151-park-header`.
