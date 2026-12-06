@@ -1167,10 +1167,10 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     // The mark is the pane's the owner saw at the address, wherever the
     // host numbers it next.
     const k = paneKey(p);
-    if (!!p.later === on) {
-      if (parking.delete(k)) setParkTick((t) => t + 1);
-      return;
-    }
+    // What counts is the mark as it stands with what was asked for: a
+    // pane woken a moment ago is awake although the listing has not said
+    // so yet, and parking it again is a request of its own.
+    if ((parking.get(k) ?? !!p.later) === on) return;
     parking.set(k, on);
     setParkTick((t) => t + 1);
     later.mutate(
