@@ -346,6 +346,12 @@ Deviations, and what the plan did not say:
 - The strip forgets a drag of its own when the dragged tab leaves it
   under the drag (parked by the drop): that tab's `dragend` is not
   promised once it is gone from the page.
+- **Found by the spec, and fixed here:** a pane woken a moment ago and
+  parked again before the listing was read anew was not parked. The
+  page compared the wish with the listing's older word, took the pane
+  for parked already and sent nothing; `_` right after a wake had the
+  same fault, and so had a wake right after `_`. `setLater` now
+  compares with the mark as it stands with what was asked for.
 - Screenshots beyond the plan's: `151-wake-mark`, `151-park-header`.
 - The Android parity issue is not opened here: its title and body are
   handed to the owner with this work.
