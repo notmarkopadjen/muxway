@@ -40,7 +40,9 @@ muxway hooks claude-code     # ~/.claude/settings.json
 muxway hooks codex           # ~/.codex/hooks.json
 muxway hooks gemini          # ~/.gemini/settings.json
 muxway hooks copilot         # ~/.copilot/hooks/muxway.json
-muxway hooks opencode        # ~/.config/opencode/plugins/muxway.ts
+muxway hooks opencode        # ~/.config/opencode/plugins/muxway.ts (OpenCode 1.x)
+muxway hooks opencode2       # ~/.config/opencode/plugins/muxway/index.ts (OpenCode 2), and
+muxway hooks opencode2 --part tui   # ~/.config/opencode/plugins/muxway/tui.ts beside it
 muxway hooks agy             # ~/.gemini/config/hooks.json (Antigravity CLI)
 ```
 
@@ -67,7 +69,8 @@ pass `--dir` to `hooks` if the agent uses another one.
 | codex | `UserPromptSubmit` | `PermissionRequest`, text `Codex wants to use <tool>` | | `Stop` | `SessionEnd` |
 | gemini | `BeforeAgent` | `Notification` `ToolPermission`, its message | | `AfterAgent` | `SessionEnd` |
 | copilot | `UserPromptSubmit` | `Notification` `permission_prompt`, its message | `elicitation_dialog` | `Stop` | `SessionEnd` |
-| opencode | `message.updated`, a user message | `permission.asked` | | `session.idle` | |
+| opencode (1.x) | `message.updated`, a user message | `permission.asked` | | `session.idle` | |
+| opencode2 | `session.execution.started`; `permission.replied`, `form.replied`, `form.cancelled` while the turn runs | `permission.asked`, text `OpenCode asks for a permission` | `form.created` of kind `question`, text `OpenCode asks a question` | `session.execution.succeeded`; `idle` for `session.execution.interrupted` and `.failed` | |
 | agy (Antigravity CLI) | `PreInvocation` | none: the [watcher](#the-watcher) sees the prompt | | `Stop` | |
 
 "Cleared" is a `working` notification with no text: the attention goes
@@ -82,10 +85,70 @@ registered under their PascalCase names so the payload names its event.
 OpenCode has no hook command: its plugin calls `muxway notify --kind`
 itself from the events it sees (and `muxway notify --from opencode`,
 with a prompt on stdin, to ask for a brief answer's sentence, which
-sends no notification); Antigravity's handlers carry the kind in the
+sends no notification), in both versions (see [OpenCode 2](#opencode-2)); Antigravity's handlers carry the kind in the
 command the same way, as its payload did not always name its event. Claude Code is the harness tested daily;
 the other parsers are built from the harnesses' documentation and
 tested on payloads shaped as it describes.
+
+### OpenCode 2
+
+OpenCode 2 does not load the plugin printed for 1.x (its log says the
+file has no default export) and has an interface of its own, so muxway
+prints a second plugin for it. It is **two files in one directory**,
+because of where OpenCode 2 runs a plugin:
+
+```mermaid
+flowchart LR
+    subgraph pane["tmux pane %N"]
+        T["OpenCode's terminal UI<br/>the plugin's TUI part (tui.ts)<br/>$TMUX_PANE is this pane"]
+    end
+    subgraph service["OpenCode's server: one background service for the user"]
+        S["the plugin's server part (index.ts)<br/>prompt hook, context hook"]
+    end
+    N["muxway notify"]
+    A["host agent (local socket)"]
+    T -- "the events of the session it shows" --> N
+    T -- "here: session, pane, machine" --> S
+    S -- "the prompt on stdin, --pane as the TUI part said" --> N
+    N --> A
+```
+
+- The **server part** runs in OpenCode's server. Started plainly, the
+  first terminal starts that server as a background service and every
+  later terminal joins it, so its `$TMUX_PANE` is the first terminal's
+  and says nothing about the pane a prompt was typed in. It sends no
+  notification. It does the [brief answer](brief-answers.md)'s hint.
+- The **TUI part** runs in each terminal, in the pane. It hears the
+  server's events, every session's, and acts on those of the session
+  its terminal shows (for a permission and a question also on those of
+  a session that one started: a subagent asks in its parent's pane),
+  each once. It tells the server part which pane its session is in. A
+  terminal outside tmux, or on its home screen, says nothing.
+
+The texts are the two constants of the table. `permission.asked`
+carries the command or path it asks about, and `form.created` the
+model's question and its choices: neither is read. A question's
+choices are therefore not offered to a small client as a pick; the
+pane shows them.
+
+Limits: a session that works while its terminal shows another one
+reports nothing until it is shown; two terminals that show one session
+both report it; `opencode run` loads no TUI part and has the
+[watcher](#the-watcher) alone, as does a pane with no plugin. OpenCode
+Desktop and its web client are not in a pane and report nothing.
+
+**Moving from 1.x.** Both versions read `~/.config/opencode/plugins/`.
+OpenCode 2 logs a warning for `muxway.ts` and goes on; OpenCode 1.19
+runs `muxway.ts` and does not look into the `muxway/` directory. So
+both may lie there while both versions are in use; remove the one of
+the version that is gone.
+
+Checked against OpenCode 2.4.5 and 1.19.6 on 2026-12-06, in a
+throwaway tmux server with a home of their own and a stand-in for
+`muxway` that wrote down how it was started: each of two panes
+reported its own session and not the other's; a permission asked and
+given, a question asked and answered, an interrupted turn and the end
+of a turn arrived as the table says.
 
 ### Claude Code's background work
 
@@ -144,6 +207,14 @@ Known harnesses, by `pane_current_command`: `claude`, `codex`, `gemini`,
 `cursor-agent`; Claude Code by the spark it leads its title with, and
 Gemini, Antigravity and Copilot by their names in the title when they
 run under `node`.
+
+OpenCode's two lines draw differently, and the watcher reads both: 1.x
+leads its input line with a glyph, as the others do; OpenCode 2 draws a
+box with none, so its turn has ended when the last row is its footer
+(`… ctrl+p commands`) with no `esc interrupt` on it, and its permission
+is the heading `Permission required` over the row `Allow once   Always
+allow   Reject`. Its question is numbered choices under a line that
+ends with a question mark, as elsewhere.
 
 ```mermaid
 stateDiagram-v2
@@ -370,7 +441,9 @@ goes to the row above the keys; `d` parks the list's selected row and
 the window view's focused cell; the inbox row has *later* and *wake*; a
 click on the row's tab, the add menu, the list or the inbox wakes the
 pane and opens it, and the row's tab dragged onto a tile or a divider
-wakes it and places it there; the list's *sleeping*
+wakes it and places it there, and dragged onto the strip wakes it as a
+tab with no tile; a tab of the strip or a tile's header dragged onto
+the row parks its pane; the list's *sleeping*
 [status card](web-client.md#status-cards) wakes the panes it opens. A pane parked from anywhere, `muxway client later` or
 the MCP tool `later` from a script included (see [driving
 muxway](driving.md)), leaves the tiles of every client for their rows.

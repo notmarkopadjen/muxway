@@ -730,7 +730,7 @@ sequenceDiagram
   that tile's place, an edge brings it in beside while there is room for
   one more, a divider lays it across that split. The wake is the one
   request a click sends, and it goes only when the pane is placed: a
-  drop on the strip, the row or the keys, or one refused (a divider
+  drop on its own row or the keys, or one refused (a divider
   with eight tiles open), leaves the pane parked, so no tile ever holds
   a pane that is still parked and not being woken. A tab the token
   cannot wake (a read-only pane, or a host whose agent does not park)
@@ -756,6 +756,72 @@ sequenceDiagram
       else refused, or dropped where nothing takes it
           V->>R: dragging = null, the pane stays parked
       end
+  ```
+
+  **The strip and the row take each other's drags.** Drag a tab of the
+  strip, or a tile's header, onto the minimised row and its pane is
+  parked, exactly as `_` parks it: a tile leaves the arrangement, the
+  tab leaves the strip, and it joins the row last, the row being oldest
+  parking first. A pane that waits is parked all the same, and the last
+  tile makes way as it does for `_`. While such a drag is on, the row
+  is drawn as the target (`☾ park for later`); with no parked pane it
+  is not drawn otherwise, so for the length of the drag it is laid over
+  the lower edge of the tiles, where nothing moves under the pointer.
+  The other way, drag a tab of the row onto the strip: a mark shows
+  where it lands, as for a tab of the strip's own, and the drop wakes
+  the pane and makes it a tab there. **No tile opens:** the view, its
+  focus and its arrangement stay as they are, which is the one state a
+  click on the row's tab cannot give. The place is kept as a dragged
+  tab's is. Each drop is one request, the one `_` or a click on the
+  row's tab sends. The row is no target for a pane the token cannot
+  park, and a tab's title says so; the address a drop acts on is the
+  one its drag started from in this page, so a drop from another page
+  or program does nothing.
+
+  ```mermaid
+  sequenceDiagram
+      participant O as owner
+      participant S as strip
+      participant R as minimised row
+      participant P as pane page
+      participant H as hub
+      participant A as host agent
+      Note over O,A: strip → row
+      O->>S: press a tab and drag
+      S->>P: dragging = the tab's address
+      P->>R: dropping = address (the token may park it)
+      R->>R: draws the zone, also when it has no tabs
+      O->>R: drop
+      R->>P: onPark(address)
+      P->>H: POST /v1/panes/{address}/later {"later": true}
+      H->>A: forward (write grant checked)
+      A-->>H: 204
+      P->>P: the tile, if there was one, leaves; the tab is last in the row
+      Note over O,A: row → strip
+      O->>R: press a tab of the row and drag
+      R->>P: dragging = its address
+      P->>S: incoming = address
+      S->>S: insertion mark between two tabs
+      O->>S: drop
+      S->>P: onIncoming(address, before)
+      P->>H: POST /v1/panes/{address}/later {"later": false}
+      H->>A: forward (write grant checked)
+      A-->>H: 204
+      P->>P: the tab stands at the mark; no tile opens, focus and arrangement stay
+  ```
+
+  ```mermaid
+  stateDiagram-v2
+      [*] --> tab: awake, in the strip
+      [*] --> parked: in the row
+      tab --> tile: click, or a drop into the view
+      tile --> tab: the tile is closed
+      tab --> parked: dropped on the row
+      tile --> parked: `_`, or its tab or header dropped on the row
+      parked --> tile: click, or a drop into the view (wakes)
+      parked --> tab: dropped on the strip (wakes, no tile)
+      parked --> parked: the hub refuses the wake (toast)
+      tab --> tab: the hub refuses the mark (toast)
   ```
 
   A parked pane

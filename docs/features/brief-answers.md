@@ -65,9 +65,42 @@ every AI CLI.
 | Copilot CLI | `UserPromptSubmit` | `prompt` | `{"additionalContext": "…", "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "…"}}` | nothing new |
 | Antigravity CLI | `PreInvocation` | `lastUserInput` | `{"injectSteps": [{"ephemeralMessage": "…"}]}`, and `{}` when there is no hint | the handler is `notify --from agy --kind working`, so that it reads its payload |
 | OpenCode (1.x) | the plugin's `chat.message` | the text parts the person wrote | the sentence, which the plugin adds to the message as a part marked `synthetic` | the plugin has that hook, and hands the prompt to `notify --from opencode` on stdin as `{"prompt": "…"}` |
+| OpenCode 2 | the plugin's `prompt` hook notes the prompt, its `context` hook asks | the prompt's `text` | the sentence, which the plugin adds to the request to the model as a part after the prompt's own; the stored prompt is not touched | a plugin of its own, `muxway hooks opencode2`, in two files (see [notifications](notifications.md#opencode-2)) |
 
 Antigravity's `PreInvocation` fires before every model call of a turn:
 the first takes the hint, the later ones ask and get none.
+
+**OpenCode 2** has no hook that adds context to one prompt and is
+printed for the user: its `prompt` hook edits the prompt itself, and
+what it edits is stored as what the person wrote, so the sentence does
+not go there. Its `context` hook runs before every model request of
+the agent loop and changes that request alone. So the plugin's server
+part notes a prompt when it is admitted, asks `muxway notify --from
+opencode --pane <pane>` about it before the turn's first model request,
+and adds the sentence to the copy of the prompt that goes out, in that
+request and every later one of the turn. The session OpenCode stores
+holds the prompt as it was sent.
+
+```mermaid
+sequenceDiagram
+    participant C as Small client
+    participant A as Host agent
+    participant T as OpenCode 2 in the pane (the plugin's TUI part)
+    participant S as OpenCode's server (the plugin's server part)
+    participant K as muxway notify --from opencode
+    T->>S: here {session, pane, machine}
+    C->>A: input {text, brief} then Enter (through the hub)
+    A->>T: types the text, Enter
+    A->>A: pending += sha256(text)
+    T->>S: the prompt (OpenCode's own request)
+    S->>S: prompt hook: notes the message's id and text, edits nothing
+    S->>S: context hook: the last message of the user is the noted one
+    S->>K: --pane <pane>, {"prompt": text} on stdin
+    K->>A: brief? {pane, sha256(prompt)}
+    A-->>K: the hint, entry dropped
+    K-->>S: the sentence
+    S->>S: a part after the prompt's own, in this request and the turn's later ones
+```
 
 ## How it works
 
@@ -133,7 +166,7 @@ and Antigravity CLI hand their hook such a prompt as it was sent, too.
 
 ## Limits
 
-- **The six AI CLIs of the table.** A text with the wish into a pane
+- **The AI CLIs of the table.** A text with the wish into a pane
   that runs any other program is typed as any other.
 - **The hooks have to be installed**, and for Codex CLI, Antigravity
   CLI and OpenCode they have to be the ones printed since this. A host
@@ -151,9 +184,19 @@ and Antigravity CLI hand their hook such a prompt as it was sent, too.
   Its hook is handed the prompt with the file's contents in it, and the
   prompts that waited behind a turn joined into one; neither is the
   text that was sent, so neither gets a hint.
-- **OpenCode 2** has a new plugin interface and, by its migration
-  guide, does not run the plugin muxway prints: no hint there, and no
-  notification either, until muxway prints a plugin for it.
+- **OpenCode 2 needs its own plugin**, `muxway hooks opencode2`: it
+  refuses the one printed for 1.x. Checked against OpenCode 2.4.5 with a
+  stand-in for `muxway`: the sentence reaches the model, the stored
+  session does not hold it, and a typed line, a pasted block and
+  prompts sent while a turn ran reach the plugin as sent (a paste with
+  a blank after it, which the hash ignores). **The hint needs OpenCode's
+  server on the pane's machine**: with the terminal attached to a
+  server elsewhere there is no `muxway` and no agent for it to ask.
+  **`opencode run`** in a pane loads no terminal part, so its session
+  has no pane and gets no hint. Two panes that show the same session:
+  the hint goes to the pane that said last where it is. A first prompt
+  whose terminal has not said where it is within half a second gets
+  none.
 - **An edited prompt gets no hint**: one that was changed in the pane
   after it was sent, or typed on top of text that was already in the
   box. Only a prompt that is submitted as it was sent is matched.
@@ -202,4 +245,16 @@ and Antigravity CLI hand their hook such a prompt as it was sent, too.
 - **OpenCode's plugin** hands the prompt to `muxway notify` on stdin,
   never as an argument, so it is in no process list; the command hashes
   it and sends the agent the hash.
+- **OpenCode 2's plugin runs in OpenCode's server**, which serves every
+  terminal of its user. It keeps a prompt's text in memory from its
+  admission to the turn's first model request and then drops it (the
+  newest sixty-four at most, none longer than 64 KiB), starts
+  `muxway` as an argument list through no shell, and adds what comes
+  back only when it is one line of at most 512 bytes with no control
+  character. Which pane a session is in it is told by the plugin's
+  terminal part (`here`), and takes it only from a terminal of its own
+  machine, for a pane id that reads as one. Any program that can call
+  the local OpenCode server can say `here` too: the agent gives the
+  sentence only for a prompt that waits on that very pane, so a false
+  `here` can spend or miss one sentence and nothing else.
 - **The host's say.** `--no-brief` refuses the wish for the whole host.

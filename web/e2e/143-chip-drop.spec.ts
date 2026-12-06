@@ -149,10 +149,13 @@ test('143 a chip dropped on a tile’s edge, its middle or a divider wakes the p
   await sleep(page, LOGS);
   const c = chip(page, LOGS);
   await expect(c).toHaveAttribute('draggable', 'true');
-  await expect(c).toHaveAttribute('title', /a drag onto a tile or a divider wakes it there/);
+  await expect(c).toHaveAttribute(
+    'title',
+    /a drag onto a tile or a divider wakes it there, onto the strip wakes it as a tab/,
+  );
   const sent = writes(page);
-  // Where nothing takes it, the strip and the keys: still parked, nothing sent.
-  await c.dragTo(tab(page, SHELL0));
+  // Where nothing takes it, the keys: still parked, nothing sent. (The
+  // strip takes it since spec 151: woken, a tab, no tile.)
   await c.dragTo(page.getByTestId('input'));
   await page.waitForTimeout(500);
   await expect(page.getByTestId('tile')).toHaveCount(1);

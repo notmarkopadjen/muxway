@@ -1,3 +1,4 @@
+import { useEffect, useState, type DragEvent } from 'react';
 import type { Pane } from '../api/types';
 import { describe } from '../term/describe';
 import { tabName } from '../term/lens';
@@ -13,22 +14,70 @@ import { usePins } from '../api/colours';
 // A chip the token may wake (`canDrag`) drags as a tab of the strip does:
 // `onDragPane` hears its drag start and end, and the view takes the drop
 // on a tile or a divider, waking the pane as it places it. Not drawn
-// while empty.
+// while empty, except as a target: while a tab of the strip or a tile's
+// header that the token may park is dragged (`dropping`), the row is one
+// drop zone, and the drop parks that pane (`onPark`). With no chips the
+// zone is laid over the lower edge of the tiles, so nothing moves under
+// the pointer. The address is the page's own: nothing is read from the
+// drag's data.
 export function MinimisedRow({
   panes,
   onRestore,
   canDrag,
   onDragPane,
+  dropping = null,
+  onPark,
 }: {
   panes: Pane[];
   onRestore: (address: string) => void;
   canDrag?: (address: string) => boolean;
   onDragPane?: (address: string | null) => void;
+  dropping?: string | null;
+  onPark?: (address: string) => void;
 }) {
   const { pins } = usePins();
-  if (!panes.length) return null;
+  const [over, setOver] = useState(false);
+  const target = !!dropping && !!onPark;
+  useEffect(() => {
+    if (!target) setOver(false);
+  }, [target]);
+  if (!panes.length && !target) return null;
+  const zone = target
+    ? {
+        'data-dropping': '',
+        'data-over': over ? '' : undefined,
+        onDragOver: (e: DragEvent<HTMLDivElement>) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (!over) setOver(true);
+        },
+        onDragLeave: (e: DragEvent<HTMLDivElement>) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+        },
+        onDrop: (e: DragEvent<HTMLDivElement>) => {
+          e.preventDefault();
+          setOver(false);
+          onPark(dropping);
+        },
+      }
+    : {};
+  if (!panes.length)
+    return (
+      <div className="mx-minimised-anchor">
+        <div className="mx-minimised mx-minimised-empty" data-testid="minimised" {...zone}>
+          <span className="mx-minimised-zone" data-testid="minimised-zone">
+            ☾ park for later
+          </span>
+        </div>
+      </div>
+    );
   return (
-    <div className="mx-minimised" data-testid="minimised">
+    <div className="mx-minimised" data-testid="minimised" {...zone}>
+      {target && (
+        <span className="mx-minimised-zone" data-testid="minimised-zone">
+          ☾ park for later
+        </span>
+      )}
       {panes.map((p) => {
         const drags = !!onDragPane && !!canDrag?.(p.address);
         return (
@@ -57,9 +106,9 @@ export function MinimisedRow({
               p.attention ? `, ${p.attention.kind} underneath` : ''
             }; a click wakes it and brings it back${
               drags
-                ? ', a drag onto a tile or a divider wakes it there'
+                ? ', a drag onto a tile or a divider wakes it there, onto the strip wakes it as a tab'
                 : onDragPane
-                  ? '; dragging it into the view needs a writable pane'
+                  ? '; dragging it into the view or onto the strip needs a writable pane'
                   : ''
             }`}
           >

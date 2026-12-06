@@ -42,6 +42,9 @@ export function Tabs({
   onZoom,
   reorder,
   onDragPane,
+  incoming = null,
+  onIncoming,
+  canPark,
   along,
 }: {
   panes: Pane[];
@@ -53,6 +56,9 @@ export function Tabs({
   onZoom?: (address: string) => void;
   reorder?: (dragged: string, before: string | null) => void;
   onDragPane?: (address: string | null) => void;
+  incoming?: string | null;
+  onIncoming?: (address: string, before: string | null) => void;
+  canPark?: (address: string) => boolean;
   along?: RefObject<Strip | null>;
 }) {
   const lens = useLens();
@@ -70,6 +76,23 @@ export function Tabs({
     setMark(null);
     onDragPane?.(null);
   };
+  // What the mark is drawn for: a tab of the strip's own on its way
+  // along it, or a tab of the minimised row coming in.
+  const coming = onIncoming ? incoming : null;
+  const moving = dragging ?? coming;
+  useEffect(() => {
+    if (!coming && !dragging) setMark(null);
+  }, [coming, dragging]);
+  // A dragged tab that left the strip under the drag (parked by its drop
+  // on the row) may never hear its dragend.
+  const gone = !!dragging && !panes.some((p) => p.address === dragging) && !open.includes(dragging);
+  useEffect(() => {
+    if (!gone) return;
+    inDrag.current = false;
+    setHeld(null);
+    setDragging(null);
+    setMark(null);
+  }, [gone]);
   const holding = held !== null;
   useEffect(() => {
     if (!holding) return;
@@ -206,7 +229,7 @@ export function Tabs({
         }
         onDragEnd={reorder && endDrag}
         onDragOver={
-          reorder && dragging
+          reorder && moving
             ? (e) => {
                 e.preventDefault();
                 e.dataTransfer.dropEffect = 'move';
@@ -226,7 +249,12 @@ export function Tabs({
               : address) +
           (reorder
             ? onDragPane
-              ? ' · drag along the strip to reorder, onto a tile to lay it out there'
+              ? ' · drag along the strip to reorder, onto a tile to lay it out there' +
+                (canPark
+                  ? canPark(address)
+                    ? ', onto the minimised row to park it'
+                    : '; parking it by a drag needs a writable pane on a host that parks'
+                  : '')
               : ' · drag along the strip to reorder'
             : '') +
           (pane?.cwd ? `\n${pane.cwd}` : '')
@@ -261,22 +289,33 @@ export function Tabs({
         ref={strip}
         data-testid="tabs"
         onDragOver={
-          reorder && dragging
+          reorder && moving
             ? (e) => {
                 // The space after the last tab: the drop goes last.
                 if (e.target !== e.currentTarget) return;
                 e.preventDefault();
-                setMark({ address: shown[shown.length - 1].address, side: 'after' });
+                const last = shown[shown.length - 1];
+                if (last) setMark({ address: last.address, side: 'after' });
               }
             : undefined
         }
         onDrop={
-          reorder && dragging
+          reorder && moving
             ? (e) => {
                 e.preventDefault();
-                if (mark)
-                  dropped(dragging, mark.side === 'before' ? mark.address : after(mark.address));
-                endDrag();
+                const before = !mark
+                  ? null
+                  : mark.side === 'before'
+                    ? mark.address
+                    : after(mark.address);
+                if (dragging) {
+                  if (mark) dropped(dragging, before);
+                  endDrag();
+                } else if (coming) {
+                  // A tab of the minimised row: woken, and a tab here.
+                  setMark(null);
+                  onIncoming?.(coming, before);
+                }
               }
             : undefined
         }

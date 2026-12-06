@@ -706,7 +706,7 @@ function Tile(props: TileProps) {
         onDragEnd={props.onDragEnd}
         title={
           several
-            ? 'drag onto another tile: its middle swaps the two, an edge splits its place'
+            ? 'drag onto another tile: its middle swaps the two, an edge splits its place; onto the minimised row: parked for later'
             : undefined
         }
       >
@@ -1167,10 +1167,10 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     // The mark is the pane's the owner saw at the address, wherever the
     // host numbers it next.
     const k = paneKey(p);
-    if (!!p.later === on) {
-      if (parking.delete(k)) setParkTick((t) => t + 1);
-      return;
-    }
+    // What counts is the mark as it stands with what was asked for: a
+    // pane woken a moment ago is awake although the listing has not said
+    // so yet, and parking it again is a request of its own.
+    if ((parking.get(k) ?? !!p.later) === on) return;
     parking.set(k, on);
     setParkTick((t) => t + 1);
     later.mutate(
@@ -1970,6 +1970,26 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     (dragged: string, before: string | null) => setTabOrder(move(tabOrder, strip, dragged, before)),
     [tabOrder, strip],
   );
+  // The two rows take each other's drags. A tab of the strip or a tile's
+  // header the token may park makes the minimised row a target, and the
+  // drop there is `_`; a tab of the row makes the strip one, and the drop
+  // there wakes the pane and places its tab at the mark, with no tile:
+  // the view, its focus and its arrangement stay. The address is the one
+  // the drag started from in this page.
+  const parked = dragging !== null && minimised.some((p) => p.address === dragging);
+  const parkable = dragging !== null && !parked && canPark(dragging) ? dragging : null;
+  const incoming = parked && canPark(dragging) ? dragging : null;
+  const parkDropped = (a: string) => {
+    setDragging(null);
+    if (addresses.includes(a)) minimise(a);
+    else if (canPark(a)) setLater(a, true);
+  };
+  const wakeIntoStrip = (a: string, before: string | null) => {
+    setDragging(null);
+    if (!canPark(a)) return;
+    setLater(a, false);
+    setTabOrder(move(tabOrder, [...strip.filter((s) => s !== a), a], a, before));
+  };
   // The strip as it is drawn, a talk group's tabs pulled together: what
   // ] [ walk and } { step along. `strip` is the owner's stored order.
   const stripDrawn = useRef<Strip | null>(null);
@@ -2454,6 +2474,9 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
             onTab={onTab}
             reorder={reorder}
             onDragPane={setDragging}
+            incoming={incoming}
+            onIncoming={wakeIntoStrip}
+            canPark={canPark}
             along={stripDrawn}
             onZoom={(a) => {
               const p = (all.data ?? []).find((q) => q.address === a);
@@ -2632,6 +2655,8 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         onRestore={restore}
         canDrag={canPark}
         onDragPane={setDragging}
+        dropping={parkable}
+        onPark={parkDropped}
       />
       <InputPanel
         pane={emptyOn ? undefined : focusedPane}

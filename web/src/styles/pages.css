@@ -1458,6 +1458,39 @@ button.mx-window:focus-visible {
 .mx-minimised .mx-tab {
   border-style: dashed;
 }
+/* The row as a target: while a tab of the strip or a tile's header is
+   dragged, a drop here parks the pane. With no tabs of its own the row is
+   laid over the lower edge of the tiles, so no tile moves under the
+   pointer. */
+.mx-minimised[data-dropping] {
+  outline: 1px dashed var(--mx-warn);
+  outline-offset: -2px;
+  align-items: center;
+}
+.mx-minimised[data-dropping][data-over] {
+  outline: 2px solid var(--mx-ink);
+  background: color-mix(in srgb, var(--mx-ink) 14%, var(--mx-bg));
+  box-shadow: var(--mx-glow-box-strong);
+}
+.mx-minimised-zone {
+  padding: 0 8px;
+  white-space: nowrap;
+  color: var(--mx-ink);
+  pointer-events: none;
+}
+.mx-minimised-anchor {
+  position: relative;
+  height: 0;
+}
+.mx-minimised-empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  min-height: 28px;
+  background: var(--mx-bg);
+}
 /* The strip says three things, none of them with a filled tab or a bold
    name. In the view: a box on a ground of the directory's colour. Not in
    the view: no box, the mark and the name, stepped back. Waiting, in the

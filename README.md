@@ -171,7 +171,7 @@ muxway hub pair-code --host alice-laptop
 muxway agent pair <code>
 muxway agent run &
 muxway expose -t work:1.0 --write --name build   # or run the agent with --expose work=write
-muxway hooks claude-code   # hooks so Claude Code in a pane can call for you (also codex, gemini, agy, copilot, opencode)
+muxway hooks claude-code   # hooks so Claude Code in a pane can call for you (also codex, gemini, agy, copilot, opencode, opencode2)
 
 # back on the hub: a token for a client
 muxway hub token create --name phone --read 'alice-laptop/*' --write 'alice-laptop/@build'
@@ -195,7 +195,7 @@ An agent in a pane is the pane muxway is for, so it gets its own side of
 the product:
 
 ```sh
-muxway hooks claude-code | codex | gemini | agy | copilot | opencode   # its hooks call muxway notify
+muxway hooks claude-code | codex | gemini | agy | copilot | opencode | opencode2   # its hooks call muxway notify
 muxway agent run                       # the watcher reads the screens of the rest, on by default
 muxway ask --text "deploy to staging?" --choice yes --choice no         # blocks until you pick, on any device
 muxway skill > .claude/skills/muxway/SKILL.md                          # the guide an agent reads
