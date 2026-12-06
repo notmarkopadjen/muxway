@@ -53,7 +53,8 @@ async function unlimited(call: () => Promise<APIResponse>): Promise<APIResponse>
 type Listed = { address: string; pane_id: string; later?: boolean };
 async function listing(page: Page): Promise<Listed[]> {
   const r = await unlimited(() => page.request.get('/v1/panes', { headers: hdr }));
-  return ((await r.json()) as { panes: Listed[] }).panes;
+  // A page that never signed in lists nothing.
+  return r.ok() ? (((await r.json()) as { panes?: Listed[] }).panes ?? []) : [];
 }
 const parked = async (page: Page) =>
   (await listing(page)).filter((p) => p.later).map((p) => p.address);
