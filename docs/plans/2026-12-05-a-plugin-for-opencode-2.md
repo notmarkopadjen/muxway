@@ -2,9 +2,8 @@
 
 > Issue [#443](https://github.com/notmarkopadjen/muxway/issues/443).
 > Builds on [brief answers for the other AI CLIs](2026-12-05-brief-answers-for-the-other-clis.md)
-> (#433, pull request #442), which left OpenCode 2 out. **Not approved
-> yet:** the questions of section 9 are open, each with the answer this
-> plan is written to.
+> (#433, pull request #442), which left OpenCode 2 out. Approved by the owner on
+> 2026-12-06, every question of section 9 answered as recommended.
 
 ## 1. Goal
 
@@ -417,6 +416,9 @@ same; OpenCode 1.19 with the `muxway/` directory beside its own file.
    by hand against the printed parts; the run recorded.
 
 ## 9. Questions for the owner
+
+**Answered by the owner on 2026-12-06: every recommended answer below
+is the decision.**
 
 1. **One command name or detection.** *Recommended: `muxway hooks
    opencode2`, with `--part tui` for the second file; `muxway hooks

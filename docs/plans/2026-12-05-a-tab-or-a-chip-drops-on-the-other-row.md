@@ -2,9 +2,8 @@
 
 > Issue [#424](https://github.com/notmarkopadjen/muxway/issues/424).
 > Builds on [a sleeping pane's chip drags into the view](2026-12-03-a-sleeping-chip-drags-into-the-view.md)
-> (#366) and the strip's own order (#367). **Not approved yet:** the
-> questions of section 9 are open, each with the answer this plan is
-> written to.
+> (#366) and the strip's own order (#367). Approved by the owner on
+> 2026-12-06, every question of section 9 answered as recommended.
 
 ## 1. Goal
 
@@ -277,6 +276,9 @@ A new browser spec with the next free number, here called
 6. The Android parity issue.
 
 ## 9. Questions for the owner
+
+**Answered by the owner on 2026-12-06: every recommended answer below
+is the decision.**
 
 The first four are the issue's own. Each has the answer this plan is
 written to; another answer changes the lines named.
