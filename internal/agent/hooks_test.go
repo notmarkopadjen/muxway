@@ -156,3 +156,70 @@ func TestHookConfigs(t *testing.T) {
 		t.Error("an unknown harness got a config")
 	}
 }
+
+// OpenCode 2: a plugin of two parts, each a default export with an id
+// and a setup; the command is an argument list, the prompt on stdin.
+func TestOpenCode2Plugin(t *testing.T) {
+	exe, dir := `/opt/mux way/"muxway"`, `/d/it's`
+	server, where, err := OpenCode2Plugin("server", exe, dir)
+	if err != nil || where != "~/.config/opencode/plugins/muxway/index.ts" {
+		t.Fatal(err, where)
+	}
+	tui, where, err := OpenCode2Plugin("tui", exe, dir)
+	if err != nil || where != "~/.config/opencode/plugins/muxway/tui.ts" {
+		t.Fatal(err, where)
+	}
+	if _, _, err := OpenCode2Plugin("gui", exe, dir); err == nil {
+		t.Error("an unknown part was printed")
+	}
+	for name, raw := range map[string][]byte{"server": server, "tui": tui} {
+		for _, want := range []string{
+			"export default {", "setup(", `const MUXWAY = "/opt/mux way/\"muxway\"";`, `const DIR = "/d/it's";`,
+			`from "node:child_process"`, `Rpc.define(`,
+		} {
+			if !strings.Contains(string(raw), want) {
+				t.Errorf("the %s part lacks %q", name, want)
+			}
+		}
+		// No shell, no 1.x shape, and nothing left to fill in.
+		for _, never := range []string{"__MUXWAY__", "__DIR__", "exec(", "shell:", "MuxwayPlugin", "({ $ })", "$TMUX_PANE}"} {
+			if strings.Contains(string(raw), never) {
+				t.Errorf("the %s part holds %q", name, never)
+			}
+		}
+	}
+	for _, want := range []string{
+		`id: "muxway",`, `ctx.session.hook("prompt"`, `ctx.session.hook("context"`,
+		`["notify", "--dir", DIR, "--from", "opencode", "--pane", pane]`, "child.stdin.end(JSON.stringify({ prompt }))",
+	} {
+		if !strings.Contains(string(server), want) {
+			t.Errorf("the server part lacks %q", want)
+		}
+	}
+	// The server part edits no prompt and reads no pane of its own.
+	for _, never := range []string{"event.prompt.text =", "process.env"} {
+		if strings.Contains(string(server), never) {
+			t.Errorf("the server part holds %q", never)
+		}
+	}
+	for _, want := range []string{
+		`id: "muxway.tui",`, "process.env.TMUX_PANE", `["notify", "--dir", DIR, "--kind", kind, "--text", words]`,
+		`"session.execution.started"`, `"session.execution.succeeded"`, `"session.execution.interrupted"`, `"session.execution.failed"`,
+		`"permission.asked"`, `"form.created"`, `notify("permission", "OpenCode asks for a permission")`, `notify("question", "OpenCode asks a question")`,
+	} {
+		if !strings.Contains(string(tui), want) {
+			t.Errorf("the TUI part lacks %q", want)
+		}
+	}
+	// Nothing an event carries is sent: no resource, field or title.
+	for _, never := range []string{"resources", "fields", "description", ".title", "--from"} {
+		if strings.Contains(string(tui), never) {
+			t.Errorf("the TUI part reads %q", never)
+		}
+	}
+	// The 1.x plugin is what it was.
+	old, _, _ := HookConfig("opencode", "/usr/local/bin/muxway notify --dir /d")
+	if !strings.Contains(string(old), "export const MuxwayPlugin = async ({ $ }) =>") || strings.Contains(string(old), "export default") {
+		t.Errorf("the 1.x plugin changed:\n%s", old)
+	}
+}
