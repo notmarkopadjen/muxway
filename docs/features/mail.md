@@ -48,6 +48,13 @@ ran in one), the text, and when it was read. The hub keeps only what
 the [talk feed](talk.md) keeps of any message, 200 characters, and the
 ids it issued with their origin for a day, so a reply can be checked.
 
+On a host paired with [several hubs](hub-and-agent.md#a-host-on-several-hubs)
+a mail belongs to the hub it came through, and the agent keeps that
+hub's name with it. The process in the pane reads all of its mail, each
+header line ending in `hub <name>`; a hub's reader (`GET .../mail`) is
+given only the mail that came through that hub, and the unread count
+on that hub's listing counts only that.
+
 The hub takes a mail like it takes an answer: the token needs the write
 grant on the pane, and the pane must be marked for writing. A `from`
 on a mail is held to the same rule, unlike on a typed write: a reply
@@ -120,6 +127,14 @@ conversation goes on with a token. A mail the owner wrote from a client
 came from no pane and cannot be answered over the socket. This is the one path that needs no token,
 decided by the owner on 2026-11-01: **a pane may mail back the pane
 that mailed it**, and nothing else.
+
+A reply goes to the hub its mail came through and waits for that hub's
+word alone; with that hub away it fails with `host_offline`, whatever
+other hubs the host is on. Hubs number their mail on their own, so one
+mailbox can hold the same number from two of them (two hubs started in
+the same second count alike): `muxway mail reply` then refuses and asks
+for the hub on the mail's header line, `muxway mail reply --hub work
+<id> "text"`.
 
 ## Sending
 

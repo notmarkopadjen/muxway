@@ -91,6 +91,7 @@ func runMailReply(args []string) error {
 	fs := flag.NewFlagSet("mail reply", flag.ContinueOnError)
 	dir := fs.String("dir", defaultDir("agent"), "agent directory")
 	pane := fs.String("pane", os.Getenv("TMUX_PANE"), "pane id, default $TMUX_PANE")
+	hub := fs.String("hub", "", "the hub the mail came through, where two hubs gave the same number")
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		if len(args[i]) > 1 && args[i][0] == '-' {
@@ -114,7 +115,7 @@ func runMailReply(args []string) error {
 	if *pane == "" {
 		return errors.New("not inside tmux and no --pane given")
 	}
-	_, err = agent.ExchangeMail(*dir, agent.NotifyRequest{Pane: *pane, Mail: "reply", MailID: id, Text: pos[1]})
+	_, err = agent.ExchangeMail(*dir, agent.NotifyRequest{Pane: *pane, Mail: "reply", MailID: id, Text: pos[1], Hub: *hub})
 	if err != nil {
 		switch err.Error() {
 		case wire.ErrNoMail:
@@ -123,6 +124,8 @@ func runMailReply(args []string) error {
 			return errors.New("mail reply: that mail came from no pane; its sender reads your screen")
 		case wire.ErrReplied:
 			return errors.New("mail reply: answered already")
+		case agent.ErrTwoHubs:
+			return errors.New("mail reply: two hubs gave a mail that number; name the one on its header line with --hub")
 		case wire.ErrReplyToReply:
 			return errors.New("mail reply: that was a reply, and a reply is one message back; to go on, mail the pane with a token (muxway client mail)")
 		case wire.ErrReadOnly, wire.ErrNotExposed:

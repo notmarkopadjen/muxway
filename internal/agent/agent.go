@@ -170,13 +170,13 @@ func Pair(ctx context.Context, dir, code, caFile string) (Config, error) {
 	return c, os.WriteFile(configPath(dir), append(raw, '\n'), 0o600)
 }
 
-// Agent serves one tmux server to one hub.
+// Agent serves one tmux server to the hubs it is paired with.
 type Agent struct {
-	cfg    Config
-	key    ed25519.PrivateKey
-	hubPub ed25519.PublicKey
-	tmux   tmux.Server
-	log    *slog.Logger
+	cfg Config
+	// The hubs served, the directory's own first; fixed once Run starts.
+	links []*link
+	tmux  tmux.Server
+	log   *slog.Logger
 
 	mu        sync.Mutex
 	seen      map[string]process // pane id -> its process when first seen exposed
@@ -201,13 +201,12 @@ type Agent struct {
 	startersList []string              // the AI CLIs found installed, and when they were looked for
 	startersAt   time.Time
 	starterSeen  map[string]time.Time   // when each was last found
-	made         map[string]time.Time   // pane id -> when a split made it, while the hub may still undo it
+	made         map[string]madePane    // pane id -> when a split made it and for which hub, while that hub may still undo it
 	sessions     map[string]bool        // session ids started for clients
 	standing     map[string]bool        // sessions given their standing mark, by server, id and creation time
-	sess         *secure.Session        // current connection to the hub, nil while away
 	extKeys      bool                   // tmux's extended-keys seen to, or given up on
 	mail         map[string]*mailbox    // pane id -> mail held for its process
-	replies      map[uint64]chan string // reply id -> the hub's word, for the process waiting
+	replies      map[uint64]replyWaiter // reply id -> the hub's word, for the process waiting
 	brief        briefs                 // prompts sent with the wish for a brief answer
 	answers      map[string]lastAnswer  // pane id -> what its AI CLI said last, with LastAnswers
 	nextReply    uint64
@@ -251,17 +250,14 @@ func (a *Agent) ensureExtendedKeys(ctx context.Context) {
 
 // New prepares an agent; Run connects it.
 func New(cfg Config, key ed25519.PrivateKey, t tmux.Server, log *slog.Logger) (*Agent, error) {
-	hubPub, err := secure.DecodePublic(cfg.HubKey)
+	first, err := newLink(DefaultHub, cfg, key)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := checkURL(cfg.HubURL); err != nil {
-		return nil, err
-	}
-	return &Agent{cfg: cfg, key: key, hubPub: hubPub, tmux: t, log: log,
+	return &Agent{cfg: cfg, links: []*link{first}, tmux: t, log: log,
 		seen: map[string]process{}, attention: map[string]tmux.Attention{}, ended: map[string]int64{}, views: map[string][]viewport{}, owner: map[string]string{}, background: map[string]bool{}, resized: map[string]bucket{}, layouts: map[string]string{}, fits: map[string]map[string]tmux.Size{}, fitters: map[string]map[string]bool{}, holders: map[string]tmux.SizedBy{},
-		made: map[string]time.Time{}, sessions: map[string]bool{}, standing: map[string]bool{}, asks: map[string]*pendingAsk{}, hooked: map[string]bool{}, watched: map[string]*watched{},
-		mail: map[string]*mailbox{}, replies: map[uint64]chan string{}, reads: make(chan struct{}, readPermits), writes: map[string]chan struct{}{}, captures: map[captureKey]*capture{}}, nil
+		made: map[string]madePane{}, sessions: map[string]bool{}, standing: map[string]bool{}, asks: map[string]*pendingAsk{}, hooked: map[string]bool{}, watched: map[string]*watched{},
+		mail: map[string]*mailbox{}, replies: map[uint64]replyWaiter{}, reads: make(chan struct{}, readPermits), writes: map[string]chan struct{}{}, captures: map[captureKey]*capture{}}, nil
 }
 
 // heldFor is how long a connection must have lasted to count as one
@@ -294,26 +290,46 @@ func (a *Agent) Run(ctx context.Context) error {
 	if a.cfg.Watch {
 		go a.watch(ctx)
 	}
+	if a.several() {
+		for _, l := range a.links {
+			a.log.Info("serving hub", "hub", l.name, "url", l.url, "host", l.host)
+		}
+	}
+	// Each hub has its own loop, so one that is away delays no other.
+	var wg sync.WaitGroup
+	for _, l := range a.links {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.keep(ctx, l)
+		}()
+	}
+	wg.Wait()
+	return nil
+}
+
+// keep holds a connection to one hub until ctx ends.
+func (a *Agent) keep(ctx context.Context, l *link) {
 	// A connection that held is retried at once: the hub restarted or the
 	// line broke, and clients are waiting. One that failed quickly backs
 	// off, doubling to a minute, with jitter.
 	delay := time.Second
 	for {
 		start := time.Now()
-		err := a.connect(ctx)
+		err := a.connect(ctx, l)
 		if ctx.Err() != nil {
-			return nil
+			return
 		}
 		held := time.Since(start) >= heldFor
 		wait := delay + time.Duration(rand.Int64N(int64(delay)/2+1))
 		if held {
 			wait = 0
 		}
-		a.log.Warn("disconnected from hub", "err", err, "retry_in", wait.Round(time.Millisecond))
+		a.log.Warn("disconnected from hub", a.hubAttrs(l, "err", err, "retry_in", wait.Round(time.Millisecond))...)
 		if wait > 0 {
 			select {
 			case <-ctx.Done():
-				return nil
+				return
 			case <-time.After(wait):
 			}
 		}
@@ -325,15 +341,24 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 }
 
-func (a *Agent) connect(ctx context.Context) error {
-	u, _ := checkURL(a.cfg.HubURL)
+// hubAttrs adds the hub's name to a log line where more than one is
+// served; with one, the line reads as it always did.
+func (a *Agent) hubAttrs(l *link, attrs ...any) []any {
+	if a.several() {
+		return append(attrs, "hub", l.name)
+	}
+	return attrs
+}
+
+func (a *Agent) connect(ctx context.Context, l *link) error {
+	u, _ := checkURL(l.url)
 	if u.Scheme == "https" {
 		u.Scheme = "wss"
 	} else {
 		u.Scheme = "ws"
 	}
 	u.Path = "/v1/agent"
-	client, err := httpClient(a.cfg.CAFile)
+	client, err := httpClient(l.caFile)
 	if err != nil {
 		return err
 	}
@@ -346,17 +371,17 @@ func (a *Agent) connect(ctx context.Context) error {
 	}
 	defer c.CloseNow()
 	c.SetReadLimit(wire.MaxFileMessage)
-	sess, err := secure.AgentHandshake(dctx, wire.WS{C: c}, a.key, a.cfg.Host, a.hubPub)
+	sess, err := secure.AgentHandshake(dctx, wire.WS{C: c}, l.key, l.host, l.hubPub)
 	if err != nil {
 		return err
 	}
-	a.log.Info("connected to hub", "host", a.cfg.Host)
+	a.log.Info("connected to hub", a.hubAttrs(l, "host", l.host)...)
 	a.mu.Lock()
-	a.sess = sess
+	l.sess = sess
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
-		a.sess = nil
+		l.sess = nil
 		a.mu.Unlock()
 	}()
 	// Each request runs in its own goroutine, in its lane, under the
@@ -374,9 +399,12 @@ func (a *Agent) connect(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &req); err != nil {
 			return errors.New("malformed request from hub")
 		}
+		// Which hub a request came through is the agent's own knowledge,
+		// never the hub's word.
+		req.Hub = l.name
 		// The hub's word on a reply is not a request: nothing is answered.
 		if req.Op == wire.OpReplied {
-			a.replied(req)
+			a.replied(l, req)
 			continue
 		}
 		// Only a file may be larger than any other message.
@@ -419,7 +447,7 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 		for _, p := range panes {
 			if p.Exposed() && a.sameProcess(p) {
 				p.Cwd = a.cwdFor(p)
-				resp.Panes = append(resp.Panes, p)
+				resp.Panes = append(resp.Panes, a.seenBy(req.Hub, p))
 			}
 		}
 		resp.Sessions = a.cfg.AllowSessions
@@ -564,11 +592,13 @@ func (a *Agent) Handle(ctx context.Context, req wire.Request) wire.Response {
 	case wire.OpSplit:
 		resp.Pane, resp.Error = a.split(ctx, req)
 		a.auditMade(req, resp)
+		resp.Pane = a.seenByPtr(req.Hub, resp.Pane)
 	case wire.OpNewSession:
 		resp.Pane, resp.Error = a.newSession(ctx, req)
 		a.auditMade(req, resp)
+		resp.Pane = a.seenByPtr(req.Hub, resp.Pane)
 	case wire.OpKillPane:
-		resp.Error = a.killMade(ctx, req.Pane)
+		resp.Error = a.killMade(ctx, req.Hub, req.Pane)
 		a.audit(req, resp.Error)
 	case wire.OpClosePane:
 		resp.Error = a.closePane(ctx, req.Pane)
@@ -648,6 +678,7 @@ func (b *bucket) take(now time.Time) bool {
 // client can put the window back to the size it is being shown at there.
 type viewport struct {
 	key        string
+	hub        string
 	actor      string
 	token      string
 	client     string
@@ -662,14 +693,15 @@ type viewport struct {
 // used goes. A window of one shell does not grow a list of phones.
 const maxViewports = 8
 
-// viewportKey names a client: the token it holds and the label it gave
-// itself. Both are the host's own, never anything the client chose for
-// this; two phones on one token are two clients.
-func viewportKey(actor, client string) string {
+// viewportKey names a client: the hub it came through, the token it
+// holds and the label it gave itself. All three are the host's own,
+// never anything the client chose for this; two phones on one token
+// are two clients, and so are two with one token id on two hubs.
+func viewportKey(hub, actor, client string) string {
 	if actor == "" {
 		return ""
 	}
-	return actor + "\x00" + client
+	return hub + "\x00" + actor + "\x00" + client
 }
 
 // remember keeps a client's viewport for a window and makes it the
@@ -721,7 +753,7 @@ func (a *Agent) retake(ctx context.Context, p tmux.Pane, req wire.Request) {
 		return
 	}
 	a.mu.Lock()
-	v, ok := a.takeWindow(p.WindowID, viewportKey(req.Actor, req.Client))
+	v, ok := a.takeWindow(p.WindowID, viewportKey(req.Hub, req.Actor, req.Client))
 	a.mu.Unlock()
 	if !ok {
 		return
@@ -731,7 +763,7 @@ func (a *Agent) retake(ctx context.Context, p tmux.Pane, req wire.Request) {
 	defer a.shape.Unlock()
 	put := func(layout string) string {
 		code, _, _ := a.resize(ctx, wire.Request{
-			Op: wire.OpResize, Actor: v.actor, ActorName: v.token, Client: v.client, Pane: p.PaneID,
+			Op: wire.OpResize, Hub: v.hub, Actor: v.actor, ActorName: v.token, Client: v.client, Pane: p.PaneID,
 			Cols: v.cols, Rows: v.rows, Scope: v.scope, Layout: layout, Zoom: v.zoom,
 		})
 		return code
@@ -902,9 +934,9 @@ func (a *Agent) resize(ctx context.Context, req wire.Request) (string, bool, boo
 	// client's until another one's command takes it.
 	now := time.Now()
 	a.mu.Lock()
-	a.holders[p.WindowID] = tmux.SizedBy{Actor: req.Actor, Token: req.ActorName, Client: req.Client, At: now.Unix()}
+	a.holders[p.WindowID] = tmux.SizedBy{Actor: req.Actor, Token: req.ActorName, Client: req.Client, At: now.Unix(), Hub: req.Hub}
 	a.remember(p.WindowID, viewport{
-		key: viewportKey(req.Actor, req.Client), actor: req.Actor, token: req.ActorName, client: req.Client,
+		key: viewportKey(req.Hub, req.Actor, req.Client), hub: req.Hub, actor: req.Actor, token: req.ActorName, client: req.Client,
 		cols: req.Cols, rows: req.Rows, scope: req.Scope, layout: req.Layout, zoom: req.Zoom, at: now,
 	})
 	a.mu.Unlock()
@@ -956,9 +988,9 @@ func (a *Agent) split(ctx context.Context, req wire.Request) (*tmux.Pane, string
 		return nil, wire.ErrTmux
 	}
 	a.mu.Lock()
-	a.made[id] = time.Now()
-	for k, t := range a.made {
-		if time.Since(t) > undoWindow {
+	a.made[id] = madePane{at: time.Now(), hub: req.Hub}
+	for k, m := range a.made {
+		if time.Since(m.at) > undoWindow {
 			delete(a.made, k)
 		}
 	}
@@ -1019,7 +1051,7 @@ func (a *Agent) newSession(ctx context.Context, req wire.Request) (*tmux.Pane, s
 	if p != nil {
 		a.mu.Lock()
 		a.sessions[p.SessionID] = true
-		a.made[id] = time.Now()
+		a.made[id] = madePane{at: time.Now(), hub: req.Hub}
 		a.mu.Unlock()
 	}
 	return p, code
@@ -1102,14 +1134,25 @@ func (a *Agent) closePane(ctx context.Context, id string) string {
 	return ""
 }
 
-// killMade closes a pane a split or a new session made moments ago; any
-// other pane is refused, so a kill reaches nothing a person was using.
-func (a *Agent) killMade(ctx context.Context, id string) string {
+// madePane is a pane a client's split or new session made, and the hub
+// that client came through.
+type madePane struct {
+	at  time.Time
+	hub string
+}
+
+// killMade closes a pane a split or a new session made moments ago for
+// a client of the same hub; any other pane is refused, so a kill
+// reaches nothing a person was using.
+func (a *Agent) killMade(ctx context.Context, hub, id string) string {
 	a.mu.Lock()
-	t, ok := a.made[id]
-	delete(a.made, id)
+	m, ok := a.made[id]
+	// Another hub's wish neither closes the pane nor spends the undo.
+	if ok && m.hub == hub {
+		delete(a.made, id)
+	}
 	a.mu.Unlock()
-	if !ok || time.Since(t) > undoWindow {
+	if !ok || m.hub != hub || time.Since(m.at) > undoWindow {
 		return wire.ErrNotExposed
 	}
 	if a.tmux.KillPane(ctx, id) != nil {
@@ -1431,6 +1474,10 @@ func (a *Agent) audit(req wire.Request, code string, extra ...any) {
 	// The fitter's label, last, so the line reads as it did before it.
 	if req.Op == wire.OpResize && req.Client != "" {
 		attrs = append(attrs, "client", req.Client)
+	}
+	// The hub the request came through, where there is more than one.
+	if a.several() && req.Hub != "" {
+		attrs = append(attrs, "hub", req.Hub)
 	}
 	a.log.Info("audit", attrs...)
 }

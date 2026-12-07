@@ -8,6 +8,10 @@ own [watcher](#the-watcher) reads the screen and says the same. A process
 can also [ask a question with fixed answers](#questions-with-fixed-answers)
 and get the answer back.
 
+On a host paired with [several hubs](hub-and-agent.md#a-host-on-several-hubs)
+a notification reaches every one of them, and a question is answered
+once: by the first client to pick, through whichever hub.
+
 A notification carries the pane, the kind and a short text and nothing
 else, so the hub and the clients do not learn which harness sent it;
 `--from <harness>` only tells the command how to read that harness's

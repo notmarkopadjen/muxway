@@ -29,7 +29,9 @@ flowchart LR
 ```
 
 - **Agent** (`muxway agent run`): runs next to a tmux server. It connects
-  out to its hub, so a host needs no open port. It answers the hub's
+  out to its hub, so a host needs no open port; a host paired with
+  [several hubs](features/hub-and-agent.md#a-host-on-several-hubs) keeps
+  a connection to each and serves them all from one state. It answers the hub's
   requests for the panes its owner exposed (list, read, input, resize,
   split, close, a new session, files, the files a pane prints the paths
   of under its preview roots and the names in a pane's directory, git's

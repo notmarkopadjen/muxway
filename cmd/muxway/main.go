@@ -32,7 +32,9 @@ hub token       create, list or revoke client tokens
 hub user        create, list or remove people who sign in through a provider
 hub agents      list or remove paired agents
 hub access      list or change the address lists
-agent pair      pair this machine with a hub
+agent pair      pair this machine with a hub, or with a further one (--hub NAME)
+agent hubs      list the hubs this machine is paired with
+agent unpair    remove a further hub
 agent run       run the agent
 notify          tell the agent that this pane needs attention
 ask             ask the owner a question with fixed answers, wait for one
@@ -409,19 +411,63 @@ func runAgent(cmd string, args []string) error {
 	switch cmd {
 	case "pair":
 		ca := fs.String("ca", "", "extra CA certificate to trust for the hub")
+		hub := fs.String("hub", "", "pair a further hub under this name (a-z, 0-9, -), beside the one this host is paired with")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
 		if fs.NArg() != 1 {
 			return fmt.Errorf("pair takes the code printed by muxway hub pair-code")
 		}
+		into := *dir
+		if *hub != "" {
+			if !agent.ValidHubName(*hub) {
+				return fmt.Errorf("--hub: a name is a-z, 0-9 and -, up to 32, and not %q", agent.DefaultHub)
+			}
+			if _, _, err := agent.LoadConfig(*dir); err != nil {
+				return fmt.Errorf("pair this host with its first hub before a further one: %w", err)
+			}
+			into = agent.HubDir(*dir, *hub)
+		}
 		ctx, stop := signals()
 		defer stop()
-		c, err := agent.Pair(ctx, *dir, fs.Arg(0), *ca)
+		c, err := agent.Pair(ctx, into, fs.Arg(0), *ca)
 		if err != nil {
 			return err
 		}
 		fmt.Printf("paired as %s with %s\n", c.Host, c.HubURL)
+		if *hub != "" {
+			fmt.Printf("hub %s is served once the agent starts again\n", *hub)
+		}
+		return nil
+	case "hubs":
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		first, _, err := agent.LoadConfig(*dir)
+		if err != nil {
+			return err
+		}
+		more, err := agent.LoadHubs(*dir)
+		if err != nil {
+			return err
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintf(w, "%s\t%s\t%s\n", agent.DefaultHub, first.HubURL, first.Host)
+		for _, h := range more {
+			fmt.Fprintf(w, "%s\t%s\t%s\n", h.Name, h.Config.HubURL, h.Config.Host)
+		}
+		return w.Flush()
+	case "unpair":
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if fs.NArg() != 1 {
+			return fmt.Errorf("unpair takes the name of a further hub (muxway agent hubs)")
+		}
+		if err := agent.Unpair(*dir, fs.Arg(0)); err != nil {
+			return err
+		}
+		fmt.Printf("hub %s removed; the agent serves it until it starts again\n", fs.Arg(0))
 		return nil
 	case "run":
 		socket, name := tmuxFlags(fs)
@@ -479,6 +525,15 @@ func runAgent(cmd string, args []string) error {
 		a, err := agent.New(cfg, key, tmux.Server{Socket: *socket, Name: *name}, logger())
 		if err != nil {
 			return err
+		}
+		more, err := agent.LoadHubs(*dir)
+		if err != nil {
+			return err
+		}
+		for _, h := range more {
+			if err := a.AddHub(h); err != nil {
+				return err
+			}
 		}
 		ctx, stop := signals()
 		defer stop()
