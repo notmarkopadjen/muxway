@@ -92,6 +92,15 @@ have the same grant patterns as tokens, last a year by default (`--ttl`),
 and are named in logs by an id derived from the address, never the
 address itself.
 
+Each user has their own [desk](desk.md#whose-desk) and pinned
+[colours](colours.md#pinning-a-colour): several people on one hub never
+move each other's views. A user's devices that sign in with a token
+share them when the token is minted for the user:
+
+```sh
+muxway hub token create --name phone --read 'alice-laptop/*' --write 'alice-laptop/*' --user alice@example.com
+```
+
 Provider notes:
 
 - **Microsoft Entra ID**: issuer `https://login.microsoftonline.com/<tenant id>/v2.0`.

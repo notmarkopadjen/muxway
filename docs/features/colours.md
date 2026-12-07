@@ -126,7 +126,10 @@ Two directories can be made to match, or a directory's colour taken
 away, by hand. Click the `▌` on a group's heading: the twelve entries
 by name, each in its hue, *as the path says* (the pin removed) and *no
 colour*. The pin is kept by the hub, where the desk is kept — one map
-per hub — so it follows you from the browser to the phone.
+per person, as the [desk](desk.md#whose-desk) is — so it follows you
+from the browser to the phone, and another person on the hub keeps
+their own. A token minted for no one shares the hub's own map; a person
+who has pinned nothing yet has an empty map, never the hub's.
 
 ```mermaid
 sequenceDiagram
@@ -169,7 +172,8 @@ See [`GET /v1/colours`](../protocol/v1.md#get-v1colours) and
   character; a value is one of the twelve names or `none`; the body is
   at most 64 KiB; five writes in a burst, then one a second per
   principal.
-- **The paths are yours.** They are stored per hub for you, never
+- **The paths are yours.** They are stored on the hub for you alone (the
+  `colours` event, too, goes to your own principals only), never
   logged (the audit line carries the principal, the count of entries and
   the revision, never a path or a colour), never shown to another
   principal, and never put in an error.
