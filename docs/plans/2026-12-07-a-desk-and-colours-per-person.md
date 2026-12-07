@@ -137,10 +137,18 @@ The test numbers: the hub tests are 293 onwards, the browser spec 152.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan. Deviations: the admin API's `POST
+  /v1/admin/tokens` takes `user` too, beside the CLI's `--user`, so the
+  socket and the API mint the same tokens; the web admin page does not
+  offer it yet. Spec 152 opens each desk from the list's desk row (`D`),
+  as a client started on the list does.
+- [x] Security rules (AGENTS.md section 2) hold: the desk and map are
+  picked from the authenticated principal only; events are scoped to
+  the owner; audit lines carry the owner's id, never a pane or a path.
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated: desk, colours, sign-in, hub and agent,
+  protocol (desk, colours, events, `/v1/me`, admin tokens, feature
+  detection)
 
 ## Test run
 
