@@ -104,6 +104,15 @@ func TestUI_WebClient(t *testing.T) {
 	readOnly := e.token("viewer", []string{host + "/*"}, nil)
 	admin := e.adminToken()
 	e.mustCLI("hub", "user", "create", "--dir", e.hubDir, "--email", idp.Account.Email, "--read", "*", "--write", "*")
+	// Two people on the hub, each with a token of their own (spec 152):
+	// each has their own desk; Alice's second token shares hers.
+	e.mustCLI("hub", "user", "create", "--dir", e.hubDir, "--email", "bob@example.com", "--read", "*", "--write", "*")
+	person := func(name, email string) string {
+		tok := strings.TrimSpace(e.mustCLI("hub", "token", "create", "--dir", e.hubDir, "--name", name, "--read", "*", "--write", "*", "--user", email))
+		remember(tok)
+		return tok
+	}
+	alice, alice2, bob := person("alice-browser", idp.Account.Email), person("alice-phone", idp.Account.Email), person("bob-browser", "bob@example.com")
 
 	e2 := newEnvOn(t, "localhost", addr2, "--peer", e.url())
 	ts3 := newTmux(t)
@@ -116,7 +125,8 @@ func TestUI_WebClient(t *testing.T) {
 	attack := startAttackPage(t, e.url())
 	runPlaywright(t, e, npx, webDir, os.Getenv("MX_GREP"),
 		"MX_TOKEN="+full, "MX_RO_TOKEN="+readOnly, "MX_ADMIN_TOKEN="+admin, "MX_CONTROL="+control, "MX_ATTACK="+attack,
-		"MX_HUB2="+e2.url(), "MX_HUB2_TOKEN="+hub2, "MX_CONTROL2="+control2, "MX_PREVIEW="+preview, "MX_WORKTREE="+side, "MX_AGENT_HOME="+agentHome)
+		"MX_HUB2="+e2.url(), "MX_HUB2_TOKEN="+hub2, "MX_CONTROL2="+control2, "MX_PREVIEW="+preview, "MX_WORKTREE="+side, "MX_AGENT_HOME="+agentHome,
+		"MX_ALICE_TOKEN="+alice, "MX_ALICE2_TOKEN="+alice2, "MX_BOB_TOKEN="+bob)
 }
 
 // Hosts with nothing exposed: one whose agent starts sessions and one
