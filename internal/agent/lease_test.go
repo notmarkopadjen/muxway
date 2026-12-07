@@ -15,7 +15,7 @@ func newLease() *Agent {
 
 func ask(a *Agent, window, actor, client string, cols, rows int) viewport {
 	v := viewport{
-		key: viewportKey(actor, client), actor: actor, token: actor, client: client,
+		key: viewportKey(DefaultHub, actor, client), actor: actor, token: actor, client: client,
 		cols: cols, rows: rows, scope: "window", at: time.Now(),
 	}
 	a.remember(window, v)
@@ -26,7 +26,7 @@ func TestLeaseOwnerIsTheLastToAsk(t *testing.T) {
 	a := newLease()
 	ask(a, "@1", "tok-a", "web", 200, 50)
 	ask(a, "@1", "tok-b", "phone", 80, 24)
-	if got := a.owner["@1"]; got != viewportKey("tok-b", "phone") {
+	if got := a.owner["@1"]; got != viewportKey(DefaultHub, "tok-b", "phone") {
 		t.Fatalf("owner %q", got)
 	}
 }
@@ -34,7 +34,7 @@ func TestLeaseOwnerIsTheLastToAsk(t *testing.T) {
 func TestLeaseAClientsOwnCommandMovesNothing(t *testing.T) {
 	a := newLease()
 	ask(a, "@1", "tok-a", "web", 200, 50)
-	if _, ok := a.takeWindow("@1", viewportKey("tok-a", "web")); ok {
+	if _, ok := a.takeWindow("@1", viewportKey(DefaultHub, "tok-a", "web")); ok {
 		t.Fatal("the window is already this client's; nothing to put back")
 	}
 }
@@ -43,15 +43,15 @@ func TestLeaseAnotherClientsCommandTakesItBack(t *testing.T) {
 	a := newLease()
 	ask(a, "@1", "tok-b", "phone", 80, 24)
 	ask(a, "@1", "tok-a", "web", 200, 50)
-	v, ok := a.takeWindow("@1", viewportKey("tok-b", "phone"))
+	v, ok := a.takeWindow("@1", viewportKey(DefaultHub, "tok-b", "phone"))
 	if !ok || v.cols != 80 || v.rows != 24 {
 		t.Fatalf("got %v %v", v, ok)
 	}
-	if a.owner["@1"] != viewportKey("tok-b", "phone") {
+	if a.owner["@1"] != viewportKey(DefaultHub, "tok-b", "phone") {
 		t.Fatal("the client that typed owns the window now")
 	}
 	// And again from the same client sends nothing.
-	if _, ok := a.takeWindow("@1", viewportKey("tok-b", "phone")); ok {
+	if _, ok := a.takeWindow("@1", viewportKey(DefaultHub, "tok-b", "phone")); ok {
 		t.Fatal("twice")
 	}
 }
@@ -60,10 +60,10 @@ func TestLeaseAClientThatNeverAskedMovesNothing(t *testing.T) {
 	a := newLease()
 	ask(a, "@1", "tok-a", "web", 200, 50)
 	// A feature phone reads and types and has declared no viewport.
-	if _, ok := a.takeWindow("@1", viewportKey("tok-c", "midp")); ok {
+	if _, ok := a.takeWindow("@1", viewportKey(DefaultHub, "tok-c", "midp")); ok {
 		t.Fatal("a client with no viewport moves nothing")
 	}
-	if a.owner["@1"] != viewportKey("tok-c", "midp") {
+	if a.owner["@1"] != viewportKey(DefaultHub, "tok-c", "midp") {
 		t.Fatal("it is the owner all the same, so its own next command sends nothing")
 	}
 }
@@ -72,7 +72,7 @@ func TestLeaseTwoClientsOnOneTokenAreTwo(t *testing.T) {
 	a := newLease()
 	ask(a, "@1", "tok-a", "Chrome", 200, 50)
 	ask(a, "@1", "tok-a", "Pixel 9", 80, 24)
-	v, ok := a.takeWindow("@1", viewportKey("tok-a", "Chrome"))
+	v, ok := a.takeWindow("@1", viewportKey(DefaultHub, "tok-a", "Chrome"))
 	if !ok || v.cols != 200 {
 		t.Fatalf("got %v %v", v, ok)
 	}
@@ -119,7 +119,7 @@ func TestLeaseOneClientAsksTwiceAndIsKeptOnce(t *testing.T) {
 		t.Fatalf("%d viewports", len(a.views["@1"]))
 	}
 	ask(a, "@1", "tok", "phone", 60, 20)
-	v, ok := a.takeWindow("@1", viewportKey("tok", "web"))
+	v, ok := a.takeWindow("@1", viewportKey(DefaultHub, "tok", "web"))
 	if !ok || v.cols != 120 || v.rows != 30 {
 		t.Fatalf("the last ask is the one kept: %v %v", v, ok)
 	}
@@ -129,7 +129,7 @@ func TestLeaseWindowsAreApart(t *testing.T) {
 	a := newLease()
 	ask(a, "@1", "tok", "web", 200, 50)
 	ask(a, "@2", "tok", "phone", 80, 24)
-	if _, ok := a.takeWindow("@1", viewportKey("tok", "phone")); ok {
+	if _, ok := a.takeWindow("@1", viewportKey(DefaultHub, "tok", "phone")); ok {
 		t.Fatal("a viewport of one window is not another's")
 	}
 }

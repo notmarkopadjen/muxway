@@ -150,6 +150,9 @@ type SizedBy struct {
 	Client string `json:"client"`
 	At     int64  `json:"at"`
 	Mine   bool   `json:"mine"`
+	// Hub is the agent's own note of the hub the fitter came through,
+	// where it serves several; never on the wire.
+	Hub string `json:"-"`
 }
 
 // Attention is what a pane is waiting for: set by a notification from a

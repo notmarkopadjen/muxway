@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/notmarkopadjen/muxway/internal/secure"
 	"github.com/notmarkopadjen/muxway/internal/tmux"
 	"github.com/notmarkopadjen/muxway/internal/wire"
 )
@@ -15,10 +16,24 @@ import (
 // The hub puts them here for a writable exposed pane; the process reads
 // them over the socket when it chooses, or its hooks hand them over at
 // the end of a turn. A mailbox lives in memory, with the pane, for a day.
+//
+// A mail belongs to the hub it came through: its number is that hub's,
+// a reply goes back through that hub, and a hub's reader is shown that
+// hub's mail only. The process in the pane reads all of it.
 const (
 	mailLifetime = 24 * time.Hour
 	replyWait    = 15 * time.Second
 )
+
+// ErrTwoHubs refuses a reply to a number two hubs both gave a mail in
+// one mailbox, until the process names the hub.
+const ErrTwoHubs = "two_hubs"
+
+// replyWaiter is a process waiting for a hub's word on its reply.
+type replyWaiter struct {
+	ch  chan string
+	hub string
+}
 
 type mailbox struct {
 	items []wire.Mail
@@ -35,10 +50,14 @@ func (a *Agent) box(paneID string) *mailbox {
 }
 
 // unread counts the mails the process has not read, and the newest's time.
-func (b *mailbox) unread() (int, int64) {
+func (b *mailbox) unread() (int, int64) { return b.unreadOf("") }
+
+// unreadOf is unread for the mail that came through one hub; all of it
+// for "".
+func (b *mailbox) unreadOf(hub string) (int, int64) {
 	n, at := 0, int64(0)
 	for _, m := range b.items {
-		if m.ReadAt == 0 {
+		if m.ReadAt == 0 && (hub == "" || m.Hub == hub) {
 			n++
 			at = max(at, m.At)
 		}
@@ -80,10 +99,11 @@ func (a *Agent) storeMail(ctx context.Context, req wire.Request) (int, string) {
 		return 0, wire.ErrMailboxFull
 	}
 	b.items = append(b.items, wire.Mail{ID: req.MailID, At: time.Now().Unix(), Actor: req.Actor, Name: req.Name,
-		From: req.From, Address: req.Address, Text: *req.Text, ReplyTo: req.Reply})
+		From: req.From, Address: req.Address, Text: *req.Text, ReplyTo: req.Reply, Hub: hubOf(req.Hub)})
 	close(b.wake)
 	b.wake = make(chan struct{})
-	n, _ := b.unread()
+	// The count a hub is told is of its own mail, as its reader's list is.
+	n, _ := b.unreadOf(hubOf(req.Hub))
 	a.saveMail(p.PaneID, p.ServerPID)
 	a.mu.Unlock()
 	// A mail is the owner coming back: the pane is no longer parked.
@@ -93,7 +113,18 @@ func (a *Agent) storeMail(ctx context.Context, req wire.Request) (int, string) {
 	return n, ""
 }
 
-// mailList answers a pane's mailbox for a reader, read mail included.
+// hubOf is the hub a request or a mail belongs to: the directory's own
+// where none is named, as for a mail kept from before hubs had names.
+func hubOf(name string) string {
+	if name == "" {
+		return DefaultHub
+	}
+	return name
+}
+
+// mailList answers a pane's mailbox for a hub's reader, read mail
+// included: the mail that came through that hub, and no word of any
+// other.
 func (a *Agent) mailList(ctx context.Context, req wire.Request) ([]wire.Mail, string) {
 	p, code := a.find(ctx, req.Pane)
 	if code != "" {
@@ -101,11 +132,16 @@ func (a *Agent) mailList(ctx context.Context, req wire.Request) ([]wire.Mail, st
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	b := a.mail[p.PaneID]
-	if b == nil {
-		return []wire.Mail{}, ""
+	out := []wire.Mail{}
+	if b := a.mail[p.PaneID]; b != nil {
+		for _, m := range b.items {
+			if m.Hub == hubOf(req.Hub) {
+				m.Hub = ""
+				out = append(out, m)
+			}
+		}
 	}
-	return append([]wire.Mail{}, b.items...), ""
+	return out, ""
 }
 
 // takeMail hands the process in a pane its unread mail and marks it read;
@@ -133,7 +169,7 @@ func (a *Agent) takeMail(ctx context.Context, paneID, how string, all bool) ([]w
 		} else if !all {
 			continue
 		}
-		out = append(out, *m)
+		out = append(out, a.forProcess(*m))
 	}
 	if read > 0 {
 		a.saveMail(p.PaneID, p.ServerPID)
@@ -142,9 +178,47 @@ func (a *Agent) takeMail(ctx context.Context, paneID, how string, all bool) ([]w
 	return out, ""
 }
 
-// peekMail lists without marking anything read.
+// mailSeenBy is a pane's unread count as one hub is told it: of the mail
+// that came through that hub, where the host serves more than one.
+func (a *Agent) mailSeenBy(hub string, p tmux.Pane) *tmux.MailState {
+	if !a.several() || p.Mail == nil {
+		return p.Mail
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if b := a.mail[p.PaneID]; b != nil {
+		if n, at := b.unreadOf(hubOf(hub)); n > 0 {
+			return &tmux.MailState{Unread: n, At: at}
+		}
+	}
+	return nil
+}
+
+// forProcess is a mail as the pane's process is given it: with its
+// hub's name where the host serves more than one.
+func (a *Agent) forProcess(m wire.Mail) wire.Mail {
+	if !a.several() {
+		m.Hub = ""
+	}
+	return m
+}
+
+// peekMail lists a pane's mail for its process, whatever hub brought
+// it, without marking anything read.
 func (a *Agent) peekMail(ctx context.Context, paneID string) ([]wire.Mail, string) {
-	return a.mailList(ctx, wire.Request{Pane: paneID})
+	p, code := a.find(ctx, paneID)
+	if code != "" {
+		return nil, code
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []wire.Mail{}
+	if b := a.mail[p.PaneID]; b != nil {
+		for _, m := range b.items {
+			out = append(out, a.forProcess(m))
+		}
+	}
+	return out, ""
 }
 
 // waitMail blocks until the pane holds unread mail, then takes it; nil
@@ -178,10 +252,11 @@ func (a *Agent) waitMail(ctx context.Context, paneID string, timeout time.Durati
 	}
 }
 
-// replyMail sends the hub a pane's answer to a mail it holds and waits
-// for the hub's word. The hub checks the mail was really sent to this
-// pane; the agent only knows what it holds.
-func (a *Agent) replyMail(ctx context.Context, paneID string, mailID uint64, text string) string {
+// replyMail sends a pane's answer to a mail it holds to the hub the mail
+// came through and waits for that hub's word. The hub checks the mail
+// was really sent to this pane; the agent only knows what it holds. hub
+// names the mail's hub where two hubs gave the same number.
+func (a *Agent) replyMail(ctx context.Context, paneID string, mailID uint64, text, hub string) string {
 	if !wire.ValidMail(text) {
 		return wire.ErrBadInput
 	}
@@ -192,14 +267,19 @@ func (a *Agent) replyMail(ctx context.Context, paneID string, mailID uint64, tex
 	a.mu.Lock()
 	b := a.mail[p.PaneID]
 	var m *wire.Mail
+	found := 0
 	if b != nil {
 		for i := range b.items {
-			if b.items[i].ID == mailID {
+			if b.items[i].ID == mailID && (hub == "" || b.items[i].Hub == hub) {
 				m = &b.items[i]
+				found++
 			}
 		}
 	}
 	switch {
+	case found > 1:
+		a.mu.Unlock()
+		return ErrTwoHubs
 	case m == nil:
 		a.mu.Unlock()
 		return wire.ErrNoMail
@@ -210,11 +290,17 @@ func (a *Agent) replyMail(ctx context.Context, paneID string, mailID uint64, tex
 		a.mu.Unlock()
 		return wire.ErrReplied
 	}
-	sess := a.sess
+	// The mail's own hub, and no other: a hub the host no longer serves
+	// is one that is away.
+	from := m.Hub
+	var sess *secure.Session
+	if l := a.linkNamed(from); l != nil {
+		sess = l.sess
+	}
 	a.nextReply++
 	id := a.nextReply
 	ch := make(chan string, 1)
-	a.replies[id] = ch
+	a.replies[id] = replyWaiter{ch: ch, hub: from}
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
@@ -240,7 +326,7 @@ func (a *Agent) replyMail(ctx context.Context, paneID string, mailID uint64, tex
 		a.mu.Lock()
 		if b := a.mail[p.PaneID]; b != nil {
 			for i := range b.items {
-				if b.items[i].ID == mailID {
+				if b.items[i].ID == mailID && b.items[i].Hub == from {
 					b.items[i].Replied = true
 				}
 			}
@@ -248,7 +334,7 @@ func (a *Agent) replyMail(ctx context.Context, paneID string, mailID uint64, tex
 		}
 		a.mu.Unlock()
 	}
-	a.log.Info("mail reply", "pane", p.PaneID, "mail", mailID, "bytes", len(text), "result", resultWord(result))
+	a.log.Info("mail reply", a.hubAttrs(a.linkOr(from), "pane", p.PaneID, "mail", mailID, "bytes", len(text), "result", resultWord(result))...)
 	return result
 }
 
@@ -259,16 +345,18 @@ func resultWord(code string) string {
 	return code
 }
 
-// replied takes the hub's word on a reply and wakes the process waiting.
-func (a *Agent) replied(req wire.Request) {
+// replied takes a hub's word on a reply and wakes the process waiting,
+// when the reply went out to that hub: another hub's word is nothing.
+func (a *Agent) replied(l *link, req wire.Request) {
 	a.mu.Lock()
-	ch := a.replies[req.Reply]
+	w, ok := a.replies[req.Reply]
 	a.mu.Unlock()
-	if ch != nil {
-		select {
-		case ch <- req.Result:
-		default:
-		}
+	if !ok || w.hub != l.name {
+		return
+	}
+	select {
+	case w.ch <- req.Result:
+	default:
 	}
 }
 
@@ -287,6 +375,9 @@ func FormatMail(mails []wire.Mail) string {
 		fmt.Fprintf(&b, "--- %d  %s  from %s  (%s)", m.ID, time.Unix(m.At, 0).UTC().Format("2006-01-02 15:04:05"), from, m.Name)
 		if m.ReplyTo != 0 {
 			fmt.Fprintf(&b, "  reply to %d", m.ReplyTo)
+		}
+		if m.Hub != "" {
+			fmt.Fprintf(&b, "  hub %s", m.Hub)
 		}
 		b.WriteString("\n")
 		b.WriteString(m.Text)

@@ -2,16 +2,15 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/notmarkopadjen/muxway/internal/agent"
 	"github.com/notmarkopadjen/muxway/internal/client"
 	"github.com/notmarkopadjen/muxway/internal/mcp"
 	"github.com/notmarkopadjen/muxway/internal/skill"
@@ -58,8 +57,9 @@ func originFlags(fs *flag.FlagSet) (from, agentDir *string) {
 
 // originFor is the pane a write says it comes from: the flag, else
 // MUXWAY_FROM, else the pane this process runs in on the host the agent
-// directory here is paired as. Without a pane, nobody.
-func originFor(from, agentDir string) (*client.Origin, error) {
+// directory here is paired as with the hub at hubURL (a host has an
+// alias per hub). Without a pane, nobody.
+func originFor(from, agentDir, hubURL string) (*client.Origin, error) {
 	if from == "none" {
 		return nil, nil
 	}
@@ -73,17 +73,11 @@ func originFor(from, agentDir string) (*client.Origin, error) {
 	if pane == "" {
 		return nil, nil
 	}
-	raw, err := os.ReadFile(filepath.Join(agentDir, "agent.json"))
-	if err != nil {
+	host := agent.HostFor(agentDir, hubURL)
+	if host == "" {
 		return nil, nil
 	}
-	var cfg struct {
-		Host string `json:"host"`
-	}
-	if json.Unmarshal(raw, &cfg) != nil || cfg.Host == "" {
-		return nil, nil
-	}
-	return &client.Origin{Host: cfg.Host, PaneID: pane}, nil
+	return &client.Origin{Host: host, PaneID: pane}, nil
 }
 
 // writerFor is clientFor with the origin set.
@@ -92,7 +86,7 @@ func writerFor(dir, from, agentDir string) (*client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.From, err = originFor(from, agentDir)
+	c.From, err = originFor(from, agentDir, c.Hub)
 	return c, err
 }
 

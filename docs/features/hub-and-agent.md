@@ -82,6 +82,70 @@ for hubs with a private certificate.
 `muxway hub agents` lists paired agents and whether they are connected;
 `muxway hub agents remove <alias>` unpairs one and drops its connection.
 
+### A host on several hubs
+
+A host may belong to more than one hub: its owner's own, and a team's.
+One agent serves the same tmux server to all of them.
+
+```sh
+work$  muxway hub pair-code --host alice
+host$  muxway agent pair --hub work mxw1-eyJ1Ijoi...
+paired as alice with https://work.example.com
+hub work is served once the agent starts again
+host$  muxway agent hubs
+default  https://hub.example.com   alice-laptop
+work     https://work.example.com  alice
+host$  muxway agent unpair work
+```
+
+The first pairing is the hub named `default`; `--hub <name>` (`a-z`,
+`0-9`, `-`, up to 32) pairs a further one beside it, with a key of its
+own, and needs the first to be there. The host has an alias on each hub,
+the one that hub's code named. The agent reads its hubs when it starts:
+pairing or removing one takes a restart, and until then the agent serves
+what it started with.
+
+```mermaid
+flowchart LR
+    P[process in a pane] -- notify.sock --> A[Agent: one state]
+    A --- T[(tmux server)]
+    A -- "link default" --> H1[(Hub)]
+    A -- "link work" --> H2[(Hub work)]
+    C1[Clients] --> H1
+    C2[Clients] --> H2
+```
+
+Each hub has its own connection and its own retries, so a hub that is
+away delays nothing for the others. What the hubs share is the host:
+
+- **The marks, the flags and the panes.** A pane marked for reading or
+  writing is reachable through every hub the host is paired with, and
+  `--allow-sessions`, `--allow-close`, `--inbox`, `--preview` and
+  `--last-answers` hold for all of them. Who may read or write what is
+  each hub's own matter, by the grants of its tokens and users.
+- **Attention.** A [notification](notifications.md) goes to every hub. A
+  question is one question: the first answer through any hub is the
+  answer, and the others are told the pane works again.
+- **One order of writes.** Requests from every hub go through the same
+  lanes, so what is typed into a pane arrives in one order.
+- **The window's size.** Clients of two hubs are two clients to the
+  [lease](web-client.md): the one touched last has the window.
+
+What is kept apart by hub:
+
+- **[Mail](mail.md).** A mail belongs to the hub it came through: a
+  reply goes back through that hub, and a hub's reader is shown only the
+  mail that came through it.
+- **The undo of a split.** Only the hub whose client made a pane may
+  take it back.
+- **Who holds a window's size.** A hub's clients are told the token
+  and client that sized a window when they are that hub's own; of
+  another hub's they are told when, not who. The same goes for the
+  unread count on a pane: it counts the mail that came through the hub
+  that asks.
+- **The audit log** names the hub a request came through (`hub=work`)
+  on a host with more than one.
+
 ## Running an agent
 
 ```sh
@@ -115,6 +179,7 @@ The agent's state is its `--dir`
 |---|---|
 | `agent.json` | the hub's URL and public key, this host's alias, the path of the extra CA if one was given |
 | `agent.key` | the agent's Ed25519 key, the one the hub pinned at pairing |
+| `hubs/<name>/` | a further hub's pairing: an `agent.json` and an `agent.key` of its own, and nothing else; anything else under `hubs/` and the agent does not start |
 | `notify.sock` | the socket the AI CLI hooks post attention events to, and `muxway ask` holds a question open on (see [notifications](notifications.md)) |
 | `inbox/` | files clients hand a pane's program, with `--inbox default` (see [attachments](attachments.md)) |
 | `mail/` | a file per pane holding the [mail](mail.md) its process has not yet lost to the day, read back at start |
@@ -390,3 +455,14 @@ address the proxy saw, never one the client wrote in a header of its own.
   reconnecting counts too, so unpair or re-pair it promptly.
 - Keep the hub's directory private and backed up: losing `hub.key` means
   re-pairing every agent.
+- A further hub is a second party that can do on the host what the
+  first can: read every exposed pane and type into every writable one.
+  Pairing one is the owner's act on the host, with a one-time code, and
+  nothing else adds one; the agent says at start which hubs it serves.
+  Each hub's key is pinned by its own pairing and the agent's key
+  differs from hub to hub, so one hub can neither stand in for another
+  nor learn of its clients, tokens or mail. What a hub's client may do
+  that the other hub's people will notice is what any writer may:
+  answer a pending question, type, resize, park a pane. Pane content,
+  events and, with `--last-answers`, a model's answer leave the host to
+  every hub it is paired with.

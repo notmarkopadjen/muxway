@@ -96,6 +96,10 @@ func (a *Agent) loadMail(ctx context.Context) {
 		}
 		b := a.box(id)
 		b.items = f.Items
+		// A mail kept from before hubs had names came through the first.
+		for i := range b.items {
+			b.items[i].Hub = hubOf(b.items[i].Hub)
+		}
 		if !b.sweep(now) {
 			delete(a.mail, id)
 			os.Remove(path)
