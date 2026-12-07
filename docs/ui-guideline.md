@@ -204,21 +204,30 @@ Web: `web/src/pages/Pane.tsx`, `term/tiles.ts`, `term/commands.ts`,
 Tokens are shared; the values are in the core at
 `web/src/styles/tokens.css` and mirrored in Android's `ui/Theme.kt`.
 
-| Token | Amber | Green | Paper |
-|---|---|---|---|
-| background | `#0a0603` | `#050806` | `#f1ead8` |
-| panel | `#140b05` | `#0a120c` | `#e8dfc8` |
-| ink | `#ffb000` | `#39ff14` | `#1f2a1f` |
-| dim · faint | `#a06c00` · `#4a3200` | `#1f8f14` · `#0f4a0c` | `#5a6a5a` · `#b9b39f` |
-| attention · alert | the ink, as a glow · `#ff3b3b` | the ink, as a glow · `#ff3b3b` | the ink, as a glow · `#a3161b` |
-| bright (a waiting pane's name) | `#fff3c4` | `#e9ffe0` | `#000000` |
-| Claude | `#d97757` | same | same |
-| talk | `#ff5c3a` | `#ff6b5e` | `#b4301e` |
+| Token | Amber | Green | Paper | Blue |
+|---|---|---|---|---|
+| background | `#0a0603` | `#050806` | `#f1ead8` | `#123a8c` |
+| panel | `#140b05` | `#0a120c` | `#e8dfc8` | `#1a4aa6` |
+| ink | `#ffb000` | `#39ff14` | `#1f2a1f` | `#e6eeff` |
+| dim · faint | `#a06c00` · `#4a3200` | `#1f8f14` · `#0f4a0c` | `#5a6a5a` · `#b9b39f` | `#a9c1f0` · `#4a6cb8` |
+| attention · alert | the ink, as a glow · `#ff3b3b` | the ink, as a glow · `#ff3b3b` | the ink, as a glow · `#a3161b` | the ink, as a glow · `#ff8f8f` |
+| bright (a waiting pane's name) | `#fff3c4` | `#e9ffe0` | `#000000` | `#ffffff` |
+| Claude | `#d97757` | same | same | same |
+| talk | `#ff5c3a` | `#ff6b5e` | `#b4301e` | `#ff8a70` |
 
 Amber is the default on every client (the owner prefers it for the
 eyes); the web cycles amber, green, paper with `t`. The browser tab's
 icon is drawn in the theme's colours: `icon.svg` is the amber one,
 `icon-green.svg` and `icon-paper.svg` the others.
+**Blue** is the fourth set (added by the owner on 2026-12-07), for a
+client whose device draws its own chrome in blue, as a Symbian-era
+phone does its title and soft key bars: a flat deep-blue ground and a
+pale ink, about 9:1, and no gradient, so the app reads as part of the
+phone it runs on rather than as a black window between two blue bars.
+It is a choice like green and paper, never the default. The Java ME
+client has it today (its canvas takes the background and the ink, and
+the dark set of the directory hues); the web and Android do not, and
+`tokens.css` gains the column when a client there takes it.
 No theme has a second hue for states: a waiting pane is the theme's own
 ink, as a glow and a brighter name (inverted until 2026-12-03), working
 and quiet are plain (decided by the owner
@@ -412,7 +421,7 @@ The same action on every client, triggered the way the device does it.
 | the admin page (an admin principal only) | *admin* in the profile menu | Settings → *admin* | — |
 | deny the address of a log line | `deny` on the row | — | — |
 | end a client's session | `end` on the row | `end` on the row | — |
-| theme: amber, green, paper, in that order | `t` | setting | glasses: the phone pane's setting, amber by default (the glass itself has four greys); MIDP: a setting on the 2.0 build (the 1.0 build is monochrome) |
+| theme: amber, green, paper, in that order | `t` | setting | glasses: the phone pane's setting, amber by default (the glass itself has four greys); MIDP: a setting on the 2.0 build, with blue as a fourth (§1.5; the 1.0 build is monochrome) |
 | effects | `m` | setting | — |
 | help | `?` | *help* in Settings, a sheet listing the gestures | glasses: the hint on every page; MIDP: the Keys line in Settings |
 | focus a tile by its place; open the focused tile alone | `1`–`4`; `Enter` with several tiles | — | — |
