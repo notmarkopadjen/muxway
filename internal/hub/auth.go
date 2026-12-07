@@ -73,6 +73,10 @@ func (h *Hub) handleMe(w http.ResponseWriter, r *http.Request, p Principal) {
 	if p.Admin {
 		out["admin"] = true
 	}
+	// Whose desk and colours: a user's id; none for the hub's own.
+	if p.Owner != "" {
+		out["desk_owner"] = p.Owner
+	}
 	reply(w, out)
 }
 

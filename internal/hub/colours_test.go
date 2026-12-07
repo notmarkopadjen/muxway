@@ -50,28 +50,28 @@ func TestValidColours(t *testing.T) {
 // entries away.
 func TestSetColoursRevision(t *testing.T) {
 	st := &Store{path: t.TempDir() + "/hub.json"}
-	if c := st.colours(); c.Rev != 0 || len(c.Colours) != 0 {
+	if c := st.colours(""); c.Rev != 0 || len(c.Colours) != 0 {
 		t.Fatalf("a fresh hub has %+v", c)
 	}
-	first, fresh, err := st.setColours(Colours{Colours: map[string]string{"/home/alice/src/app": "mint"}})
+	first, fresh, err := st.setColours("", Colours{Colours: map[string]string{"/home/alice/src/app": "mint"}})
 	if err != nil || !fresh || first.Rev != 1 {
 		t.Fatalf("first write: %+v %v %v", first, fresh, err)
 	}
-	stale, fresh, err := st.setColours(Colours{Colours: map[string]string{"/home/alice/src/other": "cyan"}})
+	stale, fresh, err := st.setColours("", Colours{Colours: map[string]string{"/home/alice/src/other": "cyan"}})
 	if err != nil || fresh {
 		t.Fatalf("a stale write was taken: %+v %v %v", stale, fresh, err)
 	}
 	if stale.Rev != 1 || stale.Colours["/home/alice/src/app"] != "mint" {
 		t.Fatalf("a stale write changed the map: %+v", stale)
 	}
-	second, fresh, err := st.setColours(Colours{Rev: 1, Colours: map[string]string{"/home/alice/src/other": "cyan"}})
+	second, fresh, err := st.setColours("", Colours{Rev: 1, Colours: map[string]string{"/home/alice/src/other": "cyan"}})
 	if err != nil || !fresh || second.Rev != 2 || second.Colours["/home/alice/src/app"] != "" {
 		t.Fatalf("second write: %+v %v %v", second, fresh, err)
 	}
 	// The map answered is a copy: a client's map is never the hub's.
-	got := st.colours()
+	got := st.colours("")
 	got.Colours["/home/alice/src/other"] = "pink"
-	if st.colours().Colours["/home/alice/src/other"] != "cyan" {
+	if st.colours("").Colours["/home/alice/src/other"] != "cyan" {
 		t.Error("the stored map was changed from outside")
 	}
 	// It survives a restart.
@@ -82,7 +82,7 @@ func TestSetColoursRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := again.colours(); c.Rev != 2 || c.Colours["/home/alice/src/other"] != "cyan" {
+	if c := again.colours(""); c.Rev != 2 || c.Colours["/home/alice/src/other"] != "cyan" {
 		t.Fatalf("after a restart: %+v", c)
 	}
 }

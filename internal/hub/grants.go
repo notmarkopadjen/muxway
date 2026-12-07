@@ -20,14 +20,18 @@ type Principal struct {
 	Write   []string
 	Admin   bool
 	Expires time.Time
+	// Owner is whose desk and colours the principal shares: a user's id,
+	// for the user and the tokens minted for them; empty for a token of
+	// no one, which shares the hub's own.
+	Owner string
 }
 
 func (t Token) principal() Principal {
-	return Principal{ID: t.ID, Name: t.Name, Method: "token", Read: t.Read, Write: t.Write, Admin: t.Admin, Expires: t.Expires}
+	return Principal{ID: t.ID, Name: t.Name, Method: "token", Read: t.Read, Write: t.Write, Admin: t.Admin, Expires: t.Expires, Owner: t.User}
 }
 
 func (u User) principal(method string) Principal {
-	return Principal{ID: u.ID, Name: u.Email, Method: method, Read: u.Read, Write: u.Write, Admin: u.Admin, Expires: u.Expires}
+	return Principal{ID: u.ID, Name: u.Email, Method: method, Read: u.Read, Write: u.Write, Admin: u.Admin, Expires: u.Expires, Owner: u.ID}
 }
 
 // A grant pattern is host/session/window.pane with * matching any run of

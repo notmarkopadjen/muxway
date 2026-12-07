@@ -26,6 +26,9 @@ type event struct {
 	Pane tmux.Pane
 	Kind string
 	Text string
+	// Owner is whose desk or colours a desk or colours event is about
+	// (see Principal.Owner); only that owner's principals see it.
+	Owner string
 }
 
 type eventLog struct {
@@ -53,10 +56,20 @@ func wireColoursEvent(rev uint64) wire.Event {
 }
 
 func (l *eventLog) add(host string, ev wire.Event) event {
+	return l.put(event{Host: host, Pane: ev.Pane, Kind: ev.Kind, Text: ev.Text})
+}
+
+// addFor adds an event of a desk or colours owner's (see
+// Principal.Owner), one with no host and no pane.
+func (l *eventLog) addFor(owner string, ev wire.Event) event {
+	return l.put(event{Kind: ev.Kind, Text: ev.Text, Owner: owner})
+}
+
+func (l *eventLog) put(e event) event {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.seq++
-	e := event{Seq: l.seq, At: time.Now().Unix(), Host: host, Pane: ev.Pane, Kind: ev.Kind, Text: ev.Text}
+	e.Seq, e.At = l.seq, time.Now().Unix()
 	if len(l.ring) == eventRing {
 		copy(l.ring, l.ring[1:])
 		l.ring = l.ring[:eventRing-1]

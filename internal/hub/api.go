@@ -393,7 +393,7 @@ func (h *Hub) handlePanes(w http.ResponseWriter, r *http.Request, t Principal) {
 		// to nobody the map itself would refuse.
 		w.Header().Set("Content-Type", text.ContentType(charset))
 		oneRow := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
-		pins := h.store.colours().Colours
+		pins := h.store.colours(t.Owner).Colours
 		var b strings.Builder
 		for _, v := range out {
 			kind := textKind(v.Pane)
@@ -446,10 +446,13 @@ func (h *Hub) handleEvents(w http.ResponseWriter, r *http.Request, t Principal) 
 		fail(w, http.StatusBadRequest, "bad_parameter")
 		return
 	}
-	// The desk's event is everyone's: it names no pane. So is the colour
-	// map's, which names no path.
+	// A desk's event, and a colour map's, is its owner's: it names no
+	// pane and no path, but another person's view is not theirs to follow.
 	visible := func(e event) bool {
-		return e.Kind == deskKind || e.Kind == coloursKind || (t.canSeeHost(e.Host) && t.canRead(e.Host, e.Pane))
+		if e.Kind == deskKind || e.Kind == coloursKind {
+			return e.Owner == t.Owner
+		}
+		return t.canSeeHost(e.Host) && t.canRead(e.Host, e.Pane)
 	}
 	deadline := time.Now().Add(time.Duration(wait) * time.Second)
 	events, next := h.events.after(cursor, limit, visible)
