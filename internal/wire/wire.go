@@ -42,6 +42,9 @@ type Request struct {
 	ID    uint64 `json:"id"`
 	Op    string `json:"op"`
 	Actor string `json:"actor,omitempty"`
+	// Hub is the agent's own note of the hub a request came through,
+	// where it serves several; never on the wire.
+	Hub   string `json:"-"`
 	Pane  string `json:"pane,omitempty"`
 	Lines int    `json:"lines,omitempty"`
 	ANSI  bool   `json:"ansi,omitempty"`
@@ -132,6 +135,10 @@ type Mail struct {
 	ReplyTo uint64 `json:"reply_to,omitempty"`
 	// Replied: the pane's process answered this mail already.
 	Replied bool `json:"replied,omitempty"`
+	// Hub is the agent's own note of the hub a mail came through, kept
+	// with the mail and shown to the pane's process; a hub is never
+	// sent it.
+	Hub string `json:"hub,omitempty"`
 }
 
 // Reply is the one other unsolicited message an agent sends: a pane's

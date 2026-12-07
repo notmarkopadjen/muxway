@@ -39,6 +39,9 @@ type NotifyRequest struct {
 	Mail   string `json:"mail,omitempty"`
 	How    string `json:"how,omitempty"`
 	MailID uint64 `json:"mail_id,omitempty"`
+	// Hub names the hub a reply's mail came through, for a number two
+	// hubs both gave.
+	Hub string `json:"hub,omitempty"`
 	// Brief is a prompt hook's question: was the prompt with this sum
 	// (BriefSum) sent to the pane with the wish for a brief answer?
 	Brief string `json:"brief,omitempty"`
@@ -195,7 +198,11 @@ func (a *Agent) serveMail(ctx context.Context, c net.Conn, req NotifyRequest) {
 		cancel()
 		c.SetDeadline(time.Now().Add(10 * time.Second))
 	case "reply":
-		code = a.replyMail(ctx, req.Pane, req.MailID, req.Text)
+		if req.Hub != "" && req.Hub != DefaultHub && !ValidHubName(req.Hub) {
+			code = wire.ErrBadInput
+			break
+		}
+		code = a.replyMail(ctx, req.Pane, req.MailID, req.Text, req.Hub)
 	default:
 		code = wire.ErrBadInput
 	}
@@ -288,16 +295,12 @@ func (a *Agent) turn(paneID, kind string) int64 {
 
 // send tells the hub about a pane's event, when it is there to tell.
 func (a *Agent) send(ctx context.Context, p tmux.Pane, kind, text string) {
-	a.mu.Lock()
-	sess := a.sess
-	a.mu.Unlock()
-	if sess == nil {
-		a.log.Warn("hub away, attention kept for the next listing", "pane", p.PaneID)
-		return
+	event := func(hub string) []byte {
+		raw, _ := json.Marshal(wire.Notice{Event: &wire.Event{Pane: a.seenBy(hub, p), Kind: kind, Text: text}})
+		return raw
 	}
-	raw, _ := json.Marshal(wire.Notice{Event: &wire.Event{Pane: p, Kind: kind, Text: text}})
-	if err := sess.Write(ctx, raw); err != nil {
-		a.log.Warn("event not sent", "pane", p.PaneID, "err", err)
+	if a.toAll(ctx, event, "event", p.PaneID) == 0 {
+		a.log.Warn("hub away, attention kept for the next listing", "pane", p.PaneID)
 	}
 }
 

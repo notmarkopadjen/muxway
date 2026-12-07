@@ -124,6 +124,10 @@ stateDiagram-v2
 
 ## Security considerations
 
+- **A mark is for every hub.** On a host paired with
+  [several hubs](hub-and-agent.md#a-host-on-several-hubs) a marked pane
+  is reachable through each of them; the grants of each hub's tokens
+  and users say who there may reach it.
 - **Read** shows everything the pane shows, including secrets printed on
   screen and in scrollback (up to 2000 lines). Exposure also lets the
   pane's processes notify and ask through the agent, and the watcher read
