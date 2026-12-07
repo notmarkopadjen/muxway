@@ -237,7 +237,7 @@ Deviations from the plan:
   sized its window and how much mail waits, to every hub alike. A hub
   is now told the holder's token and client only when they are its
   own, and the unread count of its own mail.
-- **The numbers** are the suite's next, 276 to 285.
+- **The numbers** are the suite's next, 283 to 292.
 
 - [ ] Diff matches the plan, deviations explained here
 - [ ] Security rules (AGENTS.md section 2) hold

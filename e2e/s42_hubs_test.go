@@ -82,48 +82,48 @@ func mailID(t *testing.T, r resp) uint64 {
 	return v.Mail.ID
 }
 
-// 276: a hub's reader is shown the mail that came through that hub and
+// 283: a hub's reader is shown the mail that came through that hub and
 // no word of the other's; the process in the pane reads all of it, each
 // with its hub's name.
-func TestSec276_AHubReadsOnlyTheMailThatCameThroughIt(t *testing.T) {
+func TestSec283_AHubReadsOnlyTheMailThatCameThroughIt(t *testing.T) {
 	home, work, ts, a := twoHubs(t)
 	hTok, wTok := full(home), full(work)
 	id := paneIDOf(ts, "work:0.0")
-	mailID(t, home.mail(hTok, shell0, "homecanary276", nil))
-	mailID(t, work.mail(wTok, workShell0, "workcanary276", nil))
+	mailID(t, home.mail(hTok, shell0, "homecanary283", nil))
+	mailID(t, work.mail(wTok, workShell0, "workcanary283", nil))
 
 	r := home.get(hTok, "/v1/panes/"+shell0+"/mail")
 	expect(t, r, http.StatusOK, "home's mailbox")
-	if !strings.Contains(r.body, "homecanary276") || strings.Contains(r.body, "workcanary276") || strings.Contains(r.body, `"hub"`) {
+	if !strings.Contains(r.body, "homecanary283") || strings.Contains(r.body, "workcanary283") || strings.Contains(r.body, `"hub"`) {
 		t.Fatalf("home's reader: %s", r.body)
 	}
 	r = work.get(wTok, "/v1/panes/"+workShell0+"/mail")
 	expect(t, r, http.StatusOK, "work's mailbox")
-	if !strings.Contains(r.body, "workcanary276") || strings.Contains(r.body, "homecanary276") || strings.Contains(r.body, `"hub"`) {
+	if !strings.Contains(r.body, "workcanary283") || strings.Contains(r.body, "homecanary283") || strings.Contains(r.body, `"hub"`) {
 		t.Fatalf("work's reader: %s", r.body)
 	}
 	// The count on a hub's listing is of that hub's mail.
 	if h, w := home.unread(hTok, shell0), work.unread(wTok, workShell0); h != 1 || w != 1 {
 		t.Fatalf("unread on the listings: home %d, work %d", h, w)
 	}
-	mailID(t, work.mail(wTok, workShell0, "workcanary276 again", nil))
+	mailID(t, work.mail(wTok, workShell0, "workcanary283 again", nil))
 	if h, w := home.unread(hTok, shell0), work.unread(wTok, workShell0); h != 1 || w != 2 {
 		t.Fatalf("unread after work's second: home %d, work %d", h, w)
 	}
 	got, errs, code := home.readMail(a, id)
-	if code != 0 || !strings.Contains(got, "  hub default\nhomecanary276\n") || !strings.Contains(got, "  hub work\nworkcanary276\n") {
+	if code != 0 || !strings.Contains(got, "  hub default\nhomecanary283\n") || !strings.Contains(got, "  hub work\nworkcanary283\n") {
 		t.Fatalf("the process reads: %d %q %q", code, got, errs)
 	}
 	// Reading marked both read, and each hub still sees only its own.
-	if box := work.mailbox(wTok, workShell0); len(box) != 2 || box[0].Text != "workcanary276" || box[0].ReadAt == 0 {
+	if box := work.mailbox(wTok, workShell0); len(box) != 2 || box[0].Text != "workcanary283" || box[0].ReadAt == 0 {
 		t.Fatalf("work's reader after the read: %+v", box)
 	}
 }
 
-// 277: each link pins its own hub's key. A further hub that cannot prove
+// 284: each link pins its own hub's key. A further hub that cannot prove
 // the key its pairing holds is never talked to, and the first hub's link
 // is untouched by it.
-func TestSec277_ALinkTalksOnlyToTheHubItsPairingPinned(t *testing.T) {
+func TestSec284_ALinkTalksOnlyToTheHubItsPairingPinned(t *testing.T) {
 	home, work, ts, a := pairedTwice(t)
 	var first, further map[string]any
 	raw, _ := os.ReadFile(filepath.Join(a.dir, "agent.json"))
@@ -153,9 +153,9 @@ func TestSec277_ALinkTalksOnlyToTheHubItsPairingPinned(t *testing.T) {
 	}
 }
 
-// 278: a further hub's name is narrow, a first hub comes first, and what
+// 285: a further hub's name is narrow, a first hub comes first, and what
 // lies under hubs/ is a pairing or the agent does not start.
-func TestSec278_AFurtherHubsNameAndDirectoryAreChecked(t *testing.T) {
+func TestSec285_AFurtherHubsNameAndDirectoryAreChecked(t *testing.T) {
 	home, work, ts, a := pairedTwice(t)
 	code := work.mustCLI("hub", "pair-code", "--dir", work.hubDir, "--host", "bob")
 	remember(code)
@@ -208,12 +208,12 @@ func TestSec278_AFurtherHubsNameAndDirectoryAreChecked(t *testing.T) {
 	os.WriteFile(key, held, 0o600)
 }
 
-// 279: with more than one hub the host's audit log names the hub every
+// 286: with more than one hub the host's audit log names the hub every
 // request came through.
-func TestSec279_TheAuditLogNamesTheHub(t *testing.T) {
+func TestSec286_TheAuditLogNamesTheHub(t *testing.T) {
 	home, work, _, _ := twoHubs(t)
-	expect(t, home.input(full(home), shell0, map[string]string{"text": "echo auditcanary279h"}), http.StatusNoContent, "input through home")
-	expect(t, work.input(full(work), workShell0, map[string]string{"text": "echo auditcanary279w"}), http.StatusNoContent, "input through work")
+	expect(t, home.input(full(home), shell0, map[string]string{"text": "echo auditcanary286h"}), http.StatusNoContent, "input through home")
+	expect(t, work.input(full(work), workShell0, map[string]string{"text": "echo auditcanary286w"}), http.StatusNoContent, "input through work")
 	var viaHome, viaWork bool
 	waitFor(t, "both audit lines", func() bool {
 		for _, line := range strings.Split(home.agentLog(host), "\n") {
@@ -226,7 +226,7 @@ func TestSec279_TheAuditLogNamesTheHub(t *testing.T) {
 		return viaHome && viaWork
 	})
 	log := home.agentLog(host)
-	if strings.Contains(log, "auditcanary279") {
+	if strings.Contains(log, "auditcanary286") {
 		t.Fatal("typed text in the agent's log")
 	}
 	if !strings.Contains(log, "msg=\"serving hub\" hub=default") || !strings.Contains(log, "msg=\"serving hub\" hub=work") {
@@ -234,18 +234,18 @@ func TestSec279_TheAuditLogNamesTheHub(t *testing.T) {
 	}
 }
 
-// 280: one notify reaches every hub.
-func TestFlow280_ANotificationReachesEveryHub(t *testing.T) {
+// 287: one notify reaches every hub.
+func TestFlow287_ANotificationReachesEveryHub(t *testing.T) {
 	home, work, ts, a := twoHubs(t)
 	hTok, wTok := full(home), full(work)
 	id := paneIDOf(ts, "work:0.0")
-	if out, err := home.notify(a, "--pane", id, "--kind", "idle", "--text", "bothcanary280"); err != nil {
+	if out, err := home.notify(a, "--pane", id, "--kind", "idle", "--text", "bothcanary287"); err != nil {
 		t.Fatalf("notify: %v %s", err, out)
 	}
 	heard := func(e *env, tok, address string) func() bool {
 		return func() bool {
 			for _, ev := range e.events(tok, "").Events {
-				if ev.Kind == "idle" && ev.Address == address && ev.Text == "bothcanary280" {
+				if ev.Kind == "idle" && ev.Address == address && ev.Text == "bothcanary287" {
 					return true
 				}
 			}
@@ -259,12 +259,12 @@ func TestFlow280_ANotificationReachesEveryHub(t *testing.T) {
 	}
 }
 
-// 281: a question is one question. Both hubs show it, the first answer
+// 288: a question is one question. Both hubs show it, the first answer
 // from either is the answer, and the other hub has nothing left to answer.
-func TestFlow281_AQuestionIsAnsweredOnceByEitherHub(t *testing.T) {
+func TestFlow288_AQuestionIsAnsweredOnceByEitherHub(t *testing.T) {
 	home, work, ts, a := twoHubs(t)
 	hTok, wTok := full(home), full(work)
-	p := home.ask(a, paneIDOf(ts, "work:0.0"), "60s", "ship it? askcanary281", "yes", "no")
+	p := home.ask(a, paneIDOf(ts, "work:0.0"), "60s", "ship it? askcanary288", "yes", "no")
 	waitFor(t, "home shows the question", func() bool { return home.inbox(hTok).Count == 1 })
 	waitFor(t, "work shows the question", func() bool { return work.inbox(wTok).Count == 1 })
 	expect(t, work.answer(wTok, workShell0, "yes"), http.StatusNoContent, "work answers")
@@ -276,9 +276,9 @@ func TestFlow281_AQuestionIsAnsweredOnceByEitherHub(t *testing.T) {
 	expect(t, home.answer(hTok, shell0, "no"), http.StatusConflict, "a second answer, through the other hub")
 }
 
-// 282: a reply goes back through the hub its mail came through, and a
+// 289: a reply goes back through the hub its mail came through, and a
 // hub that is away takes down nothing but its own.
-func TestFlow282_AReplyGoesBackThroughItsOwnHubAndAHubAwayStopsOnlyItself(t *testing.T) {
+func TestFlow289_AReplyGoesBackThroughItsOwnHubAndAHubAwayStopsOnlyItself(t *testing.T) {
 	home, work, ts, a := twoHubs(t)
 	hTok, wTok := full(home), full(work)
 	ts.split("work:0.0")
@@ -331,9 +331,9 @@ func TestFlow282_AReplyGoesBackThroughItsOwnHubAndAHubAwayStopsOnlyItself(t *tes
 	home.stopHub()
 	waitFor(t, "the agent lost home", func() bool { return strings.Contains(home.agentLog(host), "disconnected from hub") })
 	expect(t, work.get(wTok, "/v1/panes/"+workShell0), http.StatusOK, "work reads with home away")
-	expect(t, work.input(wTok, workShell0, map[string]string{"text": "echo stillhere282"}), http.StatusNoContent, "work types with home away")
+	expect(t, work.input(wTok, workShell0, map[string]string{"text": "echo stillhere289"}), http.StatusNoContent, "work types with home away")
 	expect(t, work.input(wTok, workShell0, map[string]string{"key": "Enter"}), http.StatusNoContent, "enter")
-	waitFor(t, "the echo", func() bool { return strings.Contains(ts.capture(id0), "stillhere282") })
+	waitFor(t, "the echo", func() bool { return strings.Contains(ts.capture(id0), "stillhere289") })
 	if _, errs, code := home.readMail(a, id0, "reply", fmt.Sprint(late), "too late", "--hub", "default"); code == 0 || !strings.Contains(errs, "host_offline") {
 		t.Fatalf("a reply to a hub that is away: %d %q", code, errs)
 	}
@@ -342,12 +342,12 @@ func TestFlow282_AReplyGoesBackThroughItsOwnHubAndAHubAwayStopsOnlyItself(t *tes
 		t.Fatalf("reply to work with home away: %d %q %q", code, out, errs)
 	}
 	// A notification with one hub away still reaches the other.
-	if out, err := home.notify(a, "--pane", id0, "--kind", "done", "--text", "onecanary282"); err != nil {
+	if out, err := home.notify(a, "--pane", id0, "--kind", "done", "--text", "onecanary289"); err != nil {
 		t.Fatalf("notify: %v %s", err, out)
 	}
 	waitFor(t, "work hears with home away", func() bool {
 		for _, ev := range work.events(wTok, "").Events {
-			if ev.Text == "onecanary282" {
+			if ev.Text == "onecanary289" {
 				return true
 			}
 		}
@@ -355,9 +355,9 @@ func TestFlow282_AReplyGoesBackThroughItsOwnHubAndAHubAwayStopsOnlyItself(t *tes
 	})
 }
 
-// 283: clients of two hubs are two clients to the window's lease: the
+// 290: clients of two hubs are two clients to the window's lease: the
 // last fit sizes it, and the one that types takes it back.
-func TestFlow283_ClientsOfTwoHubsShareTheWindowsLease(t *testing.T) {
+func TestFlow290_ClientsOfTwoHubsShareTheWindowsLease(t *testing.T) {
 	home, work, ts, _ := twoHubs(t)
 	hTok, wTok := full(home), full(work)
 	expect(t, home.resize(hTok, shell0, `{"cols":80,"rows":24,"scope":"window","client":"Pixel 9"}`), http.StatusOK, "the phone's fit, through home")
@@ -396,9 +396,9 @@ func TestFlow283_ClientsOfTwoHubsShareTheWindowsLease(t *testing.T) {
 	}
 }
 
-// 284: the hubs are listed, and a further one is removed: the agent
+// 291: the hubs are listed, and a further one is removed: the agent
 // started again serves the first alone, with the further hub's key gone.
-func TestFlow284_HubsAreListedAndAFurtherOneIsRemoved(t *testing.T) {
+func TestFlow291_HubsAreListedAndAFurtherOneIsRemoved(t *testing.T) {
 	home, work, ts, a := twoHubs(t)
 	out := home.mustCLI("agent", "hubs", "--dir", a.dir)
 	lines := strings.Split(out, "\n")
@@ -433,19 +433,19 @@ func TestFlow284_HubsAreListedAndAFurtherOneIsRemoved(t *testing.T) {
 	}
 }
 
-// 285: a pane's own name for its host is the host's alias on the hub the
+// 292: a pane's own name for its host is the host's alias on the hub the
 // client talks to.
-func TestFlow285_APaneNamesItsHostAsTheClientsHubKnowsIt(t *testing.T) {
+func TestFlow292_APaneNamesItsHostAsTheClientsHubKnowsIt(t *testing.T) {
 	home, work, ts, a := twoHubs(t)
 	hTok, wTok := full(home), full(work)
 	ts.split("work:0.0")
 	home.expose(ts, "work:0.1", "--write")
 	id1 := paneIDOf(ts, "work:0.1")
 	inPane := func(e *env, tok string) []string { return append(e.clientEnv(tok), "TMUX_PANE="+id1) }
-	if out, errs, code := work.runClient(inPane(work, wTok), "send", workShell0, "echo origincanary285w", "--agent-dir", a.dir); code != 0 {
+	if out, errs, code := work.runClient(inPane(work, wTok), "send", workShell0, "echo origincanary292w", "--agent-dir", a.dir); code != 0 {
 		t.Fatalf("send through work: %d %q %q", code, out, errs)
 	}
-	if out, errs, code := home.runClient(inPane(home, hTok), "send", shell0, "echo origincanary285h", "--agent-dir", a.dir); code != 0 {
+	if out, errs, code := home.runClient(inPane(home, hTok), "send", shell0, "echo origincanary292h", "--agent-dir", a.dir); code != 0 {
 		t.Fatalf("send through home: %d %q %q", code, out, errs)
 	}
 	if f := work.feed(wTok); len(f.Talk) != 1 || f.Talk[0].From == nil || f.Talk[0].From.Host != workHost || f.Talk[0].From.PaneID != id1 {
