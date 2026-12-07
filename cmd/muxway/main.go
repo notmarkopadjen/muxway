@@ -39,7 +39,7 @@ agent run       run the agent
 notify          tell the agent that this pane needs attention
 ask             ask the owner a question with fixed answers, wait for one
 mail            read the mail left for this pane, or reply to one; nothing is typed
-hooks           print a harness's hooks that call notify: claude-code, codex, gemini, copilot, opencode, agy
+hooks           print a harness's hooks that call notify: claude-code, codex, gemini, copilot, opencode, agy, opencode2
 expose          make a session, window or pane reachable
 unexpose        remove a mark
 exposed         list what is reachable
@@ -653,18 +653,34 @@ func deliverMail(dir, pane, event string) (out string, goesOn bool) {
 }
 
 func runHooks(args []string) error {
-	if len(args) == 0 || !agent.KnownHarness(args[0]) {
-		return fmt.Errorf("hooks what? one of %s", strings.Join(agent.Harnesses, ", "))
+	// OpenCode 2 takes a plugin of its own, in two parts; "opencode" stays
+	// the plugin for the 1.x line.
+	const opencode2 = "opencode2"
+	if len(args) == 0 || !(agent.KnownHarness(args[0]) || args[0] == opencode2) {
+		return fmt.Errorf("hooks what? one of %s, %s", strings.Join(agent.Harnesses, ", "), opencode2)
 	}
 	harness := args[0]
 	fs := flag.NewFlagSet("hooks "+harness, flag.ContinueOnError)
 	dir := fs.String("dir", defaultDir("agent"), "agent directory to pass to notify")
+	part := "server"
+	if harness == opencode2 {
+		fs.StringVar(&part, "part", part, "which file of the plugin: "+strings.Join(agent.OpenCode2Parts, " or "))
+	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
 	exe, err := os.Executable()
 	if err != nil {
 		exe = "muxway"
+	}
+	if harness == opencode2 {
+		config, where, err := agent.OpenCode2Plugin(part, exe, *dir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "Save as "+where+":")
+		os.Stdout.Write(config)
+		return nil
 	}
 	// The directory is spelled out: hooks run in the harness's environment,
 	// which may resolve the default differently from this shell. OpenCode's

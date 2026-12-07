@@ -149,6 +149,13 @@ func TestClassify(t *testing.T) {
 		{"claude", plainShell, "", false, false},
 		{"agy", agyIdle, "", true, false},
 		{"agy", agyPermission, "permission", false, false},
+		{"opencode", opencode2Permission, "permission", false, false},
+		{"opencode", opencode2Question, "question", false, false},
+		{"opencode", opencode2Working, "", false, true},
+		{"opencode", opencode2Done, "", true, false},
+		{"opencode", opencode2Told, "", true, false},
+		{"opencode", opencode1Idle, "", true, false},
+		{"opencode", opencode1Permission, "permission", false, false},
 		{"claude", "", "", false, false},
 	}
 	for _, c := range cases {
@@ -345,3 +352,83 @@ func TestTurnEnds(t *testing.T) {
 		t.Fatal("working left the end of the turn behind")
 	}
 }
+
+// OpenCode 2's screens, drawn after its layout (2.4.5) with made-up text:
+// a box with no prompt glyph, the footer under it.
+const opencode2Permission = `     + 1 thought
+  ┃
+  ┃  ⠏ make test
+  ┃
+
+     Press ctrl+b to move running work to the background
+
+  ┃
+  ┃  △ Permission required
+  ┃
+  ┃  $ make test
+  ┃
+  ┃
+  ┃   Allow once   Always allow   Reject             ctrl+f fullscreen  ⇆ select  enter confirm
+  ┃
+`
+
+const opencode2Question = `  ┃  Questions
+  ┃
+  ┃  Which one should it be?
+  ┃
+  ┃  1. Red
+  ┃     The first of the two
+  ┃  2. Blue
+  ┃     The second of the two
+  ┃  3. Type your own answer
+  ┃
+  ┃  ↑↓ select  enter submit  esc dismiss
+  ┃
+`
+
+const opencode2Working = `  ┃
+  ┃  Count from one to sixty.
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃  Build · Some Model OpenCode
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ■⬝⬝⬝⬝⬝⬝⬝ esc interrupt                    shift+tab agents  ctrl+p commands
+`
+
+const opencode2Done = `     fifty-nine
+     sixty
+     Build · Some Model · 4.5s · 113.9 tok/s
+  ┃
+  ┃
+  ┃
+  ┃  Build · Some Model OpenCode
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/project:main                              4.1K (2%)  ctrl+p commands
+`
+
+// An answer that speaks of a permission is not a prompt for one.
+const opencode2Told = `     Permission required
+     Allow once is what the first answer is called.
+     Build · Some Model · 1.2s · 90.0 tok/s
+  ┃
+  ┃
+  ┃
+  ┃  Build · Some Model OpenCode
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+  ~/project:main                              4.1K (2%)  ctrl+p commands
+`
+
+// The glyph-led prompt and numbered choices the watcher read for OpenCode
+// before: still read. Not captured from a 1.x screen.
+const opencode1Idle = `  done.
+
+> 
+`
+
+const opencode1Permission = `  Permission required: run make test
+  1. Allow once
+  2. Always allow
+  3. Reject
+`
