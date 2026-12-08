@@ -364,9 +364,16 @@ show; the tiles of a stack lose a header each, and a tile across from
 them keeps that much spare at its bottom. Where only some of a window's panes are open as
 tiles, two or more, the window is fitted as one as well, when every
 pane of it is writable for you: the open panes laid out as the tiles
-are, exact, and the panes not open in a stack at the right, 20 columns
-wide, each at least 5 rows; the host shows a window shaped for the
-tiles, which is the point, and the arrangement stays there when the
+are, exact, and the panes not open first in the places of the other
+windows' tiles, each at that tile's cells, then, those places taken, in
+a stack at the right, 20 columns wide, each at least 5 rows. A place of
+another window left empty would close up, and in a grid of three over
+two whose last tile is another window's, the tile of this window under
+the top row would set that row's width on the host (a stack's panes
+share one), squeezing the three into about half their tiles; a hidden
+pane in that place keeps the row as wide as the screen has it, and only
+where the window has no pane left to put there does the place close
+up. The host shows a window shaped for the tiles, which is the point, and the arrangement stays there when the
 view is left, as one of a whole window does. Every window
 of the view is fitted this way, not only one: four tiles of two windows
 lay out both. The window with the most tiles (the first tile's on a

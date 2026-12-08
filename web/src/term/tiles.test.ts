@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   across,
   someExact,
+  someHoles,
   someLayout,
   someTree,
   HIDDEN_COLS,
+  FLOOR,
   close,
   fromHost,
   laidOut,
@@ -296,41 +298,63 @@ describe('some of a window as tiles', () => {
   const ids = ['%10', '', '%12', ''];
   const sizes = [
     { cols: 80, rows: 40 },
-    { cols: 30, rows: 10 },
-    { cols: 60, rows: 25 },
-    { cols: 30, rows: 10 },
+    { cols: 60, rows: 12 },
+    { cols: 60, rows: 12 },
+    { cols: 60, rows: 12 },
   ];
   it("takes the other windows' tiles out and keeps the splits' keys", () => {
-    const t = someTree(shape, [0, 2], 4, 0);
-    expect(t).toEqual({ kind: 'h', key: 'main', children: [0, 2] });
-    const some = someTree(shape, [0, 2], 4, 2);
-    expect(some).toEqual({
+    expect(someTree(shape, [0, 2], 4, 0)).toEqual({ kind: 'h', key: 'main', children: [0, 2] });
+  });
+  it("puts hidden panes in the other windows' places, the rest in a stack", () => {
+    expect(someHoles(4, [0, 2], 2)).toEqual([1, 3]);
+    expect(someTree(shape, [0, 2], 4, 2)).toEqual({
+      kind: 'h',
+      key: 'main',
+      children: [0, { kind: 'v', key: 'rest', children: [4, 2, 5] }],
+    });
+    expect(someTree(shape, [0, 2], 4, 4)).toEqual({
       kind: 'h',
       key: 'some',
       children: [
-        { kind: 'h', key: 'main', children: [0, 2] },
-        { kind: 'v', key: 'hidden', children: [4, 5] },
+        { kind: 'h', key: 'main', children: [0, { kind: 'v', key: 'rest', children: [4, 2, 5] }] },
+        { kind: 'v', key: 'hidden', children: [6, 7] },
       ],
     });
   });
-  it('lays the tiles out exact and the hidden panes in a stack at the floor', () => {
-    const r = someExact(shape, [0, 2], sizes, ids, ['%13', '%14']);
-    // 80 + 1 + 60 + 1 + 20 wide, as tall as the shorter tile.
-    expect(r).toMatchObject({ cols: 162, rows: 25 });
-    expect(r.layout).toMatch(/80x25,0,0,10/);
-    expect(r.layout).toMatch(/60x25,0,0,12/);
-    expect(r.layout).toMatch(new RegExp(`${HIDDEN_COLS}x12,0,0,13`));
-    expect(r.layout).toMatch(new RegExp(`${HIDDEN_COLS}x12,0,0,14`));
-  });
-  it('one hidden pane stands beside the tiles, not in a stack of one', () => {
+  it('one hidden pane takes the first place; the second closes up', () => {
     expect(someTree(shape, [0, 2], 4, 1)).toEqual({
       kind: 'h',
-      key: 'some',
-      children: [{ kind: 'h', key: 'main', children: [0, 2] }, 4],
+      key: 'main',
+      children: [0, { kind: 'v', key: 'rest', children: [4, 2] }],
     });
-    const r = someExact(shape, [0, 2], sizes, ids, ['%13']);
-    expect(r).toMatchObject({ cols: 162, rows: 25 });
-    expect(r.layout).toMatch(new RegExp(`${HIDDEN_COLS}x25,0,0,13\\}$`));
+  });
+  it('one hidden pane left over stands beside the tiles, not in a stack of one', () => {
+    expect(someTree(shape, [0, 2], 4, 3)).toEqual({
+      kind: 'h',
+      key: 'some',
+      children: [
+        { kind: 'h', key: 'main', children: [0, { kind: 'v', key: 'rest', children: [4, 2, 5] }] },
+        6,
+      ],
+    });
+    const r = someExact(shape, [0, 2], sizes, ids, ['%13', '%14', '%15']);
+    // 80 + 1 + 60 + 1 + 20 wide, as tall as the stack of three.
+    expect(r).toMatchObject({ cols: 162, rows: 38 });
+    expect(r.layout).toMatch(new RegExp(`${HIDDEN_COLS}x38,0,0,15\\}$`));
+  });
+  it("lays a hidden pane in another window's place out at that tile's cells", () => {
+    const r = someExact(shape, [0, 2], sizes, ids, ['%13', '%14']);
+    expect(r).toMatchObject({ cols: 141, rows: 38 });
+    expect(r.layout).toMatch(/80x38,0,0,10/);
+    expect(r.layout).toMatch(/60x12,0,0,13/);
+    expect(r.layout).toMatch(/60x12,0,0,12/);
+    expect(r.layout).toMatch(/60x12,0,0,14/);
+  });
+  it('lays the hidden panes left over in a stack at the floor', () => {
+    const r = someExact(shape, [0, 2], sizes, ids, ['%13', '%14', '%15', '%16']);
+    expect(r).toMatchObject({ cols: 162, rows: 38 });
+    expect(r.layout).toMatch(new RegExp(`${HIDDEN_COLS}x19,0,0,15`));
+    expect(r.layout).toMatch(new RegExp(`${HIDDEN_COLS}x18,0,0,16`));
   });
   it('never asks the host for less than its floor', () => {
     const r = someExact(
@@ -338,9 +362,9 @@ describe('some of a window as tiles', () => {
       [0, 2],
       [
         { cols: 19, rows: 4 },
-        { cols: 30, rows: 10 },
-        { cols: 60, rows: 25 },
-        { cols: 30, rows: 10 },
+        { cols: 60, rows: 12 },
+        { cols: 60, rows: 12 },
+        { cols: 60, rows: 12 },
       ],
       ids,
       [],
@@ -350,16 +374,46 @@ describe('some of a window as tiles', () => {
   });
   it('without hidden panes it is the tiles alone', () => {
     const r = someExact(shape, [0, 2], sizes, ids, []);
-    expect(r).toMatchObject({ cols: 141, rows: 25 });
+    expect(r).toMatchObject({ cols: 141, rows: 12 });
     expect(r.layout).not.toMatch(/hidden/);
   });
   it('the proportional layout names every pane and gives the stack the floor share', () => {
-    const l = someLayout(shape, { main: [0.7, 0.3] }, [0, 2], ids, ['%13', '%14']);
-    expect(l).toMatch(/,0,0,10[,}\]]/);
-    expect(l).toMatch(/,0,0,12[,}\]]/);
-    expect(l).toMatch(/,0,0,13[,}\]]/);
-    expect(l).toMatch(/,0,0,14[,}\]]/);
+    const l = someLayout(shape, { main: [0.7, 0.3] }, [0, 2], ids, ['%13', '%14', '%15']);
+    for (const id of [10, 12, 13, 14, 15]) expect(l).toMatch(new RegExp(`,0,0,${id}[,}\\]]`));
     expect(l).not.toMatch(/,0,0,11[,}\]]/);
+    expect(l).toMatch(new RegExp(`${Math.round(FLOOR * 1000)}x1000,0,0,15\\}$`));
+  });
+  // A grid of three over two, the last tile another window's: the three
+  // of the top row kept their width only while the hidden panes stood
+  // at the right. The tile under them was then alone in its row, the
+  // host's stack is as wide as its narrowest, and the row of three was
+  // fitted into the one tile's width (about half of the screen's).
+  it("keeps a grid's top row as wide as the screen has it", () => {
+    const grid: TileNode = {
+      kind: 'v',
+      key: 'main',
+      children: [
+        { kind: 'h', key: 'top', children: [0, 1, 2] },
+        { kind: 'h', key: 'rest', children: [3, 4] },
+      ],
+    };
+    const cells = [
+      { cols: 76, rows: 28 },
+      { cols: 76, rows: 28 },
+      { cols: 76, rows: 28 },
+      { cols: 114, rows: 28 },
+      { cols: 114, rows: 28 },
+    ];
+    const gids = ['%1', '%2', '%3', '%4', ''];
+    const r = someExact(grid, [0, 1, 2, 3], cells, gids, ['%20', '%21']);
+    // The top row and the bottom one at their own width, the one hidden
+    // pane left over at the right.
+    expect(r).toMatchObject({ cols: 229 + 1 + HIDDEN_COLS, rows: 57 });
+    for (const id of [1, 2, 3]) expect(r.layout).toMatch(new RegExp(`7[56]x28,\\d+,\\d+,${id}\\b`));
+    expect(r.layout).toMatch(/114x28,0,0,4\b/);
+    expect(r.layout).toMatch(/114x28,0,0,20\b/);
+    // Without a hidden pane the place closes up, and the narrower wins.
+    expect(someExact(grid, [0, 1, 2, 3], cells, gids, [])).toMatchObject({ cols: 114 });
   });
 });
 
