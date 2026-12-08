@@ -14,9 +14,12 @@ import {
 test('40 hostile names, content and event text render as text', async ({ page, request }, info) => {
   await watchPage(page);
   const bad = '<img src=x onerror=alert(1)>';
+  // Window 0: its two panes share a directory, so the list draws its
+  // window row and the name with it. (Window 1 is one pane alone in its
+  // directory since #481, a group of one, which draws no window row.)
   await control(request, '/rename', {
     what: 'window',
-    target: 'work:1',
+    target: 'work:0',
     name: `<script>alert(2)</script>`,
   });
   await control(request, '/rename', { what: 'title', target: 'work:0.0', name: bad });
@@ -41,7 +44,7 @@ test('40 hostile names, content and event text render as text', async ({ page, r
   expect(await violations(page)).toEqual([]);
   expect(await page.locator('img').count()).toBe(0);
   expect(await page.locator('script:not([src])').count()).toBe(0);
-  await control(request, '/rename', { what: 'window', target: `work:1`, name: 'logs' });
+  await control(request, '/rename', { what: 'window', target: `work:0`, name: 'shell' });
   await control(request, '/rename', { what: 'title', target: 'work:0.0', name: 'test-pane' });
   void HOST;
 });
