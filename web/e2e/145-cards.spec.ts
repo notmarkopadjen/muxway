@@ -146,6 +146,7 @@ test('145 the cards: one per status in reading order; a row opens its pane, a cl
   await control(request, '/notify', { pane: pane1, kind: 'working', text: '' });
   await signIn(page);
   await park(page, LOGS, true);
+  const logsId = (await listing(page)).find((p) => p.address === LOGS)!.pane_id;
   // One of the three at rest ended a turn and its notice was looked at
   // (#411): it calls for nothing, so it stays in the quiet card.
   await control(request, '/notify', { pane: made[0], kind: 'done', text: '' });
@@ -253,16 +254,23 @@ test('145 the cards: one per status in reading order; a row opens its pane, a cl
   expect(sent).toEqual([]);
   // The sleeping card wakes what it opens: one mark, and only the mark.
   await back(page);
-  // The arrangement renumbered the window: wait until the page's listing
-  // names the parked pane as the hub's does before reading its address.
+  // The arrangement renumbered the window, and the grid's fit of window
+  // 1 may land a moment after the view is left: the parked pane's
+  // address is read once the host has held it still across two looks
+  // and the page's card names it there too. Read earlier, the card and
+  // the hub may agree on the address the pane had before the move, and
+  // the wake lands on the pane numbered there next.
+  let last = '';
   await expect
     .poll(
       async () => {
+        const now = (await listing(page)).find((p) => p.pane_id === logsId);
         const shown = await rows(card(page, 'sleeping'));
-        const held = await parked(page);
-        return shown.length === 1 && held.length === 1 && shown[0] === held[0];
+        const still = !!now?.later && now.address === last;
+        last = now?.address ?? '';
+        return still && shown.length === 1 && shown[0] === last;
       },
-      { timeout: 15_000 },
+      { timeout: 20_000, intervals: [1_200] },
     )
     .toBe(true);
   await expect(card(page, 'sleeping')).toContainText('logs');

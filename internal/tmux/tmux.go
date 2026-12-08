@@ -132,8 +132,8 @@ type Pane struct {
 	// Later: the owner parked the pane; LaterAt is when.
 	Later   bool  `json:"later,omitempty"`
 	LaterAt int64 `json:"later_at,omitempty"`
-	// Cwd is the directory a shell pane is in, when the agent may say:
-	// under one of its roots, for a writer. Path is what tmux reports.
+	// Cwd is the directory the pane is in, symbolic links resolved, for
+	// its writers only. Path is what tmux reports.
 	Cwd            string `json:"cwd,omitempty"`
 	Path           string `json:"-"`
 	PID            int    `json:"-"`

@@ -15,6 +15,7 @@ const DOCS = (process.env.MX_PREVIEW ?? '') + '/docs';
 const SIDE = process.env.MX_WORKTREE ?? '';
 const HOME = process.env.MX_AGENT_HOME ?? '';
 const SHELL0 = `${HOST}/work/0.0`;
+const LOGS = `${HOST}/work/1.0`;
 const hdr = { 'X-Muxway-Client': 'e2e' };
 
 const dirRow = (page: Page, dir: string) =>
@@ -140,10 +141,13 @@ test.describe(() => {
     expect(posts).toBe(0);
     expect((await listed(page)).length).toBe(before);
 
-    // *Here* first, the host's other directory in its own colour, home
-    // last and never as a path.
+    // *Here* first, the host's other directories in their own colours,
+    // home last and never as a path. The logs window stands outside the
+    // host's roots and is listed with its directory all the same (#481).
+    const logsDir = (await listed(page)).find((p) => p.address === LOGS)?.cwd ?? '';
+    expect(logsDir, 'the logs pane has its directory').not.toBe('');
     const rows = empty.getByTestId('empty-dir');
-    await expect(rows).toHaveCount(2);
+    await expect(rows).toHaveCount(3);
     await expect(rows.first()).toHaveAttribute('data-dir', DOCS);
     await expect(rows.first()).toHaveAttribute('data-here', '');
     await expect(rows.first()).toContainText('here');
@@ -152,6 +156,7 @@ test.describe(() => {
       'data-colour',
       colourOfPath(SIDE),
     );
+    await expect(rows.nth(2)).toHaveAttribute('data-dir', logsDir);
     const home = empty.getByTestId('empty-home');
     await expect(home).toHaveCount(1);
     await expect(home).toContainText('home');
@@ -224,6 +229,25 @@ test.describe(() => {
     await page.keyboard.press('Escape');
     await expect(empty).toHaveCount(0);
 
+    // A directory outside the host's roots is offered, as the listing
+    // named it, and the host refuses it: the tile says so, stays, and
+    // offers that directory no more; *here* and the rest stay (#481).
+    await page.waitForTimeout(2100);
+    await addPane(page);
+    await expect(dirRow(page, logsDir)).toBeVisible();
+    const [bad] = await Promise.all([madePost(page), dirRow(page, logsDir).click()]);
+    expect(bad.status()).toBe(400);
+    expect(asked(bad.request())).toEqual({ direction: expect.any(String), dir: logsDir });
+    await expect(empty.getByTestId('empty-refused')).toHaveText('bad input');
+    await expect(empty).toBeVisible();
+    await expect(dirRow(page, logsDir)).toHaveCount(0);
+    await expect(dirRow(page, SIDE)).toBeVisible();
+    await expect(empty.getByTestId('empty-dir').first()).toHaveAttribute('data-here', '');
+    await expect(page.getByTestId('tile')).toHaveCount(2);
+    await shot(page, info, '150-outside');
+    await page.keyboard.press('Escape');
+    await expect(empty).toHaveCount(0);
+
     // Used lately: the panes that stood in the side worktree go, the
     // listing names it no more, and the tile still offers it, because
     // this browser started a pane there.
@@ -238,8 +262,9 @@ test.describe(() => {
     await expect(dirRow(page, SIDE)).not.toHaveAttribute('data-here', '');
 
     // `0` is home: the request says the word and no path, the pane
-    // stands in the agent's home, and nothing tells the client where
-    // that is.
+    // stands in the agent's home, and neither the request nor its answer
+    // tells the client where that is; the listing then tells the pane's
+    // writer, as it tells them of any pane (#481).
     await page.waitForTimeout(2100);
     const [res2] = await Promise.all([madePost(page), page.keyboard.press('0')]);
     expect(res2.status()).toBe(201);
@@ -257,7 +282,7 @@ test.describe(() => {
     await expect
       .poll(() => control(request, '/path', { target: homed.pane.pane_id }), { timeout: 20_000 })
       .toBe(HOME);
-    expect(await cwdOf(page, homed.pane.pane_id)).toBe('');
+    await expect.poll(() => cwdOf(page, homed.pane.pane_id), { timeout: 20_000 }).toBe(HOME);
     await named(page);
     await shot(page, info, '150-home');
   });

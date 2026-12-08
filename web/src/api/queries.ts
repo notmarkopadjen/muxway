@@ -629,6 +629,9 @@ export function useChanges(address: string, enabled: boolean, every = 5_000) {
 // lists: asked again every `every` ms while a tile shows the pane, which
 // the ETag keeps to a round trip; the directory is in the key, so a cd
 // lists again at once. Nothing is asked of a pane without a directory.
+// The listing names a writer's directory wherever it lies, the host
+// lists only under its preview roots: a refusal is that directory's
+// answer and is not asked again until the pane moves (#481).
 export function useListing(
   address: string,
   cwd: string | undefined,
@@ -642,12 +645,18 @@ export function useListing(
       return api<Listing>(`/v1/panes/${t.address}/dir`, { hub: t.hub, conditional: true });
     },
     enabled: enabled && !!cwd,
-    refetchInterval: every,
+    refetchInterval: (q) => (refused(q.state.error) ? false : every),
     // The limit is the preview's, two a second: a 429 is asked again after one.
     retry: (count, err) => (err instanceof ApiError ? err.status === 429 && count < 3 : count < 2),
     retryDelay: 1_100,
     placeholderData: (prev) => prev,
   });
+}
+
+// refused: an answer of the host, not of the moment: anything but a
+// 429 or a lost connection.
+function refused(err: unknown): boolean {
+  return err instanceof ApiError && err.status !== 429 && err.status < 500;
 }
 
 // A line typed into a pane for a click on a name: the text, then Enter

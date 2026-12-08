@@ -71,6 +71,7 @@ import { SessionForm } from './Panes';
 import { openingEmpty } from './Pane';
 import { noteMade } from '../term/made';
 import { asks, splitDirection, whereTo } from '../term/where';
+import { refusedFor } from '../term/picks';
 import { setLastPlace } from '../settings';
 import { requestPalette } from '../term/intent';
 import { setHeading } from '../shell/heading';
@@ -519,7 +520,8 @@ export function WindowPage() {
     const src = focusedPane;
     if (!src) return;
     const h = (hosts.data ?? []).find((x) => x.name === src.host && x.hub === src.hub);
-    if (asks(whereTo({ panes: stripPanes, source: src, host: h }), h)) {
+    const refused = refusedFor(src.hub, src.host);
+    if (asks(whereTo({ panes: stripPanes, source: src, host: h, refused }), h)) {
       openingEmpty(src, `/w/${host}/${session}/${win}`, stripPanes, h);
       void navigate({ to: '/p/$', params: { _splat: src.address } });
       return;

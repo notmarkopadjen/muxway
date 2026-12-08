@@ -14,8 +14,9 @@ import (
 
 // Home: a split may start the new pane in the home directory of the user
 // the agent runs as. It is a word and never a path — the agent finds the
-// directory itself, it needs no preview root, and nothing tells a client
-// where it is.
+// directory itself, it needs no preview root, and neither the request,
+// its answer nor the hub's log names it. Once the pane stands there, the
+// listing tells its writers where, as it tells them of any pane (#481).
 
 // cwdListed is the directory the listing names for a pane to this token,
 // or empty when it names none.
@@ -104,9 +105,10 @@ func TestSec241_HomeNeedsTheWriteGrantLikeTheSplitItself(t *testing.T) {
 }
 
 // 242
-func TestSec242_HomeOutsideTheRootsIsTakenAndNeverNamed(t *testing.T) {
+func TestSec242_HomeOutsideTheRootsIsTakenAndNamedOnlyToWriters(t *testing.T) {
 	// One agent with a root that does not hold home, one with no root at
-	// all: both take the word, and neither says where it led.
+	// all: both take the word, neither answer nor log says where it led,
+	// and the listing then says it to the pane's writers alone.
 	for name, mk := range map[string]func(t *testing.T) (*env, *tmuxServer, string){
 		"a root elsewhere": func(t *testing.T) (*env, *tmuxServer, string) {
 			e, ts, _, home, _ := whereEnv(t)
@@ -138,11 +140,10 @@ func TestSec242_HomeOutsideTheRootsIsTakenAndNeverNamed(t *testing.T) {
 			}
 			m := made(t, r)
 			waitFor(t, "the new pane in home", func() bool { return ts.pathOf(m.Pane.PaneID) == home })
-			if cwd := cwdListed(t, e, tok, m.Pane.PaneID); cwd != "" {
-				t.Fatalf("the listing names home: %q", cwd)
-			}
-			if all := e.get(tok, "/v1/panes"); strings.Contains(all.body, home) {
-				t.Fatalf("the listing names home: %s", all.body)
+			waitFor(t, "home listed to a writer", func() bool { return cwdListed(t, e, tok, m.Pane.PaneID) == home })
+			reader := e.token("reader", []string{"*"}, nil)
+			if all := e.get(reader, "/v1/panes"); strings.Contains(all.body, home) {
+				t.Fatalf("the listing names home to a reader: %s", all.body)
 			}
 			logs, _ := os.ReadFile(filepath.Join(e.logs, "hub.log"))
 			if !strings.Contains(string(logs), "home=true") || strings.Contains(string(logs), home) {

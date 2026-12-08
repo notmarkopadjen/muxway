@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { forgetPick, forgetPicks, notePick, PICKS_MAX, picksFor, validDir } from './picks';
+import {
+  forgetPick,
+  forgetPicks,
+  notePick,
+  PICKS_MAX,
+  picksFor,
+  refusedFor,
+  validDir,
+} from './picks';
 
 const store = new Map<string, string>();
 beforeEach(() => {
@@ -80,5 +88,18 @@ describe('the directories this browser started a pane in', () => {
     forgetPicks();
     expect(picksFor(undefined, 'alice-laptop')).toEqual([]);
     expect(store.has('mx-where')).toBe(false);
+  });
+
+  it('remembers a refused directory for the page, picked or only listed, until sign-out', () => {
+    forgetPicks();
+    // Listed, never picked: the host refused it all the same (#481).
+    forgetPick(undefined, 'alice-laptop', '/srv/outside');
+    forgetPick('hub-b', 'alice-laptop', '/srv/other');
+    expect(refusedFor(undefined, 'alice-laptop')).toEqual(['/srv/outside']);
+    expect(refusedFor('hub-b', 'alice-laptop')).toEqual(['/srv/other']);
+    expect(refusedFor(undefined, 'bob-desktop')).toEqual([]);
+    expect(store.has('mx-where')).toBe(false);
+    forgetPicks();
+    expect(refusedFor(undefined, 'alice-laptop')).toEqual([]);
   });
 });

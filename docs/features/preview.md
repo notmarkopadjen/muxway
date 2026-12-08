@@ -124,6 +124,10 @@ from panes to files, by the owner's explicit decision (2026-10-26):
 - **The write grant** is required, and a writable pane. A writer can
   already read any such file by typing `cat` into the shell, so the
   roots add convenience, not reach; a reader gains nothing.
+- **Being told a directory opens nothing.** A writer hears the pane's
+  directory outside the roots too; every read still resolves under
+  them, so knowing the path adds no reach, and a reader, a share's
+  observer and a reader's text listing are told no directory at all.
 - **The agent reads with its own rights.** Where it runs with more rights
   than the pane's shell, a root is chosen with that in mind.
 - **Resolution, not text.** The path is resolved from the pane's
@@ -175,3 +179,12 @@ from panes to files, by the owner's explicit decision (2026-10-26):
 a writer of a shell pane, names and kinds only, under the same rules
 and the same limit, so the names a pane prints can be links (see [shell
 helper](shell-helper.md)).
+
+**The roots govern reading, not the pane listing.** The listing gives
+a pane's directory (`cwd`) to its writers wherever it lies, inside the
+roots or not, with or without `--preview`: it tells a writer where
+their own shell stands, which `pwd` would, and it is what a pane's
+[colour](colours.md) and group key on. It reads nothing. A preview of
+a file in a directory outside the roots, the listing of that directory
+and a split that names it are refused exactly as before; the roots
+alone decide what a client may read (#481).

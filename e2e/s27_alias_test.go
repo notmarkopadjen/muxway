@@ -89,7 +89,7 @@ func TestSec188_RenameNeedsTheWriteGrantAndAFreeName(t *testing.T) {
 	}
 }
 
-// 189: the folder of every program, under a root, for a writer.
+// 189: the folder of every program, for a writer, under a root or not (#481).
 func TestSec189_TheFolderShowsForEveryProgramUnderARoot(t *testing.T) {
 	e := newEnv(t)
 	ts := newTmux(t)
@@ -111,7 +111,11 @@ func TestSec189_TheFolderShowsForEveryProgramUnderARoot(t *testing.T) {
 	if strings.Contains(e.get(reader, "/v1/panes/"+shell0).body, `"cwd"`) {
 		t.Fatal("a reader sees the folder")
 	}
-	if strings.Contains(e.get(full, "/v1/panes/"+host+"/work/0.1").body, `"cwd"`) {
-		t.Fatal("a folder outside the roots is shown")
+	// A shell outside the roots shows its folder to its writer too (#481).
+	waitFor(t, "the folder outside the roots", func() bool {
+		return strings.Contains(e.get(full, "/v1/panes/"+host+"/work/0.1").body, `"cwd":"/"`)
+	})
+	if strings.Contains(e.get(reader, "/v1/panes/"+host+"/work/0.1").body, `"cwd"`) {
+		t.Fatal("a reader sees the folder outside the roots")
 	}
 }

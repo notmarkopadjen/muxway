@@ -87,14 +87,18 @@ func entryKind(roots []string, hidden bool, dir string, e os.DirEntry) string {
 	return "other"
 }
 
-// cwdFor is what a listing says of a pane's directory: the real one,
-// when it lies under a root; nothing otherwise.
+// cwdFor is what a listing says of a pane's directory: the one tmux
+// reports, symbolic links resolved, wherever it lies. The preview roots
+// decide what a client may read, not whether a writer is told where
+// their own shell stands, which `pwd` typed into the pane tells them
+// anyway; the hub keeps it from everyone else. A directory that is gone,
+// or that no client could send back as a path, is not said.
 func (a *Agent) cwdFor(p tmux.Pane) string {
-	if len(a.cfg.Preview) == 0 || p.Path == "" {
+	if p.Path == "" || !filepath.IsAbs(p.Path) {
 		return ""
 	}
-	dir, err := resolveDir(a.cfg.Preview, a.cfg.PreviewHidden, p.Path, "", "")
-	if err != nil {
+	dir, err := filepath.EvalSymlinks(p.Path)
+	if err != nil || !wire.ValidAbsPath(dir) {
 		return ""
 	}
 	return dir

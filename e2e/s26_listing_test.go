@@ -58,14 +58,16 @@ func (l dirListing) kind(name string) string {
 
 // 184
 func TestSec184_ListingNeedsRootsAndAWriter(t *testing.T) {
-	e, _, _ := previewEnv(t)
+	e, root0, _ := previewEnv(t)
 	full := e.token("full", []string{host + "/*"}, []string{host + "/*"})
 	expect(t, e.listing(full, shell0, ""), http.StatusNotFound, "no roots")
 	if strings.Contains(e.get(full, "/v1/hosts").body, `"dir"`) {
 		t.Fatal("dir announced without roots")
 	}
-	if strings.Contains(e.get(full, "/v1/panes").body, `"cwd"`) {
-		t.Fatal("a directory said without roots")
+	// Without roots nothing is listed, but a writer still hears where
+	// the shell stands (#481).
+	if !strings.Contains(e.get(full, "/v1/panes").body, `"cwd":"`+filepath.Join(root0, "docs")+`"`) {
+		t.Fatal("no directory said to a writer without roots")
 	}
 	e2, root, _ := previewEnv(t, "ROOT")
 	full = e2.token("full", []string{host + "/*"}, []string{host + "/*"})
@@ -78,9 +80,9 @@ func TestSec184_ListingNeedsRootsAndAWriter(t *testing.T) {
 	expect(t, e2.listing(full, host+"/work/0.1", ""), http.StatusForbidden, "read-only pane")
 	expect(t, e2.listing(full, host+"/work/7.0", ""), http.StatusNotFound, "no such pane")
 	expect(t, e2.listing(full, shell0, ""), http.StatusOK, "a writer")
-	// The directory: the writer's shell pane under the root says it, once
-	// (the read-only pane's shell sits outside the root); a reader never
-	// hears it.
+	// The directory: the writer's shell pane says it, once (the other
+	// pane is exposed read-only, and a read-only pane tells no one); a
+	// reader never hears it.
 	docs := filepath.Join(root, "docs")
 	body := e2.get(full, "/v1/panes").body
 	if strings.Count(body, `"cwd"`) != 1 || !strings.Contains(body, `"cwd":"`+docs+`"`) {
@@ -108,12 +110,16 @@ func TestSec184_ListingNeedsRootsAndAWriter(t *testing.T) {
 	waitFor(t, "the shell back", func() bool {
 		return strings.Contains(e2.get(full, "/v1/panes").body, `"cwd":"`+docs+`"`)
 	})
-	// A shell outside the roots says nothing either.
+	// A shell outside the roots says where it is to its writer (#481),
+	// and its directory is still not listed.
 	expect(t, e2.input(full, shell0, map[string]any{"text": "cd /"}), http.StatusNoContent, "cd")
 	expect(t, e2.input(full, shell0, map[string]any{"key": "Enter"}), http.StatusNoContent, "enter")
 	waitFor(t, "the shell outside", func() bool {
-		return !strings.Contains(e2.get(full, "/v1/panes").body, `"cwd"`)
+		return strings.Contains(e2.get(full, "/v1/panes").body, `"cwd":"/"`)
 	})
+	if strings.Contains(e2.get(reader, "/v1/panes").body, `"cwd"`) {
+		t.Fatal("a reader hears the directory outside the roots")
+	}
 	time.Sleep(520 * time.Millisecond)
 	expect(t, e2.listing(full, shell0, ""), http.StatusNotFound, "outside the roots")
 }
