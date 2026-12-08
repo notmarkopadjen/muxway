@@ -137,6 +137,75 @@ test('133 three of five panes as tiles: each pane its tile, the hidden two stack
   await atRest(request, 'work:1');
 });
 
+// A grid of three over two whose last tile is another window's: that
+// place in this window's layout was closed up, leaving the one tile of
+// this window under the top row alone in its row; a stack's panes are as
+// wide as each other on the host, so the row of three was squeezed into
+// that one tile's width, each pane about half its tile. A pane of the
+// window not open now takes the other window's place at its cells.
+test("133 a grid of three over two, the last tile another window's: a hidden pane takes its place and the top row keeps its width", async ({
+  page,
+  request,
+}, info) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  // Six panes: four open, two hidden.
+  await split(request, 'work:1.0', 5);
+  const open = await Promise.all(
+    [0, 1, 2, 3].map((i) => control(request, '/pane-id', { target: `work:1.${i}` })),
+  );
+  const ids = await Promise.all(
+    [4, 5].map((i) => control(request, '/pane-id', { target: `work:1.${i}` })),
+  );
+  const resizes = watchResizes(page);
+  await signIn(page);
+  await expect(
+    page.locator(`[data-testid="pane-row"][data-address="${HOST}/work/1.5"]`),
+  ).toBeVisible({ timeout: 10_000 });
+  const five = [LOGS, `${HOST}/work/1.1`, `${HOST}/work/1.2`, `${HOST}/work/1.3`, SHELL0];
+  await page.goto(`/p/${five.join(',')}`);
+  const tiles = page.getByTestId('tile');
+  await expect(tiles).toHaveCount(5);
+  const pane = page.getByTestId('pane');
+  await expect(pane).toHaveAttribute('data-layout', 'row');
+  await page.keyboard.press('l');
+  await expect(pane).toHaveAttribute('data-layout', 'column');
+  await page.keyboard.press('l');
+  await expect(pane).toHaveAttribute('data-layout', 'grid');
+  await settled(page);
+  // The host's window: the top row as wide as the bottom one, not
+  // squeezed into the width of the tile under it, and a hidden pane in
+  // the other window's place beside that tile, at that tile's height.
+  const rows = async () => {
+    const ps = await places(request, 'work:1');
+    const at = (id: string) => ps.find((p) => p.id === id);
+    const top = open.slice(0, 3).map(at);
+    const under = at(open[3]);
+    const filler = ids.map(at).find((p) => p && under && p.y === under.y && p.x > under.x);
+    if (top.some((p) => !p) || !under || !filler) return null;
+    return {
+      row: top.reduce((sum, p) => sum + p!.w, 0) + 2,
+      bottom: under.w + 1 + filler.w,
+      tall: filler.h === under.h,
+    };
+  };
+  await expect
+    .poll(
+      async () => {
+        const r = await rows();
+        return !!r && r.row === r.bottom && r.tall;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  // The window is fitted as one: no tile fits its own pane.
+  expect(resizes.filter((r) => r.body.scope !== 'window' && !r.body.fit)).toEqual([]);
+  await expect(page.getByTestId('held')).toHaveCount(0);
+  await shot(page, info, '133-grid-with-another-window');
+  await page.goto('/');
+  await expect(page.getByTestId('panes')).toBeVisible();
+  await atRest(request, 'work:1');
+});
+
 test('133 security: a window with a pane the token may not write keeps the fits per pane, and its layout', async ({
   page,
   request,
