@@ -112,7 +112,7 @@ func TestUI_WebClient(t *testing.T) {
 		remember(tok)
 		return tok
 	}
-	alice, alice2, bob := person("alice-browser", idp.Account.Email), person("alice-phone", idp.Account.Email), person("bob-browser", "bob@example.com")
+	alice, alice2, bob := person("alice-browser", idp.Account.Email), person("alice-tablet", idp.Account.Email), person("bob-browser", "bob@example.com")
 
 	e2 := newEnvOn(t, "localhost", addr2, "--peer", e.url())
 	ts3 := newTmux(t)
