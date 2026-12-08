@@ -219,10 +219,11 @@ func runHub(cmd string, args []string) error {
 			fs.Var(&write, "write", "pattern the token may type into (repeatable)")
 			ttl := fs.Duration("ttl", 0, "lifetime (default 30 days, 24h with --admin)")
 			admin := fs.Bool("admin", false, "may administer the hub: mint tokens, end sessions, change the address lists")
+			user := fs.String("user", "", "the person the token is for, by e-mail or id: it shares their desk and colours")
 			if err := fs.Parse(args[1:]); err != nil {
 				return err
 			}
-			resp, err := hub.Admin(*dir, hub.AdminRequest{Cmd: "token-create", Name: *name, Read: read, Write: write, TTL: *ttl, Admin: *admin})
+			resp, err := hub.Admin(*dir, hub.AdminRequest{Cmd: "token-create", Name: *name, Read: read, Write: write, TTL: *ttl, Admin: *admin, User: *user})
 			if err != nil {
 				return err
 			}
@@ -239,10 +240,14 @@ func runHub(cmd string, args []string) error {
 				return err
 			}
 			tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tNAME\tREAD\tWRITE\tADMIN\tEXPIRES")
+			fmt.Fprintln(tw, "ID\tNAME\tREAD\tWRITE\tADMIN\tUSER\tEXPIRES")
 			for _, t := range resp.Tokens {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Name, strings.Join(t.Read, ","),
-					strings.Join(t.Write, ","), yes(t.Admin), t.Expires.Format("2006-01-02"))
+				owner := t.User
+				if owner == "" {
+					owner = "-"
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, t.Name, strings.Join(t.Read, ","),
+					strings.Join(t.Write, ","), yes(t.Admin), owner, t.Expires.Format("2006-01-02"))
 			}
 			return tw.Flush()
 		case "revoke":

@@ -226,6 +226,12 @@ muxway hub token revoke <id>
 - Writing needs a write grant **and** a read grant **and** a pane marked
   for writing on the host.
 - Default lifetime 30 days.
+- `--user <e-mail or id>` mints the token for a user the hub knows
+  (`muxway hub user create`): it shares that person's [desk](desk.md)
+  and [colours](colours.md#pinning-a-colour), so a phone follows the view
+  its owner left in the browser. A token minted for no one shares the
+  hub's own. `token list` names the user's id under `USER`. Removing
+  the user leaves the token valid until revoked, on the hub's desk.
 - `--admin` gives the token the admin grant (the [admin overview](admin.md)):
   it may mint tokens, end sessions and change the address lists, so it
   lives 24 hours unless `--ttl` says otherwise. `muxway hub user create

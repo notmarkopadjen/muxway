@@ -87,7 +87,7 @@ func (h *Hub) handleColours(w http.ResponseWriter, r *http.Request, t Principal)
 		fail(w, http.StatusForbidden, "read_only")
 		return
 	}
-	c := h.store.colours()
+	c := h.store.colours(t.Owner)
 	if c.Colours == nil {
 		c.Colours = map[string]string{}
 	}
@@ -104,7 +104,7 @@ func (h *Hub) handleColours(w http.ResponseWriter, r *http.Request, t Principal)
 }
 
 func (h *Hub) handlePutColours(w http.ResponseWriter, r *http.Request, t Principal) {
-	attrs := []any{"token", t.ID, "method", t.Method}
+	attrs := []any{"token", t.ID, "method", t.Method, "owner", t.Owner}
 	if len(t.Write) == 0 {
 		h.log.Info("audit colours", append(attrs, "result", "read_only")...)
 		fail(w, http.StatusForbidden, "read_only")
@@ -133,7 +133,7 @@ func (h *Hub) handlePutColours(w http.ResponseWriter, r *http.Request, t Princip
 		return
 	}
 	c.Updated, c.By = time.Now().Unix(), t.Name
-	stored, fresh, err := h.store.setColours(c)
+	stored, fresh, err := h.store.setColours(t.Owner, c)
 	if err != nil {
 		h.log.Error("colours not saved", "err", err)
 		fail(w, http.StatusInternalServerError, "error")
@@ -146,6 +146,6 @@ func (h *Hub) handlePutColours(w http.ResponseWriter, r *http.Request, t Princip
 	}
 	// The count and the revision, never a path and never a colour.
 	h.log.Info("audit colours", append(attrs, "entries", len(stored.Colours), "rev", stored.Rev, "result", "ok")...)
-	h.events.add("", wireColoursEvent(stored.Rev))
+	h.events.addFor(t.Owner, wireColoursEvent(stored.Rev))
 	reply(w, stored)
 }

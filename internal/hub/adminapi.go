@@ -24,6 +24,9 @@ const (
 
 var errNotFound = errors.New("not found")
 
+// errNoUser refuses a token for a person the hub does not know.
+var errNoUser = errors.New("no such user")
+
 func (h *Hub) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/admin/overview", h.withAdmin(h.handleAdminOverview))
 	mux.HandleFunc("GET /v1/admin/log", h.withAdmin(h.handleAdminLog))
@@ -49,7 +52,9 @@ func (h *Hub) withAdmin(next principalHandler) http.HandlerFunc {
 
 // The actions both the socket and the API take; by names who acted.
 
-func (h *Hub) newToken(name string, read, write []string, admin bool, ttl time.Duration, by string) (string, Token, error) {
+// user, an id or an e-mail, names the person the token is for: it then
+// shares their desk and colours. Empty for a token of no one.
+func (h *Hub) newToken(name string, read, write []string, admin bool, user string, ttl time.Duration, by string) (string, Token, error) {
 	if name == "" || len(name) > 64 || !cleanName(name) || len(read) == 0 {
 		return "", Token{}, errors.New("a token needs a name and at least one read grant")
 	}
@@ -62,11 +67,19 @@ func (h *Hub) newToken(name string, read, write []string, admin bool, ttl time.D
 			ttl = adminTokenTTL
 		}
 	}
-	secret, t, err := h.store.createToken(name, read, write, admin, min(ttl, maxTTL))
+	owner := ""
+	if user != "" {
+		id, ok := h.store.userKey(user)
+		if !ok {
+			return "", Token{}, errNoUser
+		}
+		owner = id
+	}
+	secret, t, err := h.store.createToken(name, read, write, admin, owner, min(ttl, maxTTL))
 	if err != nil {
 		return "", Token{}, err
 	}
-	h.log.Info("token created", "token", t.ID, "name", t.Name, "admin", admin, "by", by)
+	h.log.Info("token created", "token", t.ID, "name", t.Name, "admin", admin, "user", owner, "by", by)
 	t.Hash = ""
 	return secret, t, nil
 }
@@ -148,6 +161,7 @@ type tokenView struct {
 	Read    []string `json:"read"`
 	Write   []string `json:"write"`
 	Admin   bool     `json:"admin"`
+	User    string   `json:"user,omitempty"`
 	Created int64    `json:"created"`
 	Expires int64    `json:"expires"`
 }
@@ -171,7 +185,7 @@ func nonNil(s []string) []string {
 }
 
 func viewToken(t Token) tokenView {
-	return tokenView{t.ID, t.Name, nonNil(t.Read), nonNil(t.Write), t.Admin, t.Created.Unix(), t.Expires.Unix()}
+	return tokenView{t.ID, t.Name, nonNil(t.Read), nonNil(t.Write), t.Admin, t.User, t.Created.Unix(), t.Expires.Unix()}
 }
 
 func viewUser(u User) userView {
@@ -334,6 +348,7 @@ func (h *Hub) handleAdminTokenCreate(w http.ResponseWriter, r *http.Request, p P
 		Write []string `json:"write"`
 		TTL   int64    `json:"ttl"`
 		Admin bool     `json:"admin"`
+		User  string   `json:"user"`
 	}
 	if !decodeBody(w, r, &in) {
 		return
@@ -342,7 +357,7 @@ func (h *Hub) handleAdminTokenCreate(w http.ResponseWriter, r *http.Request, p P
 		fail(w, http.StatusBadRequest, "bad_input")
 		return
 	}
-	secret, t, err := h.newToken(in.Name, in.Read, in.Write, in.Admin, time.Duration(in.TTL)*time.Second, p.ID)
+	secret, t, err := h.newToken(in.Name, in.Read, in.Write, in.Admin, in.User, time.Duration(in.TTL)*time.Second, p.ID)
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_input")
 		return
