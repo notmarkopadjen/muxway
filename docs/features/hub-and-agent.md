@@ -266,7 +266,11 @@ key typed into a pane never waits behind the reads of the open tiles:
   the inbox) wait only for the earlier writes to the same pane, in
   their order of arrival; the audit log keeps that order.
 - **Ops that move windows** (`resize`, `split`, a new session, closing)
-  run one at a time.
+  run one at a time. One that does not get its turn within its deadline
+  is refused, never run late: the hub has stopped waiting by then, and
+  a window moved after it would be a change no client is told of. The
+  hub logs a resize it gave up on as `audit resize … result=unanswered`
+  ([#476](https://github.com/notmarkopadjen/muxway/issues/476)).
 - `list` is single-flighted: concurrent listings, the watcher's own
   included, share one `list-panes`.
 

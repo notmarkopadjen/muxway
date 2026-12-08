@@ -101,8 +101,14 @@ func (a *Agent) serve(ctx context.Context, req wire.Request, t *turn) wire.Respo
 			return wire.Response{ID: req.ID, Error: wire.ErrTmux}
 		}
 	case laneShape:
-		a.shape.Lock()
-		defer a.shape.Unlock()
+		// A shape op the lane does not let in before its deadline is
+		// refused, not made late: the hub has stopped waiting for it, so
+		// a window moved then would be a move nobody is told of.
+		if !a.takeShape(ctx) {
+			a.log.Warn("request dropped, the shape lane stayed busy past its deadline", "op", req.Op, "pane", req.Pane)
+			return wire.Response{ID: req.ID, Error: wire.ErrTmux}
+		}
+		defer a.dropShape()
 	case laneRead:
 		select {
 		case a.reads <- struct{}{}:
@@ -261,4 +267,29 @@ func (a *Agent) sweepCaptures(alive map[string]bool) {
 			delete(a.captures, k)
 		}
 	}
+}
+
+// takeShape takes the lane that moves windows, or gives up when ctx
+// ends first. A lane made by New is used as it is; a bare Agent (tests)
+// makes its own.
+func (a *Agent) takeShape(ctx context.Context) bool {
+	a.mu.Lock()
+	if a.shape == nil {
+		a.shape = make(chan struct{}, 1)
+	}
+	lane := a.shape
+	a.mu.Unlock()
+	select {
+	case lane <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (a *Agent) dropShape() {
+	a.mu.Lock()
+	lane := a.shape
+	a.mu.Unlock()
+	<-lane
 }
