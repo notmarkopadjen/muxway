@@ -279,7 +279,7 @@ func (d Desk) forPrincipal(t Principal) Desk {
 }
 
 func (h *Hub) handleDesk(w http.ResponseWriter, r *http.Request, t Principal) {
-	d, ok := h.store.desk()
+	d, ok := h.store.desk(t.Owner)
 	if !ok {
 		d = Desk{View: "panes"}
 	}
@@ -296,7 +296,7 @@ func (h *Hub) handleDesk(w http.ResponseWriter, r *http.Request, t Principal) {
 }
 
 func (h *Hub) handlePutDesk(w http.ResponseWriter, r *http.Request, t Principal) {
-	attrs := []any{"token", t.ID, "method", t.Method}
+	attrs := []any{"token", t.ID, "method", t.Method, "owner", t.Owner}
 	if len(t.Write) == 0 {
 		h.log.Info("audit desk", append(attrs, "result", "read_only")...)
 		fail(w, http.StatusForbidden, "read_only")
@@ -318,13 +318,13 @@ func (h *Hub) handlePutDesk(w http.ResponseWriter, r *http.Request, t Principal)
 		return
 	}
 	d.Updated, d.By = time.Now().Unix(), t.Name
-	stored, err := h.store.setDesk(d)
+	stored, err := h.store.setDesk(t.Owner, d)
 	if err != nil {
 		h.log.Error("desk not saved", "err", err)
 		fail(w, http.StatusInternalServerError, "error")
 		return
 	}
 	h.log.Info("audit desk", append(attrs, "view", d.View, "panes", len(d.Panes), "rev", stored.Rev, "result", "ok")...)
-	h.events.add("", wireDeskEvent(stored.Rev))
+	h.events.addFor(t.Owner, wireDeskEvent(stored.Rev))
 	reply(w, map[string]any{"desk": stored})
 }

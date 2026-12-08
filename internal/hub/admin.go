@@ -26,6 +26,7 @@ type AdminRequest struct {
 	TTL   time.Duration `json:"ttl,omitempty"`
 	ID    string        `json:"id,omitempty"`
 	Email string        `json:"email,omitempty"`
+	User  string        `json:"user,omitempty"` // token-create: the person it is for, an id or an e-mail
 	Admin bool          `json:"admin,omitempty"`
 	List  string        `json:"list,omitempty"` // "allow" or "deny"
 	Addrs []string      `json:"addrs,omitempty"`
@@ -102,7 +103,7 @@ func (h *Hub) admin(req AdminRequest) AdminResponse {
 		h.log.Info("pairing code issued", "host", req.Host, "valid", ttl)
 		return AdminResponse{Code: code.String()}
 	case "token-create":
-		secret, t, err := h.newToken(req.Name, req.Read, req.Write, req.Admin, req.TTL, "socket")
+		secret, t, err := h.newToken(req.Name, req.Read, req.Write, req.Admin, req.User, req.TTL, "socket")
 		if err != nil {
 			return AdminResponse{Error: err.Error()}
 		}
