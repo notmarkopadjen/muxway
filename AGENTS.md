@@ -84,11 +84,16 @@ terminal" variant), box-drawing characters, pixel fonts for headings, sharp
 corners, keyboard first, information-dense. No gradients, no rounded SaaS
 cards, no stock illustrations. On tiny screens (feature phones, glasses)
 retro is native: respect the device, do not imitate a bigger one.
+On Apple's platforms the system says where; the app draws what: every
+bar is the app's own, drawn retro, and stands on the edge the system
+reports for its own bars; sheets, menus, alerts, the keyboard and the
+status bar stay the system's.
 
 The clients are one product. `docs/ui-guideline.md` says what every
 client shows (naming, the lens, the pane list, the pane view with its
 strip and tiles, the look, and which action each key or gesture
-triggers), what is web-only and what is Android-only. A change to a
+triggers), what is web-only, what both phones have, what is
+Android-only and what is iOS-only. A change to a
 shared feature starts there and is made in every client that has it;
 a key or gesture is added to its table before it is bound anywhere.
 
@@ -141,6 +146,7 @@ limits; and that no secret appears in any response or log.
 The core of muxway: the **hub**, the **host agent**, the **web client** and
 the **protocol specification**. Native clients live in their own
 repositories ([muxway-android](https://github.com/notmarkopadjen/muxway-android),
+[muxway-ios](https://github.com/notmarkopadjen/muxway-ios),
 [muxway-glasses-even](https://github.com/notmarkopadjen/muxway-glasses-even),
 [muxway-midp](https://github.com/notmarkopadjen/muxway-midp)) and
 depend only on the published protocol.
