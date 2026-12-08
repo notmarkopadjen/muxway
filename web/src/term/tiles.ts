@@ -451,27 +451,56 @@ export function exactLayout(
 }
 
 // Some of a window's panes as tiles fit the window as one too: the
-// tiles' tree less the tiles of other windows, and at the right a stack
-// of the window's panes not open, as leaves after the tiles (n and up).
-// The surviving splits keep their keys, so the tiles' weights still
-// apply. The host shows a window shaped for the tiles; that is the point.
+// tiles' tree with the window's panes not open (hidden, leaves n and up)
+// in the places of the other windows' tiles, as many as there are, and
+// the rest of them in a stack at the right. A place of another window
+// no hidden pane takes closes up. The surviving splits keep their keys,
+// so the tiles' weights still apply. The host shows a window shaped for
+// the tiles; that is the point.
+//
+// A place closed up is a hole in the shape: the tiles of a grid's top
+// row and the one tile of this window under them share a width on the
+// host (a stack's panes are as wide as each other), and the exact
+// layout takes the narrower, so the row of three was squeezed to the
+// one tile's width. A hidden pane in the other window's place keeps the
+// row as wide as the screen has it.
 export const HIDDEN_COLS = FLOOR_COLS;
 export const HIDDEN_ROWS = FLOOR_ROWS;
+
+// The other windows' tiles a hidden pane stands in for: the first
+// `hidden` of them, in route order. Hidden pane j takes the place of
+// holes[j].
+export function someHoles(n: number, keep: number[], hidden: number): number[] {
+  return Array.from({ length: n }, (_, i) => i)
+    .filter((i) => !keep.includes(i))
+    .slice(0, hidden);
+}
+
 export function someTree(node: TileNode, keep: number[], n: number, hidden: number): TileNode {
-  let sub: TileNode | null = node;
-  for (let i = 0; i < n && sub !== null; i++) if (!keep.includes(i)) sub = without(sub, i);
+  const holes = someHoles(n, keep, hidden);
+  const put = (t: TileNode): TileNode => {
+    if (typeof t !== 'number') return { ...t, children: t.children.map(put) };
+    const j = holes.indexOf(t);
+    return j < 0 ? t : n + j;
+  };
+  let sub: TileNode | null = put(node);
+  for (let i = 0; i < n && sub !== null; i++)
+    if (!keep.includes(i) && !holes.includes(i)) sub = without(sub, i);
   const tiles = sub ?? keep[0];
-  if (!hidden) return tiles;
+  const rest = hidden - holes.length;
+  if (!rest) return tiles;
   // A split has two children at least: one hidden pane stands alone.
+  const first = n + holes.length;
   const stack: TileNode =
-    hidden === 1
-      ? n
-      : { kind: 'v', key: 'hidden', children: Array.from({ length: hidden }, (_, i) => n + i) };
+    rest === 1
+      ? first
+      : { kind: 'v', key: 'hidden', children: Array.from({ length: rest }, (_, i) => first + i) };
   return { kind: 'h', key: 'some', children: [tiles, stack] };
 }
 
-// The proportional layout of some of a window's panes: the stack takes
-// the floor's share of the width.
+// The proportional layout of some of a window's panes: a hidden pane in
+// another window's place takes that tile's share, the stack the floor's
+// share of the width.
 export function someLayout(
   node: TileNode,
   weights: Weights,
@@ -480,15 +509,17 @@ export function someLayout(
   hidden: string[],
 ): string {
   const t = someTree(node, keep, ids.length, hidden.length);
-  return tilesLayout(t, { ...weights, some: [1 - FLOOR, FLOOR], hidden: equal(hidden.length) }, [
+  const rest = hidden.length - someHoles(ids.length, keep, hidden.length).length;
+  return tilesLayout(t, { ...weights, some: [1 - FLOOR, FLOOR], hidden: equal(rest) }, [
     ...ids,
     ...hidden,
   ]);
 }
 
-// The exact layout of some of a window's panes: the tiles their cells,
-// the stack HIDDEN_COLS wide, its panes sharing the tiles' height at
-// HIDDEN_ROWS each at least (the host grows the window for them).
+// The exact layout of some of a window's panes: the tiles their cells, a
+// hidden pane in another window's place that tile's cells, the stack
+// HIDDEN_COLS wide, its panes sharing the tiles' height at HIDDEN_ROWS
+// each at least (the host grows the window for them).
 export function someExact(
   node: TileNode,
   keep: number[],
@@ -497,13 +528,17 @@ export function someExact(
   hidden: string[],
 ): { cols: number; rows: number; layout: string } {
   const n = ids.length;
-  const own = exactLayout(someTree(node, keep, n, 0), sizes, ids);
   const k = hidden.length;
-  if (!k) return own;
-  const rows = Math.max(HIDDEN_ROWS, Math.ceil((own.rows - (k - 1)) / k));
+  const holes = someHoles(n, keep, k);
+  const f = holes.length;
+  const placed = [...sizes, ...holes.map((i) => sizes[i])];
+  const own = exactLayout(someTree(node, keep, n, f), placed, [...ids, ...hidden.slice(0, f)]);
+  if (k === f) return own;
+  const rest = k - f;
+  const rows = Math.max(HIDDEN_ROWS, Math.ceil((own.rows - (rest - 1)) / rest));
   return exactLayout(
     someTree(node, keep, n, k),
-    [...sizes, ...hidden.map(() => ({ cols: HIDDEN_COLS, rows }))],
+    [...placed, ...hidden.slice(f).map(() => ({ cols: HIDDEN_COLS, rows }))],
     [...ids, ...hidden],
   );
 }
