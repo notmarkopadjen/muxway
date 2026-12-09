@@ -69,15 +69,24 @@ func (s Server) run(ctx context.Context, args ...string) ([]byte, error) {
 
 // runIn runs a tmux command with stdin, for load-buffer.
 func (s Server) runIn(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
+	return runArgv(ctx, stdin, append(append([]string{"tmux"}, s.prefix()...), args...))
+}
+
+// prefix names the server on a tmux command line.
+func (s Server) prefix() []string {
+	if s.Socket != "" {
+		return []string{"-S", s.Socket}
+	} else if s.Name != "" {
+		return []string{"-L", s.Name}
+	}
+	return nil
+}
+
+// runArgv runs one command line, tmux or a wrapper of it.
+func runArgv(ctx context.Context, stdin []byte, argv []string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	var pre []string
-	if s.Socket != "" {
-		pre = append(pre, "-S", s.Socket)
-	} else if s.Name != "" {
-		pre = append(pre, "-L", s.Name)
-	}
-	cmd := exec.CommandContext(ctx, "tmux", append(pre, args...)...)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
@@ -783,7 +792,19 @@ func (s Server) HasSession(ctx context.Context, name string) bool {
 // NewSession starts a detached session with the server's default shell
 // and marks it writable. Returns the id of its first pane.
 func (s Server) NewSession(ctx context.Context, name string) (string, error) {
-	out, err := s.run(ctx, "new-session", "-d", "-s", name, "-P", "-F", "#{pane_id}")
+	args := []string{"new-session", "-d", "-s", name, "-P", "-F", "#{pane_id}"}
+	var out []byte
+	var err error
+	if s.running(ctx) {
+		out, err = s.run(ctx, args...)
+	} else {
+		// This session starts the server: in a scope of its own, so that
+		// stopping the agent's service does not stop it (scope.go).
+		out, err = runArgv(ctx, nil, s.startCommand(currentStartEnv(), args...))
+		if err != nil && !s.running(ctx) {
+			out, err = s.run(ctx, args...)
+		}
+	}
 	if err != nil {
 		return "", err
 	}
