@@ -130,7 +130,10 @@ export interface Followed {
 //   the tile's pane: the two have to agree, and the tile waits.
 // - A provisional tile is settled by a listing fetched since it opened:
 //   the pane at its address then is its pane, and from then on it follows
-//   by id like the others. Until then it adopts nothing.
+//   by id like the others. Until then it adopts nothing; but when nothing
+//   is numbered at its address any more (such a listing, or its read,
+//   says so) and its pane is listed elsewhere, it moves there: the route
+//   named a place the host renumbered.
 // - A tile whose pane the view never knew goes on its read alone.
 export function follow(
   addresses: string[],
@@ -163,8 +166,28 @@ export function follow(
         next.push(a);
         continue;
       }
-      const there = listed.some((q) => sameIdentity(identityOf(q), entry!.id));
-      if (!at && !there && missing.has(a)) {
+      const now = listed.find((q) => sameIdentity(identityOf(q), entry!.id));
+      // Nothing is numbered at the address any more, on the word of a
+      // listing fetched since the tile opened or of the tile's own read,
+      // and the pane the tile opened for is listed elsewhere: the host
+      // renumbered the window under a route (a desk, the strip, a row
+      // the list drew a moment before) that still named the old place.
+      // The tile goes with its pane; left where it was, it would wait
+      // on an address no read ever answers again.
+      if (!at && now && (fresh(a) || missing.has(a))) {
+        known.delete(a);
+        missing.delete(a);
+        changed = true;
+        // A tile of the route is that pane already: this one is dropped.
+        const holder = was.get(now.address);
+        if (addresses.includes(now.address) && holder && sameIdentity(holder.id, entry.id))
+          continue;
+        moved.set(now.address, fresh(a) ? { ...entry, confirmed: true } : entry);
+        from.set(now.address, a);
+        next.push(now.address);
+        continue;
+      }
+      if (!at && !now && missing.has(a)) {
         gone.push(a);
         changed = true;
         continue;

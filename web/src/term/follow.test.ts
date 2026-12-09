@@ -99,6 +99,64 @@ describe('follow', () => {
     expect(follow([at(7)], was, new Set(), after, fresh).gone).toEqual([]);
   });
 
+  // A route that names a place the host renumbered while no view was
+  // open: the desk, or a row drawn a moment before, still says 1.5 for
+  // %4, which the kill of %3 numbered 1.4. The page's listing was the one
+  // it held when it left the view, so the tile opened provisional on %4.
+  describe('a provisional tile on an address nothing is numbered at any more', () => {
+    const was = () => new Map([[at(5), maybe('%4')]]);
+
+    it('follows its pane on its read that found no pane', () => {
+      const f = follow([at(5)], was(), new Set([at(5)]), after, stale);
+      expect(f.changed).toBe(true);
+      expect(f.route).toEqual([at(4)]);
+      expect(f.gone).toEqual([]);
+      expect(f.from.get(at(4))).toBe(at(5));
+      expect(idsOf(f.known)).toEqual(['1.4=%4']);
+      expect([...f.missing]).toEqual([]);
+    });
+
+    it('follows its pane on a listing fetched since it opened, confirmed', () => {
+      const f = follow([at(5)], was(), new Set(), after, fresh);
+      expect(f.route).toEqual([at(4)]);
+      expect(f.known.get(at(4))).toEqual(sure('%4'));
+    });
+
+    it('waits on a listing no newer than itself that says nothing of the address', () => {
+      // The listing is the one the tile was learnt from: it still has
+      // %4 at 1.5, and the tile adopts nothing.
+      const before = listing('%2', '%3', '%7', '%6', '%5', '%4');
+      const f = follow([at(5)], was(), new Set(), before, stale);
+      expect(f.changed).toBe(false);
+      expect(f.route).toEqual([at(5)]);
+    });
+
+    it('is gone when its pane is in no listing either', () => {
+      const f = follow([at(5)], was(), new Set([at(5)]), listing('%2', '%7'), fresh);
+      expect(f.gone).toEqual([at(5)]);
+    });
+
+    it('is dropped, not doubled, when a tile of the route is its pane already', () => {
+      const both = new Map([
+        [at(4), sure('%4')],
+        [at(5), maybe('%4')],
+      ]);
+      const f = follow([at(4), at(5)], both, new Set([at(5)]), after, fresh);
+      expect(f.route).toEqual([at(4)]);
+      expect(f.gone).toEqual([]);
+      expect(idsOf(f.known)).toEqual(['1.4=%4']);
+    });
+
+    it('follows by hub and id: the same id on another hub is another pane', () => {
+      const peer = (...ids: string[]) => listing(...ids).map((p) => ({ ...p, hub: 'hub2' }));
+      const f = follow([at(5)], was(), new Set([at(5)]), peer('%2', '%7', '%6', '%5', '%4'), fresh);
+      // Only the peer's panes are listed: nothing is followed to them, and
+      // the read that found no pane closes the tile.
+      expect(f.from.size).toBe(0);
+      expect(f.gone).toEqual([at(5)]);
+    });
+  });
+
   it('a tile confirmed by the listing alone moves with its pane and adopts nothing', () => {
     const t = noTiles();
     keep(t, route, 100);
