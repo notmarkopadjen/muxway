@@ -351,3 +351,32 @@ func TestCaptureStoreBounds(t *testing.T) {
 		t.Errorf("%d captures after the sweep", len(a.captures))
 	}
 }
+
+// #476: a shape op that waits for the lane past its deadline is refused
+// and never run, so no window moves after the hub stopped waiting; the
+// lane is free again for the next one.
+func TestShapeLaneGivesUpAtTheDeadline(t *testing.T) {
+	ts, log := fakeTmux(t, []tmux.Pane{
+		{SessionID: "$1", SessionName: "work", WindowID: "@1", PaneID: "%1", Width: 80, Height: 24, Mode: "write", CursorX: 1, CursorY: 1},
+	})
+	a := testAgent(t, ts)
+	if !a.takeShape(context.Background()) {
+		t.Fatal("an idle lane refused")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	resp := a.serve(ctx, wire.Request{ID: 7, Op: wire.OpResize, Pane: "%1", Cols: 100, Rows: 30}, nil)
+	if resp.ID != 7 || resp.Error != wire.ErrTmux {
+		t.Fatalf("answer %+v, want a refusal", resp)
+	}
+	if got := calls(t, log, "list-panes"); len(got) != 0 {
+		t.Errorf("the refused resize ran: %v", got)
+	}
+	a.dropShape()
+	ctx2, cancel2 := context.WithTimeout(context.Background(), time.Second)
+	defer cancel2()
+	if !a.takeShape(ctx2) {
+		t.Fatal("the lane stayed taken")
+	}
+	a.dropShape()
+}

@@ -73,6 +73,29 @@ describe('reconcile', () => {
     expect(awake.has(key('%4'))).toBe(true);
   });
 
+  it('a tile minimised here is not woken by the listing that confirms its park while it leaves', () => {
+    // `_` on the tile of %3: the mark is asked, the tile is no longer
+    // noted awake, and the view's move to the row is still being drawn
+    // when the listing comes back with the mark (spec 151).
+    const awake = new Set(['%2', '%4'].map(key));
+    const parking = new Map([[key('%3'), true]]);
+    const parked = listing('%1', '%2', '%3z', '%4');
+    const r = reconcile(route, known('%2', '%3', '%4'), parked, awake, parking, writer);
+    expect(r).toEqual({ wake: [], settled: true });
+    expect(parking.size).toBe(0);
+    // A wake asked here and confirmed is no such exception.
+    const waking = new Map([[key('%3'), false]]);
+    const woke = reconcile(
+      route,
+      known('%2', '%3', '%4'),
+      listing('%1', '%2', '%3', '%4'),
+      new Set(),
+      waking,
+      writer,
+    );
+    expect(woke).toEqual({ wake: [], settled: true });
+  });
+
   it('a tile opened on a parked pane is woken, a reader’s is left with its mark', () => {
     const parked = listing('%1', '%2z', '%3zr', '%4');
     const awake = new Set<string>();

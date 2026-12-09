@@ -83,10 +83,16 @@ sequenceDiagram
 ```
 
 **A pane without a directory keeps the ink it has.** The listing gives
-`cwd` to a pane's *writers* only, and only for a directory under one of
-the host's preview roots: a pane you may only read, and every pane of a
-host started without `--preview`, has no directory, no colour and no
-group. That is not a fault.
+`cwd` to a pane's *writers* only, wherever the directory lies: inside
+the host's preview roots or not, and on a host started without
+`--preview` too. The roots decide which files a client may read, not
+whether a writer is told where their own shell stands, which `pwd`
+typed into the pane would tell them anyway. So a pane you may type into
+has a directory, a colour, a group and a pin; a pane you may only read
+has none of them, and neither has a pane whose directory is gone or
+not a path a client could send back. An agent older than 2026-12-08
+gave `cwd` only under its roots: there a pane outside them still has no
+directory until the agent is updated.
 
 ## The list
 

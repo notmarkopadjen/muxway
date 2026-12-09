@@ -24,6 +24,7 @@ import { colourOf } from '../term/colour';
 import { usePins } from '../api/colours';
 import { ColourMark, ColourPick, colourStyle } from '../components/Colour';
 import { asks, splitDirection, splitSource, whereTo } from '../term/where';
+import { refusedFor } from '../term/picks';
 import { useToast } from '../components/Toast';
 import { label } from '../term/describe';
 import { mayWriteOn } from '../term/grants';
@@ -657,7 +658,12 @@ export function PanesPage() {
       // an empty tile in the pane's place, alone, and the tile asks it.
       const host = (hosts.data ?? []).find((h) => h.name === src.host && h.hub === src.hub);
       const known = panesOf.get(hostKey(src.hub, src.host)) ?? panes;
-      const entries = whereTo({ panes: known, source: src, host });
+      const entries = whereTo({
+        panes: known,
+        source: src,
+        host,
+        refused: refusedFor(src.hub, src.host),
+      });
       if (asks(entries, host)) {
         openingEmpty(src, '/', known, host);
         void open([src.address]);

@@ -268,10 +268,14 @@ type tmuxServer struct {
 }
 
 // newTmux starts a private tmux server with no user configuration and a
-// first session "work" whose window "shell" runs a clean bash.
+// first session "work" whose window "shell" runs a clean bash, in a
+// directory of the test's own: the listing names a writer's directory
+// wherever it lies (#481), so no pane may start in the checkout.
 func newTmux(t *testing.T) *tmuxServer {
 	ts := &tmuxServer{name: fmt.Sprintf("mxw-e2e-%d-%d", os.Getpid(), time.Now().UnixNano()), t: t}
-	ts.must("-f", "/dev/null", "new-session", "-d", "-s", "work", "-n", "shell", "-x", "100", "-y", "30", shell())
+	start := filepath.Join(t.TempDir(), "scratch")
+	os.MkdirAll(start, 0o700)
+	ts.must("-f", "/dev/null", "new-session", "-d", "-s", "work", "-n", "shell", "-x", "100", "-y", "30", "-c", start, shell())
 	ts.must("set-option", "-g", "default-command", shell())
 	ts.title("work:0.0")
 	t.Cleanup(func() { exec.Command("tmux", "-L", ts.name, "kill-server").Run() })

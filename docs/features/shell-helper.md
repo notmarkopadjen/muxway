@@ -62,9 +62,10 @@ control character.
 The hub serves it at `GET /v1/panes/{address}/dir?path=…` to a
 principal with the write grant on a writable pane, two a second with a
 burst of five (the preview's bucket), with one `404` for everything the
-host will not list, and an `ETag`. The pane listing carries `cwd` on a
-shell pane whose directory lies under a root, for its writers, so a
-client knows when to list again. The web client lists while a tile
+host will not list, and an `ETag`. The pane listing carries `cwd` for a
+pane's writers wherever the directory lies, so a client knows when to
+list again; a directory outside the roots answers `404`, and the web
+client does not ask for it again until the pane's directory changes. The web client lists while a tile
 shows such a pane (every two seconds for the focused tile, five for the
 others; an unchanged listing is a round trip and no body), and again at
 once when the pane's directory changes.
@@ -160,7 +161,8 @@ sequenceDiagram
   under the roots. It could already list them by typing `ls` into the
   shell, so the op adds no reach to a writer; a reader gains nothing;
   without roots nothing is served. `cwd` is a path of the host and
-  reaches writers only, and only when it lies under a root.
+  reaches writers only, who could read it with `pwd`; it lists nothing
+  outside the roots.
 - **A click types into a shell.** The text is built by the client from
   a name the host listed, never from screen text: a run of the screen is
   a link only where it equals a listed name, so a program in the pane

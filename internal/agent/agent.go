@@ -217,7 +217,7 @@ type Agent struct {
 	// it stands still.
 	reads    chan struct{}
 	writes   map[string]chan struct{}
-	shape    sync.Mutex
+	shape    chan struct{} // the one place of the lane that moves windows
 	listNow  *listing
 	lastList *listing
 	captures map[captureKey]*capture
@@ -257,7 +257,7 @@ func New(cfg Config, key ed25519.PrivateKey, t tmux.Server, log *slog.Logger) (*
 	return &Agent{cfg: cfg, links: []*link{first}, tmux: t, log: log,
 		seen: map[string]process{}, attention: map[string]tmux.Attention{}, ended: map[string]int64{}, views: map[string][]viewport{}, owner: map[string]string{}, background: map[string]bool{}, resized: map[string]bucket{}, layouts: map[string]string{}, fits: map[string]map[string]tmux.Size{}, fitters: map[string]map[string]bool{}, holders: map[string]tmux.SizedBy{},
 		made: map[string]madePane{}, sessions: map[string]bool{}, standing: map[string]bool{}, asks: map[string]*pendingAsk{}, hooked: map[string]bool{}, watched: map[string]*watched{},
-		mail: map[string]*mailbox{}, replies: map[uint64]replyWaiter{}, reads: make(chan struct{}, readPermits), writes: map[string]chan struct{}{}, captures: map[captureKey]*capture{}}, nil
+		mail: map[string]*mailbox{}, replies: map[uint64]replyWaiter{}, reads: make(chan struct{}, readPermits), shape: make(chan struct{}, 1), writes: map[string]chan struct{}{}, captures: map[captureKey]*capture{}}, nil
 }
 
 // heldFor is how long a connection must have lasted to count as one
@@ -758,9 +758,13 @@ func (a *Agent) retake(ctx context.Context, p tmux.Pane, req wire.Request) {
 	if !ok {
 		return
 	}
-	// A resize moves a window, so it runs alone, as one of its own does.
-	a.shape.Lock()
-	defer a.shape.Unlock()
+	// A resize moves a window, so it runs alone, as one of its own does;
+	// one the lane does not let in before the command's deadline is not
+	// made late.
+	if !a.takeShape(ctx) {
+		return
+	}
+	defer a.dropShape()
 	put := func(layout string) string {
 		code, _, _ := a.resize(ctx, wire.Request{
 			Op: wire.OpResize, Hub: v.hub, Actor: v.actor, ActorName: v.token, Client: v.client, Pane: p.PaneID,

@@ -34,8 +34,9 @@ wait for the pane view's own listing.
 ```
 
 - **here**, first: where the pane being split stands, so a second pane
-  of the same work is one key. Where the client was never told that
-  directory the row says *where it stands*.
+  of the same work is one key. The split names no directory, so the
+  host takes it wherever the pane stands. Where the client was never
+  told that directory the row says *where it stands*.
 - the host's other **directories**, the ones its panes were busy in most
   recently, parked panes included, and after them the ones **this
   browser started a pane in lately** — a directory whose pane was
@@ -102,10 +103,14 @@ name, or use the command row.
 The directories are the **host's**, not the window's: a pane may start
 in any of them. They are read from the listing the client already holds
 — the directories of the panes of that host you may type into, which
-are the only ones it is told. The last picks are the browser's own:
-kept in its storage per hub and host, the last fourteen, written only
-after the host made the pane, forgotten when you sign out and one by
-one when the host no longer takes one. Nothing is kept on the hub or
+are the only ones it is told. The listing names them wherever they lie,
+the host takes one only under its preview roots, and the client is not
+told the roots: a directory outside them is offered until the host
+refuses it once, and then no more on that page. The last picks are the
+browser's own: kept in its storage per hub and host, the last fourteen,
+written only after the host made the pane in a directory the request
+named, forgotten when you sign out and one by one when the host no
+longer takes one. Nothing is kept on the hub or
 the host.
 
 A host whose agent names no starters (one older than this) shows no
@@ -172,15 +177,16 @@ sequenceDiagram
 The agent splits the pane with `split-window -d -c <directory>`, so the
 host's focus stays where it was: the directory the request named, or the
 source pane's own when it named none. A directory a client names has to
-resolve under one of the agent's `--preview` roots, the same boundary
-that decides which directories a listing names to a client at all, and
-anything else is `bad_input` with nothing made. It reaches tmux as the
+resolve under one of the agent's `--preview` roots, the boundary that
+decides which files a preview serves, and anything else is `bad_input`
+with nothing made, a directory the listing named included: the listing
+names a writer's directory wherever it lies. It reaches tmux as the
 argument of `-c`, never through a shell, and nothing is typed into any
 pane. **Home** is the other answer a request may give: the word, never
 a path. The agent finds the home directory of the user it runs as
-itself, needs no preview root for it, and says nothing of where it is —
-the new pane is listed with its directory only where home lies under a
-root. A host whose agent takes a directory says so with `cwd` in
+itself, needs no preview root for it, and neither the request, its
+answer nor the hub's log says where it is; the listing then names the
+new pane's directory to its writers, as it names any pane's. A host whose agent takes a directory says so with `cwd` in
 `GET /v1/hosts`, and one that takes home with `home`, so a client never
 believes a pane opened somewhere it did not. A mark set on the source pane itself
 is copied onto the new pane; a mark on the window or session already
@@ -259,9 +265,10 @@ sequenceDiagram
   pane in, decided by the owner on 2026-12-04. It gives a writer
   nothing new — `cd` typed into a pane it may write reaches home
   already — and it shows nothing: the request carries a boolean, the
-  agent resolves the directory itself, no answer, listing or hub log
-  names the path unless home lies under a root, and the client draws
-  `~  home`. `home` together with `dir` is refused.
+  agent resolves the directory itself, neither the answer nor the hub's
+  log names the path, and the client draws `~  home`. Once the pane
+  stands there, the listing names its directory to its writers as it
+  names any pane's (#481), which `pwd` typed into it would tell them. `home` together with `dir` is refused.
 - What a pane begins with is a word of a fixed list of six, decided by
   the owner on 2026-12-04, and never a command: the hub refuses any
   other string and any word the host did not list, the agent checks it

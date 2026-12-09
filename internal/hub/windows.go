@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/notmarkopadjen/muxway/internal/tmux"
 	"github.com/notmarkopadjen/muxway/internal/wire"
@@ -17,6 +19,10 @@ import (
 
 // A window in one request: its layout and every pane the principal may
 // read, with content. Resizing goes through the agent like input.
+
+// resizeLimit bounds a resize from its first listing to its answer: the
+// agent's ten seconds and a little for the listings before them.
+const resizeLimit = 12 * time.Second
 
 // handleResize changes the size of a pane's window on the host, or gives
 // it back to tmux. It is a write.
@@ -94,8 +100,13 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 			return
 		}
 	}
+	// One deadline for the whole resize: the listings before it and the
+	// agent's answer together, so a request is always answered, never
+	// left open past the time a client is told to wait (#476).
+	ctx, cancel := context.WithTimeout(r.Context(), resizeLimit)
+	defer cancel()
 	host := r.PathValue("host")
-	a, p, status := h.locate(r.Context(), t, host, path)
+	a, p, status := h.locate(ctx, t, host, path)
 	if status == http.StatusServiceUnavailable {
 		fail(w, status, "host_offline")
 		return
@@ -118,9 +129,9 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 	// does not know that rule moves panes by the shape, as every host
 	// did, so there the shape decides here too.
 	arrange := false
-	legacy := in.Layout != "" && !a.movesWhenAsked(r.Context())
+	legacy := in.Layout != "" && !a.movesWhenAsked(ctx)
 	if in.Layout != "" && (arrangeOnly || in.Move || legacy) {
-		panes, _, err := h.readable(r.Context(), t, host)
+		panes, _, err := h.readable(ctx, t, host)
 		if err != nil {
 			fail(w, http.StatusServiceUnavailable, "host_offline")
 			return
@@ -141,13 +152,17 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 			return
 		}
 	}
-	resp, err := a.request(r.Context(), wire.Request{Op: wire.OpResize, Actor: t.ID, ActorName: t.Name, Client: client, Pane: p.PaneID, Cols: in.Cols, Rows: in.Rows, Fit: in.Fit, Scope: in.Scope, Layout: in.Layout, Arrange: arrange, Zoom: in.Zoom})
+	resp, err := a.request(ctx, wire.Request{Op: wire.OpResize, Actor: t.ID, ActorName: t.Name, Client: client, Pane: p.PaneID, Cols: in.Cols, Rows: in.Rows, Fit: in.Fit, Scope: in.Scope, Layout: in.Layout, Arrange: arrange, Zoom: in.Zoom})
+	attrs := []any{"token", t.ID, "method", t.Method, "host", host, "pane", p.PaneID, "cols", in.Cols, "rows", in.Rows, "fit", in.Fit, "scope", in.Scope, "layout", in.Layout != "", "move", in.Move, "arrange", arrange, "zoom", in.Zoom, "client", client}
+	// Unanswered or not, the agent may have moved the window.
+	a.forget()
 	if err != nil {
+		// The hub's word that it gave up on the agent, so a resize the
+		// agent's own log has and this one has not is found here.
+		h.log.Info("audit resize", append(attrs, "result", "unanswered")...)
 		fail(w, http.StatusServiceUnavailable, "host_offline")
 		return
 	}
-	a.forget()
-	attrs := []any{"token", t.ID, "method", t.Method, "host", host, "pane", p.PaneID, "cols", in.Cols, "rows", in.Rows, "fit", in.Fit, "scope", in.Scope, "layout", in.Layout != "", "move", in.Move, "arrange", arrange, "zoom", in.Zoom, "client", client}
 	if resp.Error != "" {
 		h.log.Info("audit resize", append(attrs, "result", resp.Error)...)
 		status, code := statusFor(resp.Error)
@@ -162,7 +177,7 @@ func (h *Hub) handleResize(w http.ResponseWriter, r *http.Request, t Principal) 
 	}
 	h.log.Info("audit resize", append(attrs, "result", "ok")...)
 	// The pane as tmux has it now.
-	panes, _, err := h.readable(r.Context(), t, host)
+	panes, _, err := h.readable(ctx, t, host)
 	if err == nil {
 		for _, q := range panes {
 			if q.PaneID == p.PaneID {

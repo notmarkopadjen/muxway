@@ -14,6 +14,7 @@ phone. Security first: a tmux pane is a shell.
 > OpenCode, a watcher for the rest, questions with fixed answers, the
 > inbox, a command-line client and an MCP server, are all in; the
 > [Android](https://github.com/notmarkopadjen/muxway-android),
+> [iOS](https://github.com/notmarkopadjen/muxway-ios),
 > [glasses](https://github.com/notmarkopadjen/muxway-glasses-even) and
 > [Java ME](https://github.com/notmarkopadjen/muxway-midp) clients are
 > in their own repositories. Expect the protocol to grow, not to break.
@@ -317,6 +318,7 @@ The features: [web client](docs/features/web-client.md),
 | Client | What it does | Get it |
 |---|---|---|
 | [**muxway-android**](https://github.com/notmarkopadjen/muxway-android) | Panes on a phone, one per screen or up to four side by side, set up by scanning a code, several hubs at once. The inbox, later, names, the talk frames with the mail and messages sheets, the changes and file sheets, the share sheet, the mail and the microphone, as on the web. A Wear OS watch face, complication and tile show which panes wait; a tap opens a pane's tail on the wrist with a few answers and the microphone. | [Latest APKs](https://github.com/notmarkopadjen/muxway-android/releases/latest): the app, the watch app and the watch face |
+| [**muxway-ios**](https://github.com/notmarkopadjen/muxway-ios) | iPhone, made for iPhone Duo first, and Apple Watch: the pane list of every hub, panes as tiles side by side, the list beside the view on the open Duo, the inbox, later, names, mail, share and the admin's read side; the app draws its own retro bars where the system would stand its own. A watch app, complications and a Smart Stack widget say which panes wait; a pane's tail on the wrist with a reply menu, every request through the phone. Early: not at parity with Android yet. | Not released yet: build it with your own Apple account |
 | [**muxway-glasses-even**](https://github.com/notmarkopadjen/muxway-glasses-even) | Even Realities G2: the pane list at a glance with the names, the talk bars and the mail counts, two or three panes in columns, a pane through the Claude Code lens, a banner when it needs you, the inbox page, a question's choices and a reply from a fixed set or by voice, a pane parked for later. | On the Even Hub: to be provided. Until then, pack it yourself |
 | [**muxway-midp**](https://github.com/notmarkopadjen/muxway-midp) | Java ME, MIDP 1.0 and 2.0: list, read, reply and send keys from a Nokia 6310i over GPRS, through a small relay; on the 2.0 build the inbox with a question's choices, later, the names and folders, the talk edge and the mail counts, a picture from the camera onto the line. | [Latest JARs](https://github.com/notmarkopadjen/muxway-midp/releases/latest): MIDP 2.0 and MIDP 1.0 |
 

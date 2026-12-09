@@ -142,7 +142,10 @@ test('134 + session from the pane view, and + pane from the pane list: the new p
   await page.waitForTimeout(2100);
   await page.goto('/');
   await expect(page.getByTestId('panes')).toBeVisible();
-  await page.locator('[data-testid="new-pane"][data-window$="/work/1"]').first().click();
+  // Window 0's: its panes share a directory, so its window row and its
+  // `+ pane` are drawn. (Window 1 is one pane alone in its directory
+  // since #481, a group of one, which draws no window row.)
+  await page.locator('[data-testid="new-pane"][data-window$="/work/0"]').first().click();
   const [made2] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes('/v1/windows/') && r.request().method() === 'POST',

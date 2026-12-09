@@ -112,7 +112,7 @@ import {
 } from '../api/desk';
 import { setLastPlace, setTabOrder as keepTabOrder } from '../settings';
 import { forgetMade, madeLast, noteMade } from '../term/made';
-import { forgetPick, forgetPicks, notePick, picksFor } from '../term/picks';
+import { forgetPick, forgetPicks, notePick, picksFor, refusedFor } from '../term/picks';
 import { startersOf } from '../term/starters';
 import { asks, splitDirection, whereTo, type Where } from '../term/where';
 import {
@@ -1464,6 +1464,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
             source: emptySource,
             host: emptyHost,
             picks: picksFor(emptySource.hub, emptySource.host),
+            refused: refusedFor(emptySource.hub, emptySource.host),
           })
         : [],
     // emptyWhy: a refused pick is forgotten, and the list is read again.
@@ -1516,6 +1517,10 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
       setEmptyBusy(true);
       setEmptyWhy('');
     }
+    // *Here* names no directory: a split that names none starts where
+    // its source stands, which the host takes wherever that is, while a
+    // named one must lie under its preview roots.
+    const dir = (!w?.here && w?.dir) || undefined;
     const ask = () =>
       splitWindow(
         src.host,
@@ -1523,7 +1528,7 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         src.window_index,
         splitDirection(src),
         src.hub,
-        w?.dir || undefined,
+        dir,
         w?.home,
         start,
       );
@@ -1536,14 +1541,14 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
         await new Promise((r) => setTimeout(r, 2200));
         return ask();
       });
-      if (w?.dir) notePick(src.hub, src.host, w.dir);
+      if (dir) notePick(src.hub, src.host, dir);
       noteMade(made.pane.pane_id);
       void qc.invalidateQueries({ queryKey: keys.tree(src.host, src.hub) });
       await placeMade(made.pane.address, asked?.at ?? null);
     } catch (err) {
       const code = err instanceof ApiError ? err.code : '';
       // A directory the host no longer takes is not offered again.
-      if (w?.dir && !w.here && code === 'bad_input') forgetPick(src.hub, src.host, w.dir);
+      if (dir && code === 'bad_input') forgetPick(src.hub, src.host, dir);
       const why = code ? code.replace('_', ' ') : 'failed';
       if (asked) setEmptyWhy(why);
       else refused(why);
@@ -1556,7 +1561,12 @@ function Tiles({ addresses, tiles }: { addresses: string[]; tiles: Following }) 
     if (empty) return setEmptyFocused(true);
     if (!focusedPane) return;
     const host = hostOf(hosts.data, focusedPane.address);
-    const entries = whereTo({ panes: all.data ?? [], source: focusedPane, host });
+    const entries = whereTo({
+      panes: all.data ?? [],
+      source: focusedPane,
+      host,
+      refused: refusedFor(focusedPane.hub, focusedPane.host),
+    });
     if (!asks(entries, host)) return void makePane(focusedPane);
     setEmptyFocused(true);
     setEmpty({

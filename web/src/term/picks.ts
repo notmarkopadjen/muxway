@@ -74,7 +74,20 @@ export function notePick(hub: string | undefined, host: string, dir: string) {
   write(s);
 }
 
+// The directories a host refused this page: the listing names a
+// writer's directory wherever it lies, while a split may name one only
+// under the host's preview roots (#481). One refusal is enough; they
+// are kept in memory only, so a host whose owner adds a root takes
+// them again after a reload.
+const refused = new Map<string, Set<string>>();
+
+export function refusedFor(hub: string | undefined, host: string): string[] {
+  return [...(refused.get(keyOf(hub, host)) ?? [])];
+}
+
 export function forgetPick(hub: string | undefined, host: string, dir: string) {
+  const k = keyOf(hub, host);
+  refused.set(k, (refused.get(k) ?? new Set()).add(dir));
   const s = read();
   const key = keyOf(hub, host);
   if (!s[key]) return;
@@ -84,6 +97,7 @@ export function forgetPick(hub: string | undefined, host: string, dir: string) {
 }
 
 export function forgetPicks() {
+  refused.clear();
   try {
     localStorage.removeItem(KEY);
   } catch {

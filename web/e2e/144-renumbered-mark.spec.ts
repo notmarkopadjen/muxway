@@ -142,7 +142,10 @@ for (const n of [6, 5]) {
   }, info) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await signIn(page);
-    const route = [SHELL0, RO, ...Array.from({ length: n }, (_, i) => at(i + 1))];
+    // The other window's tiles last: the window's panes not open take
+    // their places (#475), so the parked pane is numbered after the
+    // tiles, onto an address one of them held.
+    const route = [...Array.from({ length: n }, (_, i) => at(i + 1)), SHELL0, RO];
     await parkLogs(page);
     const marks = sent(page);
     const { ids, logs } = await open(page, route);

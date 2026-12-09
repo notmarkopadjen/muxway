@@ -7,10 +7,13 @@ import { normalise } from './colour';
 // holds; the directories this browser started a pane in lately (see
 // picks.ts); and, last and apart, home.
 //
-// The listing names a pane's directory to its writers alone, and only
-// under the host's preview roots, so what is offered is what the owner
-// already lets this client see. The directories are the host's, not the
-// window's: a pane may start in any of them. The first row is always
+// The listing names a pane's directory to its writers alone, wherever
+// it lies; a split may name one only under the host's preview roots,
+// which the client is not told. A directory outside them is offered
+// until the host refuses it once, and then no more (picks.ts). *Here*
+// names no directory at all, so it is never refused for where it is.
+// The directories are the host's, not the window's: a pane may start in
+// any of them. The first row is always
 // *here* — the path when the client knows it, the pane's own unnamed
 // directory when it does not — so the question never takes the old
 // answer away. Home is a word: the host's agent finds the directory and
@@ -51,9 +54,11 @@ export function whereTo(input: {
   source: Pane | undefined;
   host: Host | undefined;
   picks?: string[];
+  // refused: the directories the host refused this page, left out.
+  refused?: string[];
   max?: number;
 }): Where[] {
-  const { panes, source, host, picks = [], max = MAX_WHERE } = input;
+  const { panes, source, host, picks = [], refused = [], max = MAX_WHERE } = input;
   if (!source) return [];
   const here = source.cwd ? normalise(source.cwd) : '';
   const out: Where[] = [{ dir: here, here: true }];
@@ -74,7 +79,7 @@ export function whereTo(input: {
       .map((p, i) => ({ dir: normalise(p.cwd ?? ''), activity: p.activity, i }))
       .sort((a, b) => b.activity - a.activity || a.i - b.i)
       .map((x) => x.dir);
-    const seen = new Set(out.map((w) => w.dir));
+    const seen = new Set([...out.map((w) => w.dir), ...refused.map(normalise)]);
     for (const dir of [...listed, ...picks.map(normalise)]) {
       if (out.length >= max) break;
       if (!dir || seen.has(dir)) continue;

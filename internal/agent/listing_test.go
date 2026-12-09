@@ -142,30 +142,55 @@ func TestReadDir(t *testing.T) {
 
 func must(entries []wire.Entry, _ bool) []wire.Entry { return entries }
 
+// A pane's directory is said wherever it lies: the roots govern what a
+// client may read, not whether a writer hears where their shell stands
+// (#481). Links are resolved; a directory that is gone, or not a path a
+// client could send back, is not said.
 func TestCwdFor(t *testing.T) {
-	root, _, other := listingRoot(t)
-	a := &Agent{cfg: Config{Preview: []string{root}}}
-	docs := filepath.Join(root, "docs")
-	for _, c := range []struct {
+	root, home, other := listingRoot(t)
+	real := func(p string) string {
+		r, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	docs := real(filepath.Join(root, "docs"))
+	gone := filepath.Join(root, "gone")
+	os.MkdirAll(gone, 0o700)
+	os.Remove(gone)
+	odd := filepath.Join(root, "odd\x01dir")
+	os.MkdirAll(odd, 0o700)
+	cases := []struct {
 		command, path, want string
 	}{
 		{"bash", docs, docs},
-		{"zsh", root, root},
+		{"zsh", root, real(root)},
 		{"fish", filepath.Join(root, "link-in"), docs},
 		{"vim", docs, docs},
 		{"claude", docs, docs},
-		{"claude", other, ""},
-		{"bash", other, ""},
-		{"bash", filepath.Join(root, ".git"), ""},
+		{"claude", other, real(other)},
+		{"bash", other, real(other)},
+		{"bash", filepath.Join(root, "link-out"), real(other)},
+		{"bash", filepath.Join(root, ".git"), real(filepath.Join(root, ".git"))},
+		{"bash", home, real(home)},
+		{"bash", "/", "/"},
+		{"bash", gone, ""},
+		{"bash", odd, ""},
+		{"bash", "relative", ""},
 		{"bash", "", ""},
-	} {
-		if got := a.cwdFor(tmux.Pane{Command: c.command, Path: c.path}); got != c.want {
-			t.Errorf("%s in %q: %q, want %q", c.command, c.path, got, c.want)
-		}
 	}
-	none := &Agent{}
-	if got := none.cwdFor(tmux.Pane{Command: "bash", Path: docs}); got != "" {
-		t.Errorf("without roots: %q", got)
+	// The roots change nothing: with one, with another, with none.
+	for _, a := range []*Agent{
+		{cfg: Config{Preview: []string{root}}},
+		{cfg: Config{Preview: []string{home}}},
+		{},
+	} {
+		for _, c := range cases {
+			if got := a.cwdFor(tmux.Pane{Command: c.command, Path: c.path}); got != c.want {
+				t.Errorf("roots %v, %s in %q: %q, want %q", a.cfg.Preview, c.command, c.path, got, c.want)
+			}
+		}
 	}
 }
 

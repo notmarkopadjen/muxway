@@ -32,6 +32,28 @@ describe('where a new pane starts', () => {
     ]);
   });
 
+  it('leaves out what the host refused, but never here', () => {
+    // A pane outside the preview roots has its directory listed (#481);
+    // a split that names it is refused once and it is offered no more.
+    const src = pane('h/work/0.0', '/srv/outside', { activity: 1 });
+    const got = whereTo({
+      panes: [
+        pane('h/work/0.1', '/home/alice/src/web', { activity: 9 }),
+        pane('h/work/0.2', '/srv/elsewhere/', { activity: 8 }),
+        src,
+      ],
+      source: src,
+      host: host(true),
+      picks: ['/srv/elsewhere', '/home/alice/src/old'],
+      refused: ['/srv/outside', '/srv/elsewhere'],
+    });
+    expect(got).toEqual([
+      { dir: '/srv/outside', here: true },
+      { dir: '/home/alice/src/web', here: false },
+      { dir: '/home/alice/src/old', here: false },
+    ]);
+  });
+
   it('orders the rest by activity, newest first', () => {
     const src = pane('h/work/0.0', '/home/alice/src/app');
     const got = whereTo({

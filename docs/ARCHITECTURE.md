@@ -54,6 +54,7 @@ flowchart LR
   `muxway mcp` are clients too, for scripts and for the AI agents
   themselves. The native clients live in their own repositories:
   [muxway-android](https://github.com/notmarkopadjen/muxway-android),
+  [muxway-ios](https://github.com/notmarkopadjen/muxway-ios),
   [muxway-glasses-even](https://github.com/notmarkopadjen/muxway-glasses-even)
   and [muxway-midp](https://github.com/notmarkopadjen/muxway-midp).
 - **Web client**: served by the hub from embedded files at `/`; its

@@ -7,7 +7,9 @@ import { colourOfPath } from '../src/term/colour';
 // heading in that directory's colour, the panes without one in a last
 // group of their own. The colour follows the pane into the strip, the
 // tile header and the window view, and the owner may pin a directory's
-// colour by hand, which the hub keeps for every client.
+// colour by hand, which the hub keeps for every client. A writer is told
+// a pane's directory wherever it lies, inside the host's preview roots or
+// not (#481).
 
 const ARRANGE = !!process.env.MX_ARRANGE;
 const DOCS = (process.env.MX_PREVIEW ?? '') + '/docs';
@@ -106,14 +108,26 @@ test.describe(() => {
       await expect(
         page.locator(`[data-testid="new-pane"][data-window="${HOST}/work/0"]`),
       ).toHaveCount(1);
-      // The panes with no directory — a pane you may not type in, and
-      // the window outside the host's roots — in one last group of their
-      // own, which says so and has no colour.
+      // The panes with no directory — a pane you may not type in — in
+      // one last group of their own, which says so and has no colour.
       const loose = looseOf(page);
       await expect(loose).toHaveCount(1);
       await expect(loose).toContainText('no directory');
       await expect(loose.getByTestId('colour-mark')).toHaveCount(0);
-      await expect(loose.locator(`[data-address="${LOGS}"]`)).toHaveCount(1);
+      await expect(loose.getByTestId('pane-row')).toHaveCount(1);
+      // The logs window stands outside the host's roots: its writer is
+      // told its directory all the same (#481), so it has a group and a
+      // colour like any other.
+      const logsDir = (await panes(page)).find((p) => p.address === LOGS)?.cwd ?? '';
+      expect(logsDir, 'the logs pane has its directory').not.toBe('');
+      expect(logsDir.startsWith(DOCS)).toBe(false);
+      const logs = groupOf(page, logsDir);
+      await expect(logs.locator(`[data-address="${LOGS}"]`)).toHaveCount(1);
+      await expect(logs.getByTestId('colour-mark')).toHaveAttribute(
+        'data-colour',
+        colourOfPath(logsDir),
+      );
+      await expect(loose.locator(`[data-address="${LOGS}"]`)).toHaveCount(0);
       // The grouping is inside a host: a second host has its own groups.
       await expect(
         page.locator('[data-testid="host-bob-desktop"] [data-testid="project"]'),

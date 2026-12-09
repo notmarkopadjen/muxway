@@ -35,3 +35,27 @@ func TestGrantPatterns(t *testing.T) {
 		t.Error("session named * matched a grant for work")
 	}
 }
+
+// A pane's directory is a path of the host, said by the agent wherever it
+// lies (#481): the view keeps it for the pane's writers and takes it from
+// a principal who may only read the pane, and from a share's observer.
+func TestViewKeepsTheDirectoryForWritersOnly(t *testing.T) {
+	pane := tmux.Pane{SessionName: "work", WindowIndex: 0, PaneIndex: 0, Mode: tmux.ModeWrite, Cwd: "/srv/elsewhere"}
+	writer := Principal{ID: "w", Read: []string{"*"}, Write: []string{"*"}}
+	reader := Principal{ID: "r", Read: []string{"*"}}
+	oneWrite := Principal{ID: "o", Read: []string{"*"}, Write: []string{"alice-laptop/work/1.*"}}
+	if v := view("alice-laptop", writer, pane); v.Cwd != "/srv/elsewhere" || v.Mode != tmux.ModeWrite {
+		t.Fatalf("a writer: %q %s", v.Cwd, v.Mode)
+	}
+	for name, p := range map[string]Principal{"a reader": reader, "a writer of another window": oneWrite, "a share": {}} {
+		if v := view("alice-laptop", p, pane); v.Cwd != "" || v.Mode != tmux.ModeRead {
+			t.Errorf("%s: %q %s", name, v.Cwd, v.Mode)
+		}
+	}
+	// A pane the host exposes read-only tells no one.
+	ro := pane
+	ro.Mode = tmux.ModeRead
+	if v := view("alice-laptop", writer, ro); v.Cwd != "" {
+		t.Errorf("a read-only pane: %q", v.Cwd)
+	}
+}

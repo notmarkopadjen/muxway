@@ -31,7 +31,9 @@ export interface Reconciled {
 //   address, or not settled yet: following it is term/follow's, and the
 //   listing is read again for the route that comes of it.
 // - A tile's pane listed awake is noted. Listed parked while this
-//   client waits for a mark it asked on it, nothing is done.
+//   client waits for a mark it asked on it, or in the listing that
+//   settles that mark (the tile is on its way to the row), nothing is
+//   done.
 // - A tile seen awake and then listed parked was parked by another
 //   client: it leaves for the row, one tile a pass, since the route
 //   changes under the rest.
@@ -47,10 +49,15 @@ export function reconcile(
 ): Reconciled {
   const out: Reconciled = { wake: [], settled: false };
   const byKey = new Map(listed.map((p) => [paneKey(p), p]));
+  // A park this client asked for and this very listing confirms: its
+  // tile may still be on the route, the view's move to the row not yet
+  // drawn, and is the one tile here never to be woken.
+  const parkedHere = new Set<string>();
   for (const [k, on] of parking) {
     const p = byKey.get(k);
     if (p ? !!p.later === on : hostListed(listed, k)) {
       parking.delete(k);
+      if (on) parkedHere.add(k);
       out.settled = true;
     }
   }
@@ -65,7 +72,7 @@ export function reconcile(
       awake.add(k);
       continue;
     }
-    if (parking.has(k)) continue;
+    if (parking.has(k) || parkedHere.has(k)) continue;
     if (awake.has(k)) {
       awake.delete(k);
       out.leave = a;

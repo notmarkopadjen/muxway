@@ -217,11 +217,12 @@ func TestFlow277_TheTextRowSaysTheDirectorysColour(t *testing.T) {
 	if got := e.textRow(full, shell0)[12]; got != colour.Of(docs) {
 		t.Fatalf("the colour of %s: %q, the formula says %q", docs, got, colour.Of(docs))
 	}
-	// Outside the roots the row has no directory, and so no colour.
+	// Outside the roots the row has its directory too (#481), and so
+	// that directory's colour.
 	cdInto(t, ts, "work:0.0", "/")
-	waitFor(t, "no directory, no colour", func() bool {
+	waitFor(t, "the directory outside the roots, and its colour", func() bool {
 		f := e.textRow(full, shell0)
-		return f[8] == "" && f[12] == ""
+		return f[8] == "/" && f[12] == colour.Of("/")
 	})
 }
 
