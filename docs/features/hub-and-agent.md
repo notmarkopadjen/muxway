@@ -353,6 +353,8 @@ After=default.target
 ExecStart=%h/go/bin/muxway agent run
 Restart=on-failure
 RestartSec=5
+# Stop the agent alone: never a tmux server and the programs in it.
+KillMode=process
 
 [Install]
 WantedBy=default.target
@@ -360,6 +362,30 @@ WantedBy=default.target
 
 `systemctl --user enable --now muxway-agent`; `loginctl enable-linger
 alice` keeps it running when that user is not logged in.
+
+**A restart of the agent never ends a pane.** When the agent starts the
+tmux server itself (the first `+ session` on a machine where none runs),
+a service's processes would include that server: systemd stops every
+process of a unit's cgroup when the unit stops (`KillMode=control-group`,
+its default), so upgrading the agent would end every pane and every
+program in them. Under systemd the agent therefore starts a new server
+in a scope of its own, `muxway-tmux-<random>.scope`, through
+`systemd-run --scope` (`--user` when the agent is a user unit), beside
+the agent and not under it. A server that already runs is left where it
+is. Where there is no systemd, or it refuses the scope, the server is
+started as before; `KillMode=process` in the unit covers that case and
+any server an older agent started, so set it in a unit you already have
+before you restart into a new version.
+
+```mermaid
+flowchart LR
+    A["agent: new-session"] --> B{"a server runs?"}
+    B -- yes --> C["tmux new-session"]
+    B -- no --> D{"under systemd,<br/>systemd-run found?"}
+    D -- yes --> E["systemd-run --scope … tmux new-session<br/>(the server outlives the agent's unit)"]
+    D -- no --> C
+    E -- refused --> C
+```
 
 ### Behind a reverse proxy
 
