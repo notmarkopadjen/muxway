@@ -544,7 +544,13 @@ view, each live and typable. The page is the Android client's pane view:
   tile added to a view that already held a listing takes that listing's
   word provisionally, and the next listing settles it; a frame the page
   kept for an address says nothing, since it may be of the pane that
-  sat there before. All of this belongs to the pane view and not to one
+  sat there before. A view opened on a place the host has renumbered
+  since (the desk, the browser's history or a row drawn a moment
+  before still naming it) follows its pane the same way: once the
+  tile's read, or a listing fetched since it opened, says nothing is
+  numbered there any more, the tile goes to wherever the listing has
+  its pane, and closes only when the pane is in no listing; it never
+  stays on the empty place saying there is no such pane. All of this belongs to the pane view and not to one
   layout of its tiles, so it is still known after the number of tiles
   changes (the rules are `web/src/term/follow.ts`).
 - **Tiles** share the area in one of the Android arrangements: two panes
