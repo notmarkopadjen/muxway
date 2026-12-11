@@ -268,7 +268,9 @@ func (st *Store) createToken(name string, read, write []string, admin bool, user
 	return secret, t, st.save()
 }
 
-// lookupToken finds a valid, unexpired token by its secret.
+// lookupToken finds a valid, unexpired token by its secret. An expired one
+// is returned too, with false, so the log can name it; an unknown one is the
+// zero Token.
 func (st *Store) lookupToken(secret string) (Token, bool) {
 	h := hashToken(secret)
 	st.mu.RLock()

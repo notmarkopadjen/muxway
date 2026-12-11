@@ -171,6 +171,19 @@ func presentedToken(r *http.Request) (string, bool) {
 	return "", false
 }
 
+// refusal says, for the hub's own log and never for the answer, why a
+// presented token was refused. An expired token is named, with the moment it
+// ended. One the hub does not hold is given the id it would have had, the
+// first characters of its hash: a revoked token's id is in the log line of
+// its revocation, so the two can be matched. The secret is never logged.
+func refusal(secret string, t Token) []any {
+	if t.ID != "" {
+		return []any{"reason", "expired", "token", t.ID, "name", t.Name,
+			"expired", t.Expires.UTC().Format(time.RFC3339)}
+	}
+	return []any{"reason", "unknown", "token", hashToken(secret)[:8]}
+}
+
 // withPrincipal authenticates the request: a bearer token, or a session
 // cookie together with the client header. Failures count toward the
 // address's lockout; the answer never says why.
@@ -183,11 +196,14 @@ func (h *Hub) withPrincipal(next principalHandler) http.HandlerFunc {
 		}
 		var p Principal
 		ok, tried := false, false
+		var why []any
 		if secret, has := presentedToken(r); has {
 			tried = true
 			if t, found := h.store.lookupToken(secret); found {
 				p, ok = t.principal(), true
 				h.bearers.touch(t.ID, clientType(r), addr)
+			} else {
+				why = refusal(secret, t)
 			}
 		} else if c, err := r.Cookie(sessionCookie); err == nil && r.Header.Get(clientHeader) != "" {
 			p, ok = h.sessionPrincipal(c.Value)
@@ -207,7 +223,7 @@ func (h *Hub) withPrincipal(next principalHandler) http.HandlerFunc {
 			// has forgotten, is not an attack.
 			if tried {
 				h.limits.fail(addr)
-				h.log.Warn("authentication failed", "addr", addr, "path", r.URL.Path)
+				h.log.Warn("authentication failed", append([]any{"addr", addr, "path", r.URL.Path, "client", clientType(r)}, why...)...)
 			}
 			fail(w, http.StatusUnauthorized, "unauthorized")
 			return
