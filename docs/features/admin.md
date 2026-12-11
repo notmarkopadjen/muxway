@@ -22,7 +22,7 @@ Signed in with it, the web client shows **admin** in the header. The page
 ┌ log ───────────────────────────────────────────────────────┐
 │ 14:02:11  signed in       method=token token=0ddba4b5 addr=198.51.100.7 [deny] │
 │ 14:02:40  audit input     token=0ddba4b5 host=alice-laptop pane=%3 bytes=12 │
-│ 14:03:02 !authentication failed  addr=203.0.113.9 path=/v1/panes [deny] │
+│ 14:03:02 !authentication failed  addr=203.0.113.9 path=/v1/panes reason=expired token=0ddba4b5 name=phone [deny] │
 └ filter: ____________  ● live ───────────────────────────────┘
 ┌ tokens & users ──────┐┌ clients ─────────────┐┌ access ──────────────┐
 │ phone  r:alice-* w:… ││ web      alice 1m    ││ allow: 198.51.100.0/24│
@@ -37,6 +37,12 @@ Signed in with it, the web client shows **admin** in the header. The page
   Warnings are in the alert colour. The filter matches any word of a
   line. A line with an address has **deny**, which puts it on the deny
   list in the access box, to be saved there.
+  A refused token's line says why, which the answer never does:
+  `reason=expired` with the token's id, its name and `expired=` the
+  moment it ended, or `reason=unknown` with the id the presented secret
+  would have had. A revoked token is unknown from then on, and its id is
+  the one in its `token revoked` line. `client=` is the kind of client
+  that asked.
 - **tokens & users**: every token and user with its grants, whether it is
   an admin, and until when. **revoke** (after a confirmation) ends the
   token and every session it signed in at once. The form creates a token:
@@ -145,6 +151,9 @@ rest. The endpoints are in the [protocol](../protocol/v1.md#admin).
   aliases, pane ids, byte counts, results. Never a token, a cookie, a
   pane's content, a text typed or transcribed. Tokens and users are
   listed without their hashes.
+- A refused token is named in the log by its id, the first eight
+  characters of the secret's hash, as a held token is everywhere else:
+  never by the secret, and the `401` is the same whatever the reason.
 - A session is named to admins by a separate random handle, not by its
   cookie.
 - The connect code is the secret, drawn: anyone who can photograph the

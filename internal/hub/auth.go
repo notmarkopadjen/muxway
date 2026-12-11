@@ -45,7 +45,7 @@ func (h *Hub) handleAuthToken(w http.ResponseWriter, r *http.Request) {
 	t, ok := h.store.lookupToken(in.Token)
 	if !ok {
 		h.limits.fail(addr)
-		h.log.Warn("sign-in failed", "method", "token", "addr", addr)
+		h.log.Warn("sign-in failed", append([]any{"method", "token", "addr", addr, "client", clientType(r)}, refusal(in.Token, t)...)...)
 		fail(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}

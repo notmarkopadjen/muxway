@@ -404,3 +404,68 @@ func TestFlow38_SessionsExpire(t *testing.T) {
 	time.Sleep(2500 * time.Millisecond)
 	expect(t, e.withSession(cookie, "GET", "/v1/me", "", true), http.StatusUnauthorized, "expired")
 }
+
+// 297
+// A refused token's reason is in the hub's own log and nowhere else: an
+// expired token by its id, name and end, a revoked or wrong one by the id
+// its secret would have had. The answer stays the same for all three.
+func TestSec297_RefusedTokenIsExplainedInTheLogOnly(t *testing.T) {
+	e, _, _ := basic(t)
+	short := e.mustCLI("hub", "token", "create", "--dir", e.hubDir, "--name", "short-lived", "--read", host+"/*", "--ttl", "1s")
+	remember(short)
+	gone := e.token("revoked-one", []string{host + "/*"}, nil)
+	var shortID, goneID string
+	for _, line := range strings.Split(e.mustCLI("hub", "token", "list", "--dir", e.hubDir), "\n") {
+		if f := strings.Fields(line); len(f) > 0 && strings.Contains(line, "short-lived") {
+			shortID = f[0]
+		} else if len(f) > 0 && strings.Contains(line, "revoked-one") {
+			goneID = f[0]
+		}
+	}
+	if shortID == "" || goneID == "" {
+		t.Fatal("the tokens are not listed")
+	}
+	e.mustCLI("hub", "token", "revoke", "--dir", e.hubDir, goneID)
+	time.Sleep(1500 * time.Millisecond)
+
+	var bodies []string
+	for _, tok := range []string{short, gone, "mxt_never-made"} {
+		r := e.get(tok, "/v1/me")
+		expect(t, r, http.StatusUnauthorized, "refused")
+		bodies = append(bodies, r.body)
+	}
+	if bodies[0] != bodies[1] || bodies[1] != bodies[2] || strings.Contains(bodies[0], "expired") {
+		t.Fatalf("the answers tell the reasons apart: %q", bodies)
+	}
+	expect(t, e.post("", "/v1/auth/token", fmt.Sprintf(`{"token":%q}`, short)), http.StatusUnauthorized, "sign-in with the expired token")
+
+	logs, _ := os.ReadFile(filepath.Join(e.logs, "hub.log"))
+	var failed, signIn []string
+	for _, line := range strings.Split(string(logs), "\n") {
+		if strings.Contains(line, "authentication failed") {
+			failed = append(failed, line)
+		} else if strings.Contains(line, "sign-in failed") {
+			signIn = append(signIn, line)
+		}
+	}
+	if len(failed) != 3 || len(signIn) != 1 {
+		t.Fatalf("hub log:\n%s", logs)
+	}
+	for _, line := range []string{failed[0], signIn[0]} {
+		if !strings.Contains(line, "reason=expired") || !strings.Contains(line, "token="+shortID) ||
+			!strings.Contains(line, "name=short-lived") || !strings.Contains(line, "expired=20") {
+			t.Fatalf("the expired token's line: %s", line)
+		}
+	}
+	if !strings.Contains(failed[1], "reason=unknown") || !strings.Contains(failed[1], "token="+goneID) {
+		t.Fatalf("the revoked token's line: %s", failed[1])
+	}
+	if !strings.Contains(failed[2], "reason=unknown") || strings.Contains(failed[2], "name=") {
+		t.Fatalf("the wrong token's line: %s", failed[2])
+	}
+	for _, secret := range []string{short, gone, "mxt_never-made", "never-made"} {
+		if strings.Contains(string(logs), secret) {
+			t.Fatal("a presented secret is in the hub's log")
+		}
+	}
+}
