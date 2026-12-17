@@ -128,6 +128,26 @@ test.describe(() => {
         colourOfPath(logsDir),
       );
       await expect(loose.locator(`[data-address="${LOGS}"]`)).toHaveCount(0);
+      // A directory is the list's first level: what it holds, the
+      // session line with it, stands a step in from its heading.
+      const headX = (await docs.getByTestId('project-path').boundingBox())!.x;
+      const markX = (await docs.getByTestId('colour-mark').boundingBox())!.x;
+      const sessX = (await docs.locator('.mx-session').first().boundingBox())!.x;
+      expect(sessX, 'the session line is under its directory').toBeGreaterThan(markX + 4);
+      expect(headX).toBeGreaterThan(markX);
+      // A row under a window carries its directory's mark, the heading's
+      // own, in the heading's colour; a row with no directory keeps the
+      // faint tree bar.
+      const before = (row: ReturnType<typeof rowOf>) =>
+        row.evaluate((el) => {
+          const c = getComputedStyle(el, '::before');
+          return { content: c.content, color: c.color };
+        });
+      const headInk = await docs
+        .getByTestId('colour-mark')
+        .evaluate((el) => getComputedStyle(el).color);
+      expect(await before(rowOf(page, SHELL0))).toEqual({ content: '"▌"', color: headInk });
+      expect((await before(loose.getByTestId('pane-row'))).content).toBe('"│"');
       // The grouping is inside a host: a second host has its own groups.
       await expect(
         page.locator('[data-testid="host-bob-desktop"] [data-testid="project"]'),
@@ -142,6 +162,13 @@ test.describe(() => {
         .toBe(1);
       await expect(side.locator('.mx-project-one')).toHaveCount(1);
       await expect(side.getByTestId('window-row')).toHaveCount(0);
+      // Its mark is the heading's, drawn once: the row adds none.
+      await expect(side.getByTestId('project-body')).toHaveCount(0);
+      expect(
+        await side
+          .getByTestId('pane-row')
+          .evaluate((el) => getComputedStyle(el, '::before').content),
+      ).toBe('none');
       await shot(page, info, '138-inline');
     } finally {
       for (const id of made.reverse()) await control(request, '/kill-pane', { target: id });
