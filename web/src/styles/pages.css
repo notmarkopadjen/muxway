@@ -162,6 +162,16 @@
 .mx-project-one .mx-pane-row::before {
   content: none;
 }
+/* What a directory holds stands a step in from its heading, so the
+   directory reads as the first level and a session as its child. */
+.mx-project-body {
+  margin-left: 1.2em;
+}
+@media (max-width: 640px) {
+  .mx-project-body {
+    margin-left: 0.6em;
+  }
+}
 .mx-project-loose .mx-project-path::before {
   content: '─ ';
 }
@@ -264,8 +274,12 @@
 }
 .mx-pane-row::before {
   content: '│';
-  /* the tree bar carries the directory's colour, where there is one */
-  color: var(--mx-dir, var(--mx-ink-faint));
+  color: var(--mx-ink-faint);
+}
+/* a pane with a directory carries its mark, as its group's heading does */
+.mx-project-body .mx-pane-row[data-colour]::before {
+  content: '▌';
+  color: var(--mx-dir, var(--mx-ink));
 }
 .mx-pane-row:hover,
 .mx-pane-row.mx-selected {

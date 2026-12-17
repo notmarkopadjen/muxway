@@ -274,8 +274,9 @@ function HostTree({
   // The directory whose colour is being picked, if any.
   const [picking, setPicking] = useState<string | null>(null);
   // One pane's row, drawn the same under a window and inline beside a
-  // group's heading. The tree bar at its left carries the directory's
-  // colour.
+  // group's heading. Under a window its first cell is the directory's
+  // mark, `▌` in the directory's colour, as the heading's is; a pane
+  // with no directory keeps the faint tree bar.
   const paneRow = (p: Pane) => {
     const st = lens.status(p);
     const isPicked = picked.includes(p.address);
@@ -419,61 +420,67 @@ function HostTree({
               {picking === proj.dir && proj.dir && (
                 <ColourPick dir={proj.dir} onClose={() => setPicking(null)} />
               )}
-              {!alone &&
-                sessions.map((s) => {
-                  const shown = s.windows
-                    .map((w) => ({
-                      w,
-                      panes: w.panes.filter((p) => panes.includes(p) && inside.has(p.address)),
-                    }))
-                    .filter((x) => x.panes.length);
-                  if (!shown.length) return null;
-                  return (
-                    <div key={s.name}>
-                      <div className="mx-session">{s.name}</div>
-                      {shown.map(({ w, panes: ps }) => (
-                        <div key={w.index}>
-                          <div className="mx-window-line">
-                            {hub ? (
-                              // The window view is this page's own hub's.
-                              <span className="mx-window mx-window-still">
-                                ▦ {w.index}: {w.name} · {w.panes.length} pane
-                                {w.panes.length === 1 ? '' : 's'}
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                className="mx-window"
-                                data-testid="window-row"
-                                onClick={() =>
-                                  navigate({ to: `/w/${host.name}/${s.name}/${w.index}` })
-                                }
-                                title="the window as the host lays it out"
-                              >
-                                ▦ {w.index}: {w.name} · {w.panes.length} pane
-                                {w.panes.length === 1 ? '' : 's'} · mirror layout ▸
-                              </button>
-                            )}
+              {/* The sessions and windows of a directory stand under its
+                  heading, a step in: the directory is the list's first
+                  level, and a session is what it holds. */}
+              {!alone && (
+                <div className="mx-project-body" data-testid="project-body">
+                  {sessions.map((s) => {
+                    const shown = s.windows
+                      .map((w) => ({
+                        w,
+                        panes: w.panes.filter((p) => panes.includes(p) && inside.has(p.address)),
+                      }))
+                      .filter((x) => x.panes.length);
+                    if (!shown.length) return null;
+                    return (
+                      <div key={s.name}>
+                        <div className="mx-session">{s.name}</div>
+                        {shown.map(({ w, panes: ps }) => (
+                          <div key={w.index}>
+                            <div className="mx-window-line">
+                              {hub ? (
+                                // The window view is this page's own hub's.
+                                <span className="mx-window mx-window-still">
+                                  ▦ {w.index}: {w.name} · {w.panes.length} pane
+                                  {w.panes.length === 1 ? '' : 's'}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="mx-window"
+                                  data-testid="window-row"
+                                  onClick={() =>
+                                    navigate({ to: `/w/${host.name}/${s.name}/${w.index}` })
+                                  }
+                                  title="the window as the host lays it out"
+                                >
+                                  ▦ {w.index}: {w.name} · {w.panes.length} pane
+                                  {w.panes.length === 1 ? '' : 's'} · mirror layout ▸
+                                </button>
+                              )}
+                            </div>
+                            {pullTogether(ps, groups).map((p) => paneRow(p))}
+                            {splitSource(w.panes) &&
+                              splitIn.get(`${s.name}/${w.index}`) === (proj.dir ?? '') && (
+                                <button
+                                  type="button"
+                                  className="mx-new-row"
+                                  data-testid="new-pane"
+                                  data-window={`${key}/${s.name}/${w.index}`}
+                                  title="one more pane in this window (+)"
+                                  onClick={() => onSplit(w.panes)}
+                                >
+                                  + pane
+                                </button>
+                              )}
                           </div>
-                          {pullTogether(ps, groups).map((p) => paneRow(p))}
-                          {splitSource(w.panes) &&
-                            splitIn.get(`${s.name}/${w.index}`) === (proj.dir ?? '') && (
-                              <button
-                                type="button"
-                                className="mx-new-row"
-                                data-testid="new-pane"
-                                data-window={`${key}/${s.name}/${w.index}`}
-                                title="one more pane in this window (+)"
-                                onClick={() => onSplit(w.panes)}
-                              >
-                                + pane
-                              </button>
-                            )}
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })}
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </li>
           );
         })}

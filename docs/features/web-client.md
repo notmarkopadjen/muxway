@@ -14,11 +14,12 @@ nothing but the hub to talk to.
 2. **Panes**: every host you may reach, its panes gathered by the
    directory they run in — one group per exact directory inside a host,
    its heading in that directory's own
-   [colour](colours.md), the session line and the window rows under it,
-   and the panes with no directory last under `─ no directory ─`. A row
-   has a pick
+   [colour](colours.md), the session line and the window rows a step in
+   under it, and the panes with no directory last under
+   `─ no directory ─`. A row starts with its directory's `▌` in that
+   colour and has a pick
    box, `*` when you may type there, what runs in the pane with its
-   state, and the address, its tree bar in the directory's colour;
+   state, and the address;
    offline hosts are dimmed. A click on a group heading's `▌` pins that
    directory's colour, which the hub keeps for every client. A badge marks a pane
    that needs you: `?` question, `!` permission, `z` idle, `✓` done, and

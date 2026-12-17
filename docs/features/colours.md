@@ -41,7 +41,7 @@ contract a client of your own implements; the core holds it twice, in
 against the same examples.
 
 The colour is drawn as tinted **ink** — a `▌` before a name, the left
-edge of a header, the tree bar of a row — and never as the only sign of
+edge of a header, the mark at the start of a row — and never as the only sign of
 anything: the name is still the name. It is not a block of ground,
 with one exception (the owner, 2026-12-03, because the rule at a
 header's edge was too little to tell several tiles apart): **a tile of
@@ -103,22 +103,29 @@ into one group per exact directory, in the order the listing gives:
 ```
 ── alice-laptop ──────────────────────── + session · online ──
   ▌ ~/src/muxway
-    ▦ 0: work · 2 panes · mirror layout ▸
-    [ ] * ⟳ fixing the build     alice-laptop/work/0.0   working
-    [ ]   bash                   alice-laptop/work/0.1
-    │  + pane
+      work
+      ├─ ▦ 0: main · 2 panes · mirror layout ▸
+        ▌ [ ] * ⟳ fixing the build   alice-laptop/work/0.0   working
+        ▌ [ ]   bash                 alice-laptop/work/0.1
+      │  + pane
   ▌ ~/src/app · [ ] * claude     alice-laptop/side/0.0   waiting
   ─ no directory ─
-    [ ]   bash                   alice-laptop/work/1.0
+      work
+      ├─ ▦ 1: logs · 1 pane · mirror layout ▸
+        │ [ ]   bash                 alice-laptop/work/1.0
 ```
 
 The heading is the directory, shortened (`~` for the host user's home,
 the last segments when it is long) with the whole path under the
-pointer. The session line and the window row keep their work under the group, so
-a window whose panes sit in two directories is drawn under both, with
-its own panes under each. A group of one is a row with its heading
+pointer. The session line and the window row keep their work under the
+group, a step in from its heading: the directory is the list's first
+level, and a session is what it holds. A window whose panes sit in two
+directories is drawn under both, with its own panes under each, and
+each of those rows starts with the directory's `▌` in its colour, as
+the heading does. A group of one is a row with its heading
 inline, so a listing of many directories is not a wall of headings; it
-draws no window row of its own. `+ pane` belongs to the window and not
+draws no session line and no window row of its own, and its pane is in
+a session all the same, which the address at the row's end says. `+ pane` belongs to the window and not
 to a directory, so it is drawn once, under the first group that draws
 that window's row. Panes with no directory go last, under `─ no
 directory ─`.

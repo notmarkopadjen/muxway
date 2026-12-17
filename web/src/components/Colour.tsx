@@ -36,7 +36,7 @@ export function ColourMark({
 }
 
 // The colour of a directory as a style, for a header's left edge and a
-// row's tree bar: the variable the stylesheet draws with, or nothing.
+// row's mark: the variable the stylesheet draws with, or nothing.
 export function colourStyle(name: ColourName | undefined): React.CSSProperties | undefined {
   return name ? ({ ['--mx-dir' as string]: colourVar(name) } as React.CSSProperties) : undefined;
 }
