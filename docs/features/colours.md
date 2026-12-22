@@ -1,12 +1,12 @@
-# A pane's colour, and the list by project
+# A pane's colour, and its directory on the list
 
 Several agent sessions open at once look alike: the same mark, the same
 name, the same ink. What tells them apart is the directory each runs in,
 and the listing already carries it (`cwd`). So **a pane takes a colour
-from its directory**, and **the pane list is organised by it**: one
-group per directory, inside a host, its heading in that directory's
-colour. The heading teaches the colour once; the tab, the tile header,
-the row and the parked chip carry it from there.
+from its directory**, and **its row of the pane list says that
+directory**, the path in the directory's colour. The row teaches the
+colour; the tab, the tile header and the parked chip carry it from
+there.
 
 The colour is worked out **from the path alone**. Nothing is stored for
 it, nothing is agreed in advance, and two clients that never met paint
@@ -96,49 +96,46 @@ directory until the agent is updated.
 
 ## The list
 
-Inside a host box — and only inside it, since two machines'
-`/home/alice/src/app` are not the same work — the panes are gathered
-into one group per exact directory, in the order the listing gives:
+The list is not grouped by directory (decided by the owner on
+2026-12-22; it was, from 2026-12-01). Inside a host box the rows stand
+under their session and their window, in the order the listing gives,
+and every row says its own directory:
 
 ```
-── alice-laptop ──────────────────────── + session · online ──
-  ▌ ~/src/muxway
-      work
-      ├─ ▦ 0: main · 2 panes · mirror layout ▸
-        ▌ [ ] * ⟳ fixing the build   alice-laptop/work/0.0   working
-        ▌ [ ]   bash                 alice-laptop/work/0.1
-      │  + pane
-  ▌ ~/src/app · [ ] * claude     alice-laptop/side/0.0   waiting
-  ─ no directory ─
-      work
-      ├─ ▦ 1: logs · 1 pane · mirror layout ▸
-        │ [ ]   bash                 alice-laptop/work/1.0
+── alice-laptop ───────────────────────────── + session · online ──
+  work
+  ├─ ▦ 0: main · 3 panes · mirror layout ▸
+    ▌ ~/src/muxway  [ ] * ⟳ fixing the build   alice-laptop/work/0.0   working
+    ▌ ~/src/muxway  [ ]   bash                 alice-laptop/work/0.1
+    ▌ ~/src/app     [ ] * claude               alice-laptop/work/0.2   waiting
+    │  + pane
+  ├─ ▦ 1: logs · 1 pane · mirror layout ▸
+    │               [ ]   bash                 alice-laptop/work/1.0
 ```
 
-The heading is the directory, shortened (`~` for the host user's home,
-the last segments when it is long) with the whole path under the
-pointer. The session line and the window row keep their work under the
-group, a step in from its heading: the directory is the list's first
-level, and a session is what it holds. A window whose panes sit in two
-directories is drawn under both, with its own panes under each, and
-each of those rows starts with the directory's `▌` in its colour, as
-the heading does. A group of one is a row with its heading
-inline, so a listing of many directories is not a wall of headings; it
-draws no session line and no window row of its own, and its pane is in
-a session all the same, which the address at the row's end says. `+ pane` belongs to the window and not
-to a directory, so it is drawn once, under the first group that draws
-that window's row. Panes with no directory go last, under `─ no
-directory ─`.
+A row starts with the directory's `▌` and the directory itself,
+shortened (`~` for the host user's home, the last segments when it is
+long) with the whole path under the pointer, both in the directory's
+colour. The directories of a host stand in one column, as wide as its
+longest, so the names line up; on a narrow screen the column holds the
+last segment. Two rows of one directory say the same path in the same
+colour. A window is drawn once, with all its panes and its `+ pane`,
+whatever directories they stand in. A pane with no directory keeps a
+faint `│` and an empty cell.
+
+The filter reads the directory with the name and the address: type a
+part of a path and the list is that project's panes.
 
 The strip is never grouped: it stays in the order you put it in, and
-the colour is what ties a tab back to its project there.
+the colour is what ties a tab back to its directory there.
 
 ## Pinning a colour
 
 Two directories can be made to match, or a directory's colour taken
-away, by hand. Click the `▌` on a group's heading: the twelve entries
-by name, each in its hue, *as the path says* (the pin removed) and *no
-colour*. The pin is kept by the hub, where the desk is kept — one map
+away, by hand. Click the `▌` on a row: the pick names the directory,
+and offers the twelve entries by name, each in its hue, *as the path
+says* (the pin removed) and *no colour*. The pin is the directory's, so
+every row of that directory takes it. The pin is kept by the hub, where the desk is kept — one map
 per person, as the [desk](desk.md#whose-desk) is — so it follows you
 from the browser to the phone, and another person on the hub keeps
 their own. A token minted for no one shares the hub's own map; a person

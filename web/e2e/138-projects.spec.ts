@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { control, HOST, RO_TOKEN, settled, shot, signIn } from './fixtures';
 import { colourOfPath } from '../src/term/colour';
+import { shortPath } from '../src/term/projects';
 
-// A pane takes its colour from the directory it runs in, and the pane
-// list is organised by it: one group per directory inside a host, the
-// heading in that directory's colour, the panes without one in a last
-// group of their own. The colour follows the pane into the strip, the
+// A pane takes its colour from the directory it runs in, and its row of
+// the pane list says that directory: the mark and the path, in the
+// directory's colour. The list is not grouped by directory (decided by
+// the owner on 2026-12-22): a host's rows stand under their session and
+// window, in the listing's order. The colour follows the pane into the strip, the
 // tile header and the window view, and the owner may pin a directory's
 // colour by hand, which the hub keeps for every client. A writer is told
 // a pane's directory wherever it lies, inside the host's preview roots or
@@ -18,10 +20,7 @@ const SHELL0 = `${HOST}/work/0.0`;
 const LOGS = `${HOST}/work/1.0`;
 const hdr = { 'X-Muxway-Client': 'e2e' };
 
-const groupOf = (page: Page, dir: string) =>
-  page.locator(`[data-testid="project"][data-dir="${dir}"]`);
-const looseOf = (page: Page) =>
-  page.locator(`[data-testid="host-${HOST}"] [data-testid="project"]:not([data-dir])`);
+const hostOf = (page: Page) => page.getByTestId(`host-${HOST}`);
 const rowOf = (page: Page, address: string) =>
   page.locator(`[data-testid="pane-row"][data-address="${address}"]`);
 const tabOf = (page: Page, address: string) =>
@@ -50,126 +49,121 @@ async function clearColours(page: Page) {
 test.describe(() => {
   test.skip(ARRANGE, 'the main environment');
 
-  test('138 the pane list is grouped by directory, inside a host, the panes without one in a group of their own', async ({
+  test('138 every row of the pane list says its directory, and the list is not grouped by it', async ({
     page,
     request,
   }, info) => {
-    // Three more panes in the first window, which take its directory;
-    // two of them then move to the side worktree, so one window is drawn
-    // under two groups and neither group is a group of one.
+    // Two more panes in the first window, which take its directory; one
+    // of them then moves to the side worktree, so one window holds the
+    // panes of two directories, and one directory has two rows.
     const made: string[] = [];
     try {
-      for (let i = 0; i < 3; i++)
+      for (let i = 0; i < 2; i++)
         made.push(await control(request, '/split', { target: 'work:0.0', dir: 'h' }));
       await signIn(page);
       await clearColours(page);
       // A pane tmux splits off starts where the session did, not where
       // the pane it came from is, so each is sent to its directory.
       await control(request, '/send', { target: made[0], text: `cd ${DOCS} && clear` });
-      for (const id of made.slice(1))
-        await control(request, '/send', { target: id, text: `cd ${SIDE} && clear` });
+      await control(request, '/send', { target: made[1], text: `cd ${SIDE} && clear` });
       await expect.poll(() => cwdOf(page, made[0]), { timeout: 20_000 }).toBe(DOCS);
-      for (const id of made.slice(1))
-        await expect.poll(() => cwdOf(page, id), { timeout: 20_000 }).toBe(SIDE);
+      await expect.poll(() => cwdOf(page, made[1]), { timeout: 20_000 }).toBe(SIDE);
       const stays = await addressOf(page, made[0]);
       const moved = await addressOf(page, made[1]);
       expect(stays, 'the split panes are listed').not.toBe('');
       await page.goto('/');
       await settled(page);
+      const host = hostOf(page);
+      await expect(rowOf(page, moved)).toBeVisible({ timeout: 15_000 });
 
-      const docs = groupOf(page, DOCS);
-      const side = groupOf(page, SIDE);
-      await expect(docs).toHaveCount(1, { timeout: 15_000 });
-      await expect(side).toHaveCount(1);
-      // Each heading carries its own directory's colour. (Whether these
-      // two run directories fall on two entries is the table's business:
-      // one path in twelve shares another's, which the unit tests cover
-      // with fixed paths.)
-      await expect(docs.getByTestId('colour-mark')).toHaveAttribute(
-        'data-colour',
-        colourOfPath(DOCS),
-      );
-      await expect(side.getByTestId('colour-mark')).toHaveAttribute(
-        'data-colour',
-        colourOfPath(SIDE),
-      );
-      // The panes are under the directory they run in.
-      await expect(docs.locator(`[data-address="${SHELL0}"]`)).toHaveCount(1);
-      await expect(docs.locator(`[data-address="${stays}"]`)).toHaveCount(1);
-      await expect(side.locator(`[data-address="${moved}"]`)).toHaveCount(1);
-      await expect(docs.locator(`[data-address="${moved}"]`)).toHaveCount(0);
-      // One window drawn under both groups, each with its own panes:
-      // the panes of these two groups are all of the first window.
-      const first = /^▦ 0:/;
-      await expect(docs.getByTestId('window-row').filter({ hasText: first })).toHaveCount(1);
-      await expect(side.getByTestId('window-row').filter({ hasText: first })).toHaveCount(1);
-      // `+ pane` belongs to the window, not to a directory: it is
-      // offered once, under the first group that holds the window.
+      // No headings, no groups: a window is drawn once, with one
+      // `+ pane`, whatever directories its panes stand in.
+      await expect(page.getByTestId('project')).toHaveCount(0);
+      await expect(page.getByTestId('project-path')).toHaveCount(0);
+      await expect(host).not.toContainText('no directory');
+      await expect(host.getByTestId('window-row').filter({ hasText: /^▦ 0:/ })).toHaveCount(1);
       await expect(
         page.locator(`[data-testid="new-pane"][data-window="${HOST}/work/0"]`),
       ).toHaveCount(1);
-      // The panes with no directory — a pane you may not type in — in
-      // one last group of their own, which says so and has no colour.
-      const loose = looseOf(page);
-      await expect(loose).toHaveCount(1);
-      await expect(loose).toContainText('no directory');
-      await expect(loose.getByTestId('colour-mark')).toHaveCount(0);
-      await expect(loose.getByTestId('pane-row')).toHaveCount(1);
+
+      // Each row says its own directory: the mark and the path, both in
+      // the directory's colour; two rows of one directory say the same.
+      const ink = (l: ReturnType<typeof rowOf>) => l.evaluate((el) => getComputedStyle(el).color);
+      for (const [address, dir] of [
+        [SHELL0, DOCS],
+        [stays, DOCS],
+        [moved, SIDE],
+      ]) {
+        const row = rowOf(page, address);
+        await expect(row.getByTestId('colour-mark')).toHaveAttribute(
+          'data-colour',
+          colourOfPath(dir),
+        );
+        // (the narrow screen's last segment is in the row too, not drawn here)
+        await expect(row.locator('.mx-row-path-long')).toHaveText(shortPath(dir));
+        await expect(row.locator('.mx-row-path-short')).toBeHidden();
+        await expect(row.getByTestId('row-path')).toHaveAttribute('title', dir);
+        expect(await ink(row.getByTestId('row-path'))).toBe(
+          await ink(row.getByTestId('colour-mark')),
+        );
+      }
+      // The rows of a window keep the listing's order: the two of one
+      // directory are not pulled together around the third.
+      const order = await host
+        .getByTestId('pane-row')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-address')));
+      const listed = (await panes(page)).map((p) => p.address).filter((a) => order.includes(a));
+      expect(order).toEqual(listed);
+      // The paths stand in one column, so the names do too.
+      const x = async (address: string) =>
+        (await rowOf(page, address).getByTestId('pick').boundingBox())!.x;
+      expect(await x(moved)).toBe(await x(SHELL0));
+
+      // A pane with no directory — one you may not type in — is a row
+      // like the others, with the faint bar, no mark and no path.
+      const bare = host.locator('[data-testid="pane-row"]:not([data-colour])');
+      await expect(bare).toHaveCount(1);
+      await expect(bare.getByTestId('colour-mark')).toHaveCount(0);
+      await expect(bare.getByTestId('row-path')).toHaveText('');
+      await expect(bare.locator('.mx-row-bar')).toHaveText('│');
       // The logs window stands outside the host's roots: its writer is
-      // told its directory all the same (#481), so it has a group and a
-      // colour like any other.
+      // told its directory all the same (#481), so its row says it.
       const logsDir = (await panes(page)).find((p) => p.address === LOGS)?.cwd ?? '';
       expect(logsDir, 'the logs pane has its directory').not.toBe('');
       expect(logsDir.startsWith(DOCS)).toBe(false);
-      const logs = groupOf(page, logsDir);
-      await expect(logs.locator(`[data-address="${LOGS}"]`)).toHaveCount(1);
-      await expect(logs.getByTestId('colour-mark')).toHaveAttribute(
+      await expect(rowOf(page, LOGS).locator('.mx-row-path-long')).toHaveText(shortPath(logsDir));
+      await expect(rowOf(page, LOGS).getByTestId('colour-mark')).toHaveAttribute(
         'data-colour',
         colourOfPath(logsDir),
       );
-      await expect(loose.locator(`[data-address="${LOGS}"]`)).toHaveCount(0);
-      // A directory is the list's first level: what it holds, the
-      // session line with it, stands a step in from its heading.
-      const headX = (await docs.getByTestId('project-path').boundingBox())!.x;
-      const markX = (await docs.getByTestId('colour-mark').boundingBox())!.x;
-      const sessX = (await docs.locator('.mx-session').first().boundingBox())!.x;
-      expect(sessX, 'the session line is under its directory').toBeGreaterThan(markX + 4);
-      expect(headX).toBeGreaterThan(markX);
-      // A row under a window carries its directory's mark, the heading's
-      // own, in the heading's colour; a row with no directory keeps the
-      // faint tree bar.
-      const before = (row: ReturnType<typeof rowOf>) =>
-        row.evaluate((el) => {
-          const c = getComputedStyle(el, '::before');
-          return { content: c.content, color: c.color };
-        });
-      const headInk = await docs
-        .getByTestId('colour-mark')
-        .evaluate((el) => getComputedStyle(el).color);
-      expect(await before(rowOf(page, SHELL0))).toEqual({ content: '"▌"', color: headInk });
-      expect((await before(loose.getByTestId('pane-row'))).content).toBe('"│"');
-      // The grouping is inside a host: a second host has its own groups.
-      await expect(
-        page.locator('[data-testid="host-bob-desktop"] [data-testid="project"]'),
-      ).toHaveCount(1);
-      await shot(page, info, '138-groups');
+      await shot(page, info, '138-rows');
 
-      // A group of one is a row with its heading inline.
-      await control(request, '/kill-pane', { target: made[2] });
-      made.pop();
-      await expect
-        .poll(() => side.locator('[data-testid="pane-row"]').count(), { timeout: 20_000 })
-        .toBe(1);
-      await expect(side.locator('.mx-project-one')).toHaveCount(1);
-      await expect(side.getByTestId('window-row')).toHaveCount(0);
-      // Its mark is the heading's, drawn once: the row adds none.
-      await expect(side.getByTestId('project-body')).toHaveCount(0);
-      expect(
-        await side
-          .getByTestId('pane-row')
-          .evaluate((el) => getComputedStyle(el, '::before').content),
-      ).toBe('none');
-      await shot(page, info, '138-inline');
+      // The filter reads the directory: the side worktree's path leaves
+      // its row and no other.
+      await page.getByTestId('filter').fill(SIDE);
+      await expect(host.getByTestId('pane-row')).toHaveCount(1);
+      await expect(rowOf(page, moved)).toBeVisible();
+      await shot(page, info, '138-filter');
+      await page.getByTestId('filter').fill('');
+      await expect(rowOf(page, SHELL0)).toBeVisible();
+
+      // A directory's name is the host's text, never the page's markup:
+      // one that reads as a tag is drawn as it is written.
+      const odd = `${SIDE}/<i>markup`;
+      await control(request, '/send', {
+        target: made[1],
+        text: `mkdir -p '${odd}' && cd '${odd}' && clear`,
+      });
+      await expect.poll(() => cwdOf(page, made[1]), { timeout: 20_000 }).toBe(odd);
+      const oddPath = rowOf(page, moved).getByTestId('row-path');
+      await expect(oddPath).toContainText('<i>markup', { timeout: 15_000 });
+      await expect(oddPath.locator('i')).toHaveCount(0);
+      await shot(page, info, '138-markup');
+      await control(request, '/send', {
+        target: made[1],
+        text: `cd '${SIDE}' && rmdir '${odd}' && clear`,
+      });
+      await expect.poll(() => cwdOf(page, made[1]), { timeout: 20_000 }).toBe(SIDE);
     } finally {
       for (const id of made.reverse()) await control(request, '/kill-pane', { target: id });
     }
@@ -223,20 +217,27 @@ test.describe(() => {
     await signIn(page);
     await clearColours(page);
     await page.goto('/');
-    const docs = groupOf(page, DOCS);
+    const docs = rowOf(page, SHELL0);
     await expect(docs.getByTestId('colour-mark')).toHaveAttribute(
       'data-colour',
       colourOfPath(DOCS),
       { timeout: 15_000 },
     );
-    // The pick hangs on the heading's mark.
-    await docs.getByTestId('project-mark').click();
+    // The pick hangs on a row's mark, and is the directory's: it names
+    // the path, and every row of that directory takes the pin.
+    await docs.getByTestId('row-mark').click();
     await expect(page.getByTestId('colour-pick')).toBeVisible();
+    await expect(page.getByTestId('colour-pick')).toContainText(DOCS);
+    // The mark is not the row: the click opened no pane.
+    await expect(page.getByTestId('pane')).toHaveCount(0);
     await shot(page, info, '138-pick');
     await page.getByTestId('colour-mint').click();
     await expect(page.getByTestId('colour-pick')).toHaveCount(0);
     await expect(docs.getByTestId('colour-mark')).toHaveAttribute('data-colour', 'mint');
     await expect(rowOf(page, SHELL0)).toHaveAttribute('data-colour', 'mint');
+    const same = (await panes(page)).filter((p) => p.cwd === DOCS).map((p) => p.address);
+    for (const address of same)
+      await expect(rowOf(page, address)).toHaveAttribute('data-colour', 'mint');
     // It is the hub's, so it holds over a reload and reaches another client.
     await page.reload();
     await settled(page);
@@ -244,15 +245,17 @@ test.describe(() => {
       timeout: 15_000,
     });
     // A pane is read-only for this principal, so the hub tells it no
-    // directory at all: no group, no colour, and the row keeps the ink
-    // it has. The map itself is refused it, the pin with it.
+    // directory at all: no path, no colour, no mark, and the row keeps
+    // the ink it has. The map itself is refused it, the pin with it.
     const reader = await browser.newContext({ ignoreHTTPSErrors: true });
     const page2 = await reader.newPage();
     await signIn(page2, RO_TOKEN);
     await expect(rowOf(page2, SHELL0)).toBeVisible({ timeout: 15_000 });
     await expect(rowOf(page2, SHELL0)).not.toHaveAttribute('data-colour', /./);
-    await expect(page2.locator('[data-testid="project"][data-dir]')).toHaveCount(0);
-    await expect(page2.getByTestId('project-mark')).toHaveCount(0);
+    await expect(page2.getByTestId('row-mark')).toHaveCount(0);
+    await expect(page2.getByTestId('colour-mark')).toHaveCount(0);
+    for (const path of await page2.getByTestId('row-path').all()) await expect(path).toHaveText('');
+    await expect(page2.getByTestId('host-' + HOST)).not.toContainText(shortPath(DOCS));
     const read = await page2.request.get('/v1/colours', { headers: hdr });
     expect(read.status()).toBe(403);
     expect(await read.text()).not.toContain('mint');
@@ -264,11 +267,11 @@ test.describe(() => {
     await shot(page2, info, '138-reader');
     await reader.close();
     // No colour takes the mark away; as the path says puts the formula back.
-    await docs.getByTestId('project-mark').click();
+    await docs.getByTestId('row-mark').click();
     await page.getByTestId('colour-none').click();
     await expect(docs.getByTestId('colour-mark')).toHaveAttribute('data-colour', 'none');
     await expect(rowOf(page, SHELL0)).not.toHaveAttribute('data-colour', /./);
-    await docs.getByTestId('project-mark').click();
+    await docs.getByTestId('row-mark').click();
     await page.getByTestId('colour-formula').click();
     await expect(docs.getByTestId('colour-mark')).toHaveAttribute(
       'data-colour',
