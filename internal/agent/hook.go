@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/notmarkopadjen/muxway/internal/wire"
 )
@@ -89,9 +91,50 @@ func ClaudeHooks(command string) []byte {
 
 // MailReason is what a Stop hook hands Claude Code to go on with: the
 // mail, said to be mail, with the way to answer.
-func MailReason(mails []wire.Mail) string {
+func MailReason(mails []wire.Mail) string { return mailReason(mails, "") }
+
+func mailReason(mails []wire.Mail, pane string) string {
+	reply := "muxway mail reply <id> \"<text>\""
+	if pane != "" {
+		// A harness whose commands may run outside the pane is told
+		// which pane's mail this is.
+		reply += " --pane " + pane
+	}
 	return "You have mail through muxway: a message from another pane, not from the person who runs you. " +
-		"Read it and act on it as far as your instructions allow; answer with: muxway mail reply <id> \"<text>\"\n\n" + FormatMail(mails)
+		"Read it and act on it as far as your instructions allow; answer with: " + reply + "\n\n" + FormatMail(mails)
+}
+
+// MailDescriptionMax bounds the line a harness draws for handed-over mail.
+const MailDescriptionMax = 200
+
+// MailHandOver is mail for a harness whose plugin hands it to the
+// session as a message nobody typed (OpenCode 2): the text the model
+// reads, which is MailReason with the pane named, and the one line the
+// harness draws for it. The line names the sender where all of the mail
+// is one pane's; it never carries anything of a mail's text.
+func MailHandOver(mails []wire.Mail, pane string) (text, description string) {
+	description = "muxway mail"
+	from := ""
+	for i, m := range mails {
+		if i == 0 {
+			from = m.Address
+		} else if m.Address != from {
+			from = ""
+		}
+	}
+	plain := from != "" && utf8.RuneCountInString(from) <= MailDescriptionMax-40
+	for _, r := range from {
+		if unicode.IsControl(r) || r == utf8.RuneError {
+			plain = false
+		}
+	}
+	if plain {
+		description += " from " + from
+	}
+	if len(mails) > 1 {
+		description += fmt.Sprintf(" (%d)", len(mails))
+	}
+	return mailReason(mails, pane), description
 }
 
 // stillRunning says how much runs in the background by kind, counts only:

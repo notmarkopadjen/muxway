@@ -178,10 +178,17 @@ func (a *Agent) serveMail(ctx context.Context, c net.Conn, req NotifyRequest) {
 		mail, code = a.peekMail(ctx, req.Pane)
 	case "take":
 		how := req.How
-		if how == "" {
+		switch how {
+		case "":
 			how = "pull"
+		case "pull", HowStopHook, HowTurnEnd, HowPrompt:
+		default:
+			// a waiting take is a wait; a word nobody knows is no way
+			code = wire.ErrBadInput
 		}
-		mail, code = a.takeMail(ctx, req.Pane, how, false)
+		if code == "" {
+			mail, code = a.takeMail(ctx, req.Pane, how, false)
+		}
 	case "wait":
 		if req.Timeout < 0 || time.Duration(req.Timeout)*time.Second > MaxAskWait {
 			code = wire.ErrBadInput
@@ -194,7 +201,7 @@ func (a *Agent) serveMail(ctx context.Context, c net.Conn, req NotifyRequest) {
 			io.Copy(io.Discard, c)
 			cancel()
 		}()
-		mail, code = a.waitMail(wctx, req.Pane, time.Duration(req.Timeout)*time.Second)
+		mail, code = a.waitMail(wctx, req.Pane, req.How, time.Duration(req.Timeout)*time.Second)
 		cancel()
 		c.SetDeadline(time.Now().Add(10 * time.Second))
 	case "reply":
