@@ -3,7 +3,7 @@ import { pinColour, usePins } from '../api/colours';
 import { COLOURS, colourOf, colourVar, normalise, type ColourName, type Pin } from '../term/colour';
 
 // The directory's mark: a block of its colour, before a tab's name, a
-// parked chip's and a group heading's. It is never the only sign of
+// parked chip's and a row's directory. It is never the only sign of
 // anything — the name is still the name — and a pane without a
 // directory draws nothing at all.
 export function ColourMark({
@@ -13,7 +13,7 @@ export function ColourMark({
 }: {
   cwd?: string;
   title?: string;
-  // On a group's heading the mark is also what the pick hangs on, so it
+  // On a row of the list the mark is also what the pick hangs on, so it
   // is drawn dim where there is no colour; everywhere else it is drawn
   // only when there is one.
   fallback?: boolean;
@@ -41,7 +41,7 @@ export function colourStyle(name: ColourName | undefined): React.CSSProperties |
   return name ? ({ ['--mx-dir' as string]: colourVar(name) } as React.CSSProperties) : undefined;
 }
 
-// The pick, under a group's heading: the twelve entries by name, each in
+// The pick, under a row of the list, for that row's directory: the twelve entries by name, each in
 // its hue, *as the path says* (the pin taken away) and *no colour*. The
 // whole map goes to the hub with the revision it was read at.
 export function ColourPick({ dir, onClose }: { dir: string; onClose: () => void }) {

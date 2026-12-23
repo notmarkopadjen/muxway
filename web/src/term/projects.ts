@@ -1,40 +1,27 @@
 import type { Pane } from '../api/types';
 import { normalise } from './colour';
 
-// A project is a directory: the panes of a host that run in the same
-// `cwd`, in the order the listing gives. The grouping never crosses a
-// host (decided by the owner on 2026-12-01: two machines'
-// `/home/alice/src/app` are not the same work), which is why this takes
-// one host's panes and nothing more. Panes with no directory — one you
-// may not type in, or a host with no preview roots — go in one last
-// group that has no heading and keeps the ink it has.
+// A pane's directory on its row of the list: how the path is shortened,
+// and how wide the column is that holds it. The list is not grouped by
+// directory (decided by the owner on 2026-12-22): every row says its own.
 
-export interface Project {
-  // The directory, normalised; undefined for the last group.
-  dir?: string;
-  panes: Pane[];
-}
+// The widest a directory column gets, in characters; a longer path is
+// cut with an ellipsis and read whole under the pointer.
+const WIDEST = 36;
+const WIDEST_SHORT = 14;
 
-export function projectsOf(panes: Pane[]): Project[] {
-  const out: Project[] = [];
-  const byDir = new Map<string, Project>();
-  const loose: Project = { panes: [] };
+// The width of a host's directory column: its longest path as a row
+// draws it, and as a narrow screen draws it (the last segment). Nothing
+// where no pane has a directory, so a reader's list has no empty column.
+export function pathColumn(panes: Pane[]): { long: number; short: number } {
+  let long = 0;
+  let short = 0;
   for (const p of panes) {
-    if (!p.cwd) {
-      loose.panes.push(p);
-      continue;
-    }
-    const dir = normalise(p.cwd);
-    let g = byDir.get(dir);
-    if (!g) {
-      g = { dir, panes: [] };
-      byDir.set(dir, g);
-      out.push(g);
-    }
-    g.panes.push(p);
+    if (!p.cwd) continue;
+    long = Math.max(long, [...shortPath(p.cwd)].length);
+    short = Math.max(short, [...shortPath(p.cwd, 1)].length);
   }
-  if (loose.panes.length) out.push(loose);
-  return out;
+  return { long: Math.min(long, WIDEST), short: Math.min(short, WIDEST_SHORT) };
 }
 
 // The host user's home, as far as a path says: the hub tells a client no
@@ -47,7 +34,7 @@ export function homeOf(path: string): string | undefined {
   return m ? m[1] : undefined;
 }
 
-// How a directory reads as a heading: `~` for the home directory, the
+// How a directory reads on a row: `~` for the home directory, the
 // last segments when it is long. The whole path goes in the title.
 export function shortPath(path: string, segments = 3): string {
   let p = normalise(path);
