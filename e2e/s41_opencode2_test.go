@@ -38,9 +38,27 @@ let route = { type: "home" };
 let listener = () => {};
 let refuse = false;
 const content = (m) => ({ id: m.id, role: m.role, content: [{ type: "text", text: m.text }] });
+const sent = [];
+const turns = [];
+let turned = () => {};
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const server = {
   rpc: { register: async (_def, impl) => Object.assign(rpc, impl) },
-  session: { hook: async (name, fn) => { hooks[name] = fn; } },
+  session: {
+    hook: async (name, fn) => {
+      if (process.env.OC2_NO_HOOK === name) throw new Error("unknown hook " + name);
+      hooks[name] = fn;
+    },
+    synthetic: async (input) => { sent.push(input); return { id: "msg_synthetic", type: "synthetic" }; },
+  },
+  event: {
+    subscribe: async function* () {
+      for (;;) {
+        while (turns.length) yield turns.shift();
+        await new Promise((done) => { turned = done; });
+      }
+    },
+  },
 };
 const tui = {
   ui: { router: { current: () => route } },
@@ -53,6 +71,11 @@ const tui = {
       here: async (input) => {
         if (refuse) throw new Error("not yet");
         calls.push(input);
+        return {};
+      },
+      away: async (input) => {
+        if (refuse) throw new Error("not yet");
+        calls.push({ ...input, away: true });
         return {};
       },
     }),
@@ -80,7 +103,33 @@ const ops = {
       messages: event.messages.map((m) => m.content.map((c) => c.text)),
     };
   },
-  state: async () => ({ panes: state().panes.size, noted: state().noted.size, hinted: state().hinted.size }),
+  state: async () => ({ panes: state().panes.size, noted: state().noted.size, hinted: state().hinted.size,
+    shown: state().shown.size, waiters: state().waiters.size, quiet: state().quiet.size }),
+  away: async (s) => { await rpc.away(s.input); return {}; },
+  // A model step: what the step hook put before it.
+  step: async (s) => {
+    const event = { sessionID: s.sessionID, first: s.first !== false, messages: [] };
+    if (hooks["experimental.step"]) await hooks["experimental.step"](event);
+    return { step: event.messages };
+  },
+  // The end of a turn: the idle hook, and what it sent meanwhile.
+  idle: async (s) => {
+    const before = sent.length;
+    const began = Date.now();
+    if (hooks["experimental.idle"]) await hooks["experimental.idle"]({ sessionID: s.sessionID, background: [] });
+    return { ms: Date.now() - began, sent: sent.slice(before) };
+  },
+  turn: async (s) => { turns.push({ type: s.type, data: { sessionID: s.sessionID } }); turned(); await sleep(20); return {}; },
+  // Everything sent as a message nobody typed, once there are n of them or ms are over.
+  sent: async (s) => {
+    for (let waited = 0; sent.length < (s.n ?? 0) && waited < (s.ms ?? 0); waited += 25) await sleep(25);
+    return { sent };
+  },
+  waiters: async (s) => {
+    for (let waited = 0; state().waiters.size !== s.n && waited < (s.ms ?? 5000); waited += 25) await sleep(25);
+    return { waiters: state().waiters.size, quiet: state().quiet.size };
+  },
+  age: async (s) => { for (const v of state().shown.values()) v.at -= s.ms; return {}; },
   show: async (s) => { route = s.sessionID ? { type: "session", sessionID: s.sessionID } : { type: "home" }; return {}; },
   child: async (s) => { roots.set(s.id, s.root); return {}; },
   refuse: async (s) => { refuse = s.on; return {}; },
@@ -160,11 +209,25 @@ type oc2Result struct {
 	Panes    int        `json:"panes"`
 	Noted    int        `json:"noted"`
 	Hinted   int        `json:"hinted"`
+	Shown    int        `json:"shown"`
+	Waiters  int        `json:"waiters"`
+	Quiet    int        `json:"quiet"`
+	Step     []oc2Mail  `json:"step"`
+	Sent     []oc2Mail  `json:"sent"`
 	Calls    []struct {
 		SessionID string `json:"sessionID"`
 		Pane      string `json:"pane"`
 		Machine   string `json:"machine"`
+		Away      bool   `json:"away"`
 	} `json:"calls"`
+}
+
+// oc2Mail is a message nobody typed, as the server part hands it to
+// OpenCode: to a session's inbox, or before a step.
+type oc2Mail struct {
+	SessionID   string `json:"sessionID"`
+	Text        string `json:"text"`
+	Description string `json:"description"`
 }
 
 func (p *oc2Part) do(step map[string]any) oc2Result {

@@ -15,7 +15,10 @@ import (
 // from the events of the session its terminal shows, and tells the
 // server part which pane that session is in; the server part asks for a
 // brief answer's sentence, for that pane, and adds it to the request to
-// the model, never to the prompt.
+// the model, never to the prompt. The server part also hands the pane's
+// mail to its session, as a message nobody typed: at the end of a turn,
+// with the owner's next prompt, and, where the agent's owner turned that
+// on, when a mail arrives while the session is idle.
 
 // OpenCode2Parts are the parts of the plugin, in the order they are
 // printed; the first is the default.
@@ -65,13 +68,22 @@ const Here = Rpc.define({
       },
       output: { type: "object", additionalProperties: false },
     },
+    away: {
+      input: {
+        type: "object",
+        properties: { pane: text, machine: text },
+        required: ["pane", "machine"],
+        additionalProperties: false,
+      },
+      output: { type: "object", additionalProperties: false },
+    },
   },
   events: {},
 });
 `
 
-const opencode2Server = `// muxway: a brief answer's hint for OpenCode 2. This part runs in
-// OpenCode's server. Printed by "muxway hooks opencode2" for
+const opencode2Server = `// muxway: a brief answer's hint and the pane's mail for OpenCode 2. This
+// part runs in OpenCode's server. Printed by "muxway hooks opencode2" for
 // ~/.config/opencode/plugins/muxway/index.ts; the part beside it, tui.ts
 // ("muxway hooks opencode2 --part tui"), says which pane a session is in.
 ` + opencode2Shared + `
@@ -80,7 +92,11 @@ const NOTED = 64; // prompts waiting for their first model request
 const PROMPT_MAX = 64 << 10; // a longer prompt has no hint to get
 const HINT_MAX = 512;
 const WAIT = 500; // ms a first prompt waits for its terminal to say where it is
-const ASK = 2000; // ms muxway notify has
+const ASK = 2000; // ms muxway notify has, and muxway mail at a hook
+const FRESH = 90_000; // ms a terminal's word on what it shows holds; it says it every 30 s
+const MAIL_OUT = 2 << 20; // bytes muxway mail may print: 50 mails of 4000 characters, escaped
+const LINE_MAX = 200; // characters of the line OpenCode draws for a mail
+const AGAIN = 30_000; // ms before a waiter that failed is started again
 
 // One state for the server, however many times the plugin is loaded in
 // it (once per location). In memory only.
@@ -88,6 +104,14 @@ const state = (globalThis[Symbol.for("muxway.opencode2")] ??= {
   panes: new Map(), // session -> pane
   noted: new Map(), // message -> the prompt's text, until it is asked about
   hinted: new Map(), // session -> { id: message, hint }
+  shown: new Map(), // pane -> { sessionID, at }: what its terminal shows, and when it said so
+  prompted: new Set(), // sessions whose owner prompted since their last step
+  rest: new Set(), // sessions whose last turn succeeded: a mail may start the next
+  waiters: new Map(), // pane -> the muxway mail that waits for it
+  quiet: new Set(), // panes the agent starts no turn for, until a prompt
+  ctxs: new Map(), // session -> the plugin context its hooks ran in
+  nowhere: new Map(), // session -> when its prompt last waited in vain for a pane
+  stepped: false, // this OpenCode runs the step hook, so a prompt is told to the agent
 });
 const keep = (map, key, value, most) => {
   map.delete(key);
@@ -133,6 +157,113 @@ const ask = (pane, prompt) =>
     }
   });
 
+// Mail. muxway mail --hook prints the pane's unread mail as one line of
+// JSON, the text for the model and the line OpenCode draws for it, and
+// marks it read; this part writes no word of either and hands them to
+// the session as a message nobody typed. Nothing is typed into a pane
+// and no prompt is edited.
+const letter = (out) => {
+  try {
+    const v = JSON.parse(out);
+    if (v && typeof v === "object" && !Array.isArray(v) &&
+        typeof v.text === "string" && v.text && typeof v.description === "string" && v.description &&
+        v.description.length <= LINE_MAX && !/[\u0000-\u001f\u007f-\u009f]/.test(v.description))
+      return { text: v.text, description: v.description };
+  } catch {
+    // no JSON is no mail
+  }
+  return null;
+};
+// One muxway mail --hook: its exit code and the mail it printed. With ms
+// it is ended after that long; without, it waits (wake) and its stdin
+// stays open for as long as this server lives, so it ends with it.
+const mail = (pane, moment, ms, started) =>
+  new Promise((resolve) => {
+    let out = "";
+    let over = false;
+    let timer;
+    const end = (code) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      resolve({ code, mail: code === 0 && out.length <= MAIL_OUT ? letter(out) : null });
+    };
+    try {
+      const args = ["mail", "--dir", DIR, "--pane", pane, "--hook", moment];
+      if (!ms) args.push("--timeout", "1h");
+      const child = spawn(MUXWAY, args, { stdio: [ms ? "ignore" : "pipe", "pipe", "ignore"] });
+      if (ms)
+        timer = setTimeout(() => {
+          child.kill("SIGKILL");
+          end(-1);
+        }, ms);
+      else child.stdin.on("error", () => {});
+      child.on("error", () => end(-1));
+      child.on("close", (code) => end(code ?? -1));
+      child.stdout.on("data", (chunk) => {
+        if (out.length <= MAIL_OUT) out += chunk;
+      });
+      if (started) started(child);
+    } catch {
+      end(-1);
+    }
+  });
+const fresh = (pane) => {
+  const s = state.shown.get(pane);
+  return s && Date.now() - s.at < FRESH ? s.sessionID : "";
+};
+const panesOf = (sessionID) => [...state.shown.keys()].filter((pane) => fresh(pane) === sessionID);
+const hand = (ctx, sessionID, got) =>
+  (state.ctxs.get(sessionID) ?? ctx).session.synthetic({ sessionID, text: got.text, description: got.description });
+// A mail may start a turn in the session a pane shows only after a turn
+// that succeeded there, while the pane's terminal still says it shows
+// it, and not where the agent said no since the last prompt.
+const may = (pane, sessionID) =>
+  state.stepped && fresh(pane) === sessionID && state.rest.has(sessionID) && !state.quiet.has(pane);
+const stop = (pane) => {
+  const w = state.waiters.get(pane);
+  if (!w) return;
+  state.waiters.delete(pane);
+  w.stopped = true;
+  try {
+    // Its stdin closes first: a muxway behind a wrapper of the owner's
+    // is not this child, and ends when the pipe it inherited does.
+    w.child?.stdin?.destroy();
+    w.child?.kill("SIGKILL");
+  } catch {
+    // gone already
+  }
+};
+const stopAll = (sessionID) => {
+  for (const [pane, w] of state.waiters) if (w.sessionID === sessionID) stop(pane);
+};
+const wait = (ctx, pane, sessionID) => {
+  if (state.waiters.has(pane) || !may(pane, sessionID)) return;
+  const w = { sessionID, child: null, stopped: false };
+  state.waiters.set(pane, w);
+  mail(pane, "wake", 0, (child) => (w.child = child)).then(async (got) => {
+    if (state.waiters.get(pane) === w) state.waiters.delete(pane);
+    if (got.mail) {
+      // Taken is taken: a mail printed in the instant the waiter was
+      // stopped still goes to the session, whose inbox takes it in any
+      // state and never lets it answer a prompt.
+      try {
+        await hand(ctx, fresh(pane) || sessionID, got.mail);
+      } catch {
+        // a session that is gone has no reader
+      }
+      return;
+    }
+    if (w.stopped) return;
+    if (got.code === 4) state.quiet.add(pane); // no wake here, or the budget is spent
+    else if (got.code === 2) wait(ctx, pane, sessionID); // an hour with no mail
+    else setTimeout(() => wait(ctx, pane, sessionID), AGAIN).unref?.();
+  });
+};
+process.once("exit", () => {
+  for (const pane of [...state.waiters.keys()]) stop(pane);
+});
+
 export default {
   id: "muxway",
   async setup(ctx) {
@@ -141,14 +272,100 @@ export default {
       here: async (input) => {
         const { sessionID, pane, machine } = input ?? {};
         if (typeof sessionID === "string" && SESSION.test(sessionID) &&
-            typeof pane === "string" && PANE.test(pane) && machine === hostname())
+            typeof pane === "string" && PANE.test(pane) && machine === hostname()) {
           keep(state.panes, sessionID, pane, PANES);
+          if (state.shown.get(pane)?.sessionID !== sessionID) stop(pane);
+          keep(state.shown, pane, { sessionID, at: Date.now() }, PANES);
+          wait(ctx, pane, sessionID);
+        }
+        return {};
+      },
+      away: async (input) => {
+        const { pane, machine } = input ?? {};
+        if (typeof pane === "string" && PANE.test(pane) && machine === hostname()) {
+          stop(pane);
+          state.shown.delete(pane);
+        }
         return {};
       },
     });
+    // The pane's mail: two hooks and a waiter, on an OpenCode that has
+    // both hooks (2.6). On one that has not, nothing is handed over,
+    // since without the step hook the agent would never hear that its
+    // owner prompted, and this part does what it did.
+    try {
+      // A turn ends: unread mail goes on in the same execution.
+      await ctx.session.hook("experimental.idle", async (event) => {
+        try {
+          const id = event?.sessionID;
+          if (!state.stepped || typeof id !== "string" || !SESSION.test(id)) return;
+          keep(state.ctxs, id, ctx, PANES);
+          for (const pane of panesOf(id)) {
+            const got = await mail(pane, "end", ASK);
+            if (got.mail) await hand(ctx, id, got.mail);
+          }
+        } catch {
+          // a turn is never held up by mail
+        }
+      });
+      // The owner's next prompt carries the unread mail, beside it; and
+      // the agent hears that its owner was here.
+      await ctx.session.hook("experimental.step", async (event) => {
+        try {
+          state.stepped = true;
+          const id = event?.sessionID;
+          if (typeof id !== "string" || !SESSION.test(id) || !state.prompted.delete(id)) return;
+          keep(state.ctxs, id, ctx, PANES);
+          for (let waited = 0; !panesOf(id).length && waited < WAIT; waited += 50) await sleep(50);
+          // A session no pane shows waited for one here: not again for its hint.
+          if (!panesOf(id).length) keep(state.nowhere, id, Date.now(), PANES);
+          for (const pane of panesOf(id)) {
+            state.quiet.delete(pane);
+            const got = await mail(pane, "prompt", ASK);
+            if (got.mail && Array.isArray(event.messages)) event.messages.push(got.mail);
+          }
+        } catch {
+          // a prompt is never held up by mail
+        }
+      });
+      // A turn that succeeded leaves a session a mail may wake; one that
+      // was interrupted or failed does not, until its owner prompts.
+      const turns = ["session.execution.started", "session.execution.succeeded",
+        "session.execution.interrupted", "session.execution.failed"];
+      void (async () => {
+        try {
+          for await (const event of ctx.event.subscribe({ types: turns })) {
+            const id = event?.data?.sessionID;
+            if (typeof id !== "string" || !SESSION.test(id)) continue;
+            if (event.type === "session.execution.succeeded") {
+              state.rest.delete(id);
+              state.rest.add(id);
+              while (state.rest.size > PANES) state.rest.delete(state.rest.values().next().value);
+              for (const pane of panesOf(id)) wait(ctx, pane, id);
+            } else if (turns.includes(event.type)) {
+              state.rest.delete(id);
+              stopAll(id);
+            }
+          }
+        } catch {
+          // no events, no waiter
+        }
+      })();
+      // A terminal that fell silent shows nothing any more.
+      setInterval(() => {
+        for (const [pane, w] of state.waiters) if (!may(pane, w.sessionID)) stop(pane);
+      }, 5000).unref?.();
+    } catch {
+      // an OpenCode before these hooks
+    }
     // The prompt is noted and never edited: what the person wrote stays
     // what the person wrote.
     await ctx.session.hook("prompt", (event) => {
+      if (typeof event?.sessionID === "string" && SESSION.test(event.sessionID)) {
+        state.prompted.delete(event.sessionID);
+        state.prompted.add(event.sessionID);
+        while (state.prompted.size > PANES) state.prompted.delete(state.prompted.values().next().value);
+      }
       const prompt = event?.prompt?.text;
       if (typeof event?.messageID !== "string" || typeof prompt !== "string") return;
       if (!prompt.trim() || prompt.length > PROMPT_MAX) return;
@@ -166,7 +383,8 @@ export default {
         if (prompt !== undefined) {
           state.noted.delete(last.id);
           let pane = state.panes.get(event.sessionID);
-          for (let waited = 0; !pane && waited < WAIT; waited += 50) {
+          const waitedAlready = Date.now() - (state.nowhere.get(event.sessionID) ?? 0) < 2 * WAIT;
+          for (let waited = 0; !pane && !waitedAlready && waited < WAIT; waited += 50) {
             await sleep(50);
             pane = state.panes.get(event.sessionID);
           }
@@ -245,12 +463,23 @@ export default {
       return id === here || (family && root(id) === root(here));
     };
     // The server part hears where the session is shown, again when it
-    // changes and now and then, since the server keeps that in memory.
+    // changes and now and then, since the server keeps that in memory;
+    // and that none is shown here any more, so that no mail starts a
+    // turn for a terminal that left.
     let told = "";
     let at = 0;
+    const away = () => {
+      if (!told) return;
+      told = "";
+      at = 0;
+      Promise.resolve()
+        .then(() => context.client.rpc(Here).away({ pane, machine: hostname() }))
+        .catch(() => {});
+    };
     const tell = () => {
       const sessionID = shown();
-      if (!sessionID || (sessionID === told && Date.now() - at < TELL)) return;
+      if (!sessionID) return away(); // another screen: no session is shown here
+      if (sessionID === told && Date.now() - at < TELL) return;
       const was = told;
       told = sessionID;
       at = Date.now();
@@ -312,6 +541,7 @@ export default {
     return () => {
       stop();
       clearInterval(timer);
+      away();
     };
   },
 };

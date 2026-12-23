@@ -107,27 +107,36 @@ flowchart LR
         T["OpenCode's terminal UI<br/>the plugin's TUI part (tui.ts)<br/>$TMUX_PANE is this pane"]
     end
     subgraph service["OpenCode's server: one background service for the user"]
-        S["the plugin's server part (index.ts)<br/>prompt hook, context hook"]
+        S["the plugin's server part (index.ts)<br/>prompt hook, context hook<br/>idle hook, step hook, the mail's waiter"]
     end
     N["muxway notify"]
+    M["muxway mail --hook"]
     A["host agent (local socket)"]
     T -- "the events of the session it shows" --> N
-    T -- "here: session, pane, machine" --> S
+    T -- "here: session, pane, machine; away" --> S
     S -- "the prompt on stdin, --pane as the TUI part said" --> N
+    S -- "--pane as the TUI part said" --> M
+    M -- "the mail, one line of JSON" --> S
     N --> A
+    M --> A
 ```
 
 - The **server part** runs in OpenCode's server. Started plainly, the
   first terminal starts that server as a background service and every
   later terminal joins it, so its `$TMUX_PANE` is the first terminal's
   and says nothing about the pane a prompt was typed in. It sends no
-  notification. It does the [brief answer](brief-answers.md)'s hint.
+  notification. It does the [brief answer](brief-answers.md)'s hint,
+  and hands the pane's [mail](mail.md#opencode-2) to the session: at
+  the end of a turn, with the owner's next prompt, and, with the
+  agent's `--mail-wake`, when a mail arrives while the session is idle.
 - The **TUI part** runs in each terminal, in the pane. It hears the
   server's events, every session's, and acts on those of the session
   its terminal shows (for a permission and a question also on those of
   a session that one started: a subagent asks in its parent's pane),
-  each once. It tells the server part which pane its session is in. A
-  terminal outside tmux, or on its home screen, says nothing.
+  each once. It tells the server part which pane its session is in,
+  every 30 seconds, and that it shows none any more when it goes to
+  another screen or closes. A terminal outside tmux, or on its home
+  screen, says nothing.
 
 The texts are the two constants of the table. `permission.asked`
 carries the command or path it asks about, and `form.created` the
@@ -153,6 +162,18 @@ throwaway tmux server with a home of their own and a stand-in for
 reported its own session and not the other's; a permission asked and
 given, a question asked and answered, an interrupted turn and the end
 of a turn arrived as the table says.
+
+The mail was checked against OpenCode 2.6.7 on 2026-12-23, the same
+way, with the parts as printed and a real agent and hub: a mail that
+waited went beside the next prompt, one that came during a turn was
+handed over at its end and the turn went on, one that came to the idle
+session started a turn (with `--mail-wake`), one that came after an
+interrupted turn waited for the next prompt, and one that came after
+the terminal had quit stayed unread. A permission that was pending
+when a message was sent stayed on the screen untouched. The two hooks
+the mail uses (`experimental.idle`, `experimental.step`) are named
+experimental by OpenCode; on a version that has not both (before 2.6)
+no mail is handed over and the rest works as before.
 
 ### Claude Code's background work
 

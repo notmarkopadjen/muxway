@@ -80,7 +80,10 @@ Three ways, none of them a keystroke:
   reason the turn continues: the session reads it as what came back,
   not as something typed by its owner, and the pane reports *working*
   instead of *done*. The next prompt's hook adds unread mail as
-  context. No prompt, permission or running command is ever touched.
+  context. With the plugin `muxway hooks opencode2` prints,
+  [OpenCode 2](#opencode-2) is handed its mail at the same two
+  moments, and can be woken by a mail while it is idle. No prompt,
+  permission or running command is ever touched.
 - **The MCP tool.** `my_mail` reads what arrived for the pane `muxway
   mcp` runs in, waiting up to `timeout_seconds`.
 
@@ -99,15 +102,84 @@ For that, the Stop and UserPromptSubmit hooks run synchronously in the
 configuration `muxway hooks claude-code` prints (an asynchronous hook's
 output is ignored); the notification hook stays asynchronous. **Owners
 with hooks installed before mail print and merge them again.** The
-other harnesses get pull and `my_mail`; delivery at the end of a turn
-is a follow-up per harness.
+other harnesses but OpenCode 2 get pull and `my_mail`; delivery at the
+end of a turn is a follow-up per harness.
+
+### OpenCode 2
+
+The server part of the plugin for OpenCode 2 hands a pane's mail to
+the session the pane's terminal shows, through OpenCode's own channel
+for a message nobody typed (a *synthetic* message, drawn in the
+transcript as `◈ muxway mail from alice-laptop/work/1.0`). The text is
+the one Claude Code's hook gives, with the pane named in the reply
+command. **Owners with the plugin installed before this print both
+parts again.** It needs OpenCode 2.6 or later.
+
+| Moment | What happens | In the agent's log |
+|---|---|---|
+| A turn ends | unread mail goes into the same execution, which goes on; the pane stays *working* | `how=turn-end` |
+| The owner prompts | unread mail is put before the prompt's first step, beside the prompt, which is not edited | `how=prompt` |
+| A mail arrives while the session is idle | a turn starts with it, **only where the agent runs with `--mail-wake`** | `how=wake` |
+
+```mermaid
+sequenceDiagram
+    participant R as Claude Code in alice-laptop work 1.0
+    participant H as Hub
+    participant A as agent on bob-desktop
+    participant S as OpenCode's server (the plugin's server part)
+    participant T as OpenCode's terminal in bob-desktop work 0.0
+    T->>S: here (session, pane, machine), every 30 s
+    Note over S: a turn ends
+    S->>A: muxway mail --hook end --pane %5 (nothing waits)
+    S-->>T: session.execution.succeeded
+    T->>A: notify done
+    S->>A: muxway mail --hook wake --pane %5 (waits)
+    R->>H: POST /v1/panes/bob-desktop/work/0.0/mail
+    H->>A: mail (actor, pane, text, from, id)
+    A->>A: wake on, budget left: marked read, how=wake
+    A-->>S: one line of JSON: text, description
+    S->>S: session.synthetic: nothing typed
+    S-->>T: session.execution.started
+    T->>A: notify working
+    Note over S: the model reads the mail and runs muxway mail reply 7 "…" --pane %5
+```
+
+The waiting ends when a turn starts, when the terminal shows another
+screen or closes, and when the terminal has not said for 90 seconds
+what it shows. No mail starts a turn after one that was interrupted or
+failed (the next prompt carries it), for a session no terminal in a
+pane shows (OpenCode Desktop, the web client, `opencode run`), or for
+a pane whose OpenCode has quit: there the mail waits like any other.
+
+```sh
+muxway agent run --mail-wake            # a mail may start a turn in an idle session
+muxway agent run --mail-turns 20        # default 8, 1 to 100
+```
+
+**The budget.** Mail that is handed over at a turn's end, or that
+wakes a session, goes on with nobody there, and two agents that each
+hold a token for the other could keep each other going for ever. So
+the agent counts, per pane, those hand-overs since the owner's last
+prompt in it, and stops at `--mail-turns`: further mail is stored and
+counted as unread on every client, and the owner's next prompt carries
+it and starts the count again. The same count holds for Claude Code's
+Stop hook. Pull (`muxway mail`) and `my_mail` are not counted: the
+process asked.
+
+`muxway mail --hook end|prompt|wake --pane %N` is what the plugin
+runs: it prints `{"text":…,"description":…}` on one line, or nothing.
+`wake` waits up to `--timeout`, exits 2 when the time runs out and 4
+where the agent starts no turn with mail or the pane's budget is spent.
 
 ```mermaid
 stateDiagram-v2
     [*] --> waiting: the hub stores it on the host
     waiting --> read: muxway mail (pull)
-    waiting --> read: the Stop hook hands it over, the turn goes on
+    waiting --> read: the hook hands it over at the turn's end, the turn goes on
     waiting --> read: the next prompt carries it
+    waiting --> read: OpenCode 2 is idle and wake is on, a turn starts
+    waiting --> held: the pane's budget is spent
+    held --> read: the owner's next prompt carries it
     waiting --> gone: 24 hours, or the pane closes
     read --> gone: 24 hours, or the pane closes
     read --> replied: muxway mail reply
@@ -208,6 +280,32 @@ pages of text rows, as `docs/ui-guideline.md` §1.6 says for each.
   address and token, so the model can tell it from its owner's words;
   who may mail a pane is who holds its write grant, the owner's choice,
   exactly as for typing.
+- With `--mail-wake`, a mail to an idle OpenCode 2 pane is work that
+  starts with nobody there. A holder of the pane's write grant could
+  already type a prompt and Enter at any hour, so the grant gains
+  nothing; what changes is mail's own promise, that it lies until the
+  process chooses to read. That is why the switch is the host owner's
+  and off by default. The woken agent may do what it may do in any
+  turn: OpenCode's permission rules hold, a rule that asks still asks
+  and the pane then reports *permission*; a session started with
+  `--auto` runs what the mail says. A mail handed over this way cannot
+  answer a permission or a question: it waits in the session's inbox
+  until the turn's next step.
+- The budget (`--mail-turns`) bounds what mail alone can keep going,
+  between two agents that hold tokens for each other. It is against
+  accidents, not against a token's holder: a prompt typed through the
+  hub counts as the owner's, and the write grant can type. It is kept
+  by the agent, in memory, so a plugin cannot forget it and an agent
+  restart starts it again. `--mail-wake` is likewise a switch and not
+  a boundary on the host: any process of the agent's user can read an
+  exposed pane's mail over the socket and do with it what it likes.
+- The plugin writes no word of what the model reads: muxway prints the
+  text and the line OpenCode draws, as one line of JSON; the plugin
+  checks its shape and size (the line at most 200 characters, no
+  control character) and hands both to OpenCode's API, through no
+  shell. A mail's text can change neither the line nor the session it
+  goes to, which is the one the pane's own terminal, on this machine,
+  named within the last 90 seconds.
 - Sending needs the write grant and a writable pane; listing a mailbox
   needs the read grant, and names the origin only where the reader may
   read it; the feed needs both panes readable. Reading one's own mail
@@ -235,5 +333,6 @@ pages of text rows, as `docs/ui-guideline.md` §1.6 says for each.
   limit; replies under the per-agent event rate.
 - Logged: `audit mail token=<id> host=<host> pane=%5 bytes=52 mail=7
   result=ok` and `talk … kind=mail` on the hub, `reply … result=ok`;
-  `mail read pane=%5 count=1 how=stop-hook|prompt|pull|wait` and the
-  audit line on the agent. No text, no token secret.
+  `mail read pane=%5 count=1 how=stop-hook|turn-end|prompt|wake|pull|wait`,
+  `mail held pane=%5 unread=2 why=budget` (once, until a prompt) and
+  the audit line on the agent. No text, no token secret.
