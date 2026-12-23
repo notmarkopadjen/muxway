@@ -501,14 +501,21 @@ func runAgent(cmd string, args []string) error {
 		watch := fs.Bool("watch", true, "read the screens of panes that run a known AI harness and report their state when no hook does")
 		noBrief := fs.Bool("no-brief", false, "refuse the wish for a brief answer a small client sends with a prompt: the AI CLI in the pane is never given the hint")
 		lastAnswers := fs.Bool("last-answers", false, "keep what each pane's AI CLI said last, as its turn-ended hook hands it over, and serve it to a client that may read the pane; in memory only. Off, a model's answer never leaves this host")
+		mailWake := fs.Bool("mail-wake", false, "let a mail that arrives while an AI CLI's session is idle start a turn there, where its plugin can (OpenCode 2). Off, a mail waits for the end of a turn or the next prompt")
+		mailTurns := fs.Int("mail-turns", agent.DefaultMailTurns, fmt.Sprintf("how often a pane's AI CLI is handed mail at the end of a turn, or woken with it, with no prompt of its owner between: 1 to %d", agent.MaxMailTurns))
 		previewHidden := fs.Bool("preview-hidden", false, "serve hidden files and directories under the preview roots too (.github, .vscode); never .git, .ssh, .config, .env and the like")
 		if err := fs.Parse(args); err != nil {
 			return err
+		}
+		if *mailTurns < 1 || *mailTurns > agent.MaxMailTurns {
+			return fmt.Errorf("--mail-turns: 1 to %d", agent.MaxMailTurns)
 		}
 		cfg, key, err := agent.LoadConfig(*dir)
 		if err != nil {
 			return err
 		}
+		cfg.MailWake = *mailWake
+		cfg.MailTurns = *mailTurns
 		cfg.AllowSessions = *sessions
 		cfg.AllowClose = *closes
 		cfg.Expose = expose

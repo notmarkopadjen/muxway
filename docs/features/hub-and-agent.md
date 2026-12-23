@@ -158,6 +158,8 @@ muxway agent run --preview ~/work --preview-hidden    # .github and such too; ne
 muxway agent run --watch=false         # do not read the screens of AI harnesses without hooks
 muxway agent run --no-brief            # never hint an AI CLI that a small client wants a brief answer
 muxway agent run --last-answers        # keep what each pane's AI CLI said last, for a reader of the pane
+muxway agent run --mail-wake           # a mail may start a turn in an idle AI CLI whose plugin can (OpenCode 2)
+muxway agent run --mail-turns 8        # mail hand-overs to a pane with no prompt of its owner between, 1 to 100
 ```
 
 Run it as the user who owns the tmux server, as a service (a systemd user

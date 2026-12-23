@@ -62,6 +62,14 @@ type Config struct {
 	// turn-ended hook hands it over, for a reader of the pane. Off, no
 	// answer is kept and none leaves the host.
 	LastAnswers bool `json:"-"`
+	// MailWake lets a harness's plugin start a turn with a mail that
+	// arrives while its session is idle. Off, a mail waits for the end
+	// of a turn or the owner's next prompt.
+	MailWake bool `json:"-"`
+	// MailTurns is how often a pane's harness is handed mail at the end
+	// of a turn, or woken with it, with no prompt of its owner between:
+	// 1 to MaxMailTurns, else DefaultMailTurns.
+	MailTurns int `json:"-"`
 }
 
 func configPath(dir string) string { return filepath.Join(dir, "agent.json") }
@@ -206,6 +214,7 @@ type Agent struct {
 	standing     map[string]bool        // sessions given their standing mark, by server, id and creation time
 	extKeys      bool                   // tmux's extended-keys seen to, or given up on
 	mail         map[string]*mailbox    // pane id -> mail held for its process
+	wakeOffSaid  sync.Once              // the log said once that no mail starts a turn here
 	replies      map[uint64]replyWaiter // reply id -> the hub's word, for the process waiting
 	brief        briefs                 // prompts sent with the wish for a brief answer
 	answers      map[string]lastAnswer  // pane id -> what its AI CLI said last, with LastAnswers
@@ -1247,8 +1256,11 @@ func (a *Agent) list(ctx context.Context) ([]tmux.Pane, error) {
 	now := time.Now()
 	for id, b := range a.mail {
 		had := len(b.items)
-		if !alive[id] || !b.sweep(now) {
+		if left := b.sweep(now); !alive[id] || (!left && b.unattended == 0) {
+			// Whoever waits on this box is woken, to wait on the pane's
+			// next one: a mail to come would be put into that.
 			delete(a.mail, id)
+			close(b.wake)
 			a.saveMail(id, 0)
 		} else if len(b.items) != had {
 			a.saveMail(id, server[id])

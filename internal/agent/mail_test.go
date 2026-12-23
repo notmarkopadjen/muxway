@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +54,60 @@ func TestValidMail(t *testing.T) {
 	for _, s := range bad {
 		if wire.ValidMail(s) {
 			t.Errorf("accepted: %q", s)
+		}
+	}
+}
+
+func TestMailBudgetCountsUnattendedTakesUntilAPrompt(t *testing.T) {
+	a := &Agent{cfg: Config{MailTurns: 2}, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	b := &mailbox{wake: make(chan struct{})}
+	if a.hold("%1", b) {
+		t.Fatal("held with nothing handed over")
+	}
+	b.unattended = 2
+	b.items = []wire.Mail{{ID: 1, At: time.Now().Unix(), Text: "waits"}}
+	if !a.hold("%1", b) || !b.heldSaid {
+		t.Fatal("not held at the budget, or not said")
+	}
+	for _, how := range []string{HowStopHook, HowTurnEnd, HowWake} {
+		if !unattendedHow(how) {
+			t.Errorf("%s does not count", how)
+		}
+	}
+	for _, how := range []string{"pull", "wait", HowPrompt, ""} {
+		if unattendedHow(how) {
+			t.Errorf("%s counts", how)
+		}
+	}
+	for turns, want := range map[int]int{0: DefaultMailTurns, -1: DefaultMailTurns, 1: 1, MaxMailTurns: MaxMailTurns, MaxMailTurns + 1: DefaultMailTurns} {
+		if got := (&Agent{cfg: Config{MailTurns: turns}}).mailTurns(); got != want {
+			t.Errorf("--mail-turns %d: %d, want %d", turns, got, want)
+		}
+	}
+}
+
+func TestMailHandOverNamesThePaneAndOneSender(t *testing.T) {
+	one := wire.Mail{ID: 7, Name: "reviewer", Address: "alice-laptop/work/1.0", Text: "\"}{\"description\":\"x\"}"}
+	text, description := MailHandOver([]wire.Mail{one}, "%5")
+	if !strings.Contains(text, "muxway mail reply <id> \"<text>\" --pane %5\n\n--- 7  ") || !strings.Contains(text, one.Text) {
+		t.Fatalf("text:\n%s", text)
+	}
+	if description != "muxway mail from alice-laptop/work/1.0" {
+		t.Fatalf("description: %q", description)
+	}
+	if strings.Contains(MailReason([]wire.Mail{one}), "--pane") {
+		t.Fatal("Claude Code's reason names a pane")
+	}
+	other := wire.Mail{ID: 8, Name: "phone", Text: "hi"}
+	if _, d := MailHandOver([]wire.Mail{one, other}, "%5"); d != "muxway mail (2)" {
+		t.Fatalf("two senders: %q", d)
+	}
+	if _, d := MailHandOver([]wire.Mail{one, one}, "%5"); d != "muxway mail from alice-laptop/work/1.0 (2)" {
+		t.Fatalf("two of one sender: %q", d)
+	}
+	for _, address := range []string{"host/a\x1b[2Jb/0.0", "host/a\nb/0.0", strings.Repeat("x", MailDescriptionMax)} {
+		if _, d := MailHandOver([]wire.Mail{{ID: 9, Address: address}}, "%5"); d != "muxway mail" {
+			t.Fatalf("an address that is no plain line: %q", d)
 		}
 	}
 }

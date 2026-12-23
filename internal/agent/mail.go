@@ -38,6 +38,61 @@ type replyWaiter struct {
 type mailbox struct {
 	items []wire.Mail
 	wake  chan struct{} // closed and remade when a mail arrives
+	// unattended counts the times a harness was handed mail at the end
+	// of a turn or woken with it since the owner's last prompt in the
+	// pane; heldSaid, that the log has said the budget is spent. In
+	// memory only.
+	unattended int
+	heldSaid   bool
+}
+
+// A harness is handed mail by itself at three moments, and a take names
+// its own: the end of a turn (HowTurnEnd, and HowStopHook for Claude
+// Code), the owner's next prompt (HowPrompt), and, where the owner
+// turned that on, a mail that arrives while the session is idle
+// (HowWake). The first and the last go on with nobody there, so the
+// agent counts them per pane and stops at its budget until a prompt.
+const (
+	HowStopHook = "stop-hook"
+	HowTurnEnd  = "turn-end"
+	HowPrompt   = "prompt"
+	HowWake     = "wake"
+
+	DefaultMailTurns = 8
+	MaxMailTurns     = 100
+)
+
+// What a waiting harness is told instead of mail: the agent starts no
+// turn with a mail, or the pane's budget is spent until its owner
+// prompts.
+const (
+	ErrWakeOff = "wake_off"
+	ErrHeld    = "held"
+)
+
+// unattendedHow says whether a take goes on with nobody there.
+func unattendedHow(how string) bool {
+	return how == HowStopHook || how == HowTurnEnd || how == HowWake
+}
+
+func (a *Agent) mailTurns() int {
+	if a.cfg.MailTurns < 1 || a.cfg.MailTurns > MaxMailTurns {
+		return DefaultMailTurns
+	}
+	return a.cfg.MailTurns
+}
+
+// hold says whether the pane's budget is spent, and logs that once, when
+// mail waits behind it. With a.mu held.
+func (a *Agent) hold(paneID string, b *mailbox) bool {
+	if b.unattended < a.mailTurns() {
+		return false
+	}
+	if n, _ := b.unread(); n > 0 && !b.heldSaid {
+		b.heldSaid = true
+		a.log.Info("mail held", "pane", paneID, "unread", n, "why", "budget")
+	}
+	return true
 }
 
 func (a *Agent) box(paneID string) *mailbox {
@@ -158,6 +213,15 @@ func (a *Agent) takeMail(ctx context.Context, paneID, how string, all bool) ([]w
 	if b == nil {
 		return []wire.Mail{}, ""
 	}
+	switch {
+	case how == HowPrompt:
+		b.unattended, b.heldSaid = 0, false
+	case unattendedHow(how) && a.hold(p.PaneID, b):
+		if how == HowWake {
+			return nil, ErrHeld
+		}
+		return []wire.Mail{}, ""
+	}
 	now := time.Now().Unix()
 	out := []wire.Mail{}
 	read := 0
@@ -172,6 +236,9 @@ func (a *Agent) takeMail(ctx context.Context, paneID, how string, all bool) ([]w
 		out = append(out, a.forProcess(*m))
 	}
 	if read > 0 {
+		if unattendedHow(how) {
+			b.unattended++
+		}
 		a.saveMail(p.PaneID, p.ServerPID)
 		a.log.Info("mail read", "pane", p.PaneID, "count", read, "how", how)
 	}
@@ -223,7 +290,13 @@ func (a *Agent) peekMail(ctx context.Context, paneID string) ([]wire.Mail, strin
 
 // waitMail blocks until the pane holds unread mail, then takes it; nil
 // and "" when the time runs out.
-func (a *Agent) waitMail(ctx context.Context, paneID string, timeout time.Duration) ([]wire.Mail, string) {
+func (a *Agent) waitMail(ctx context.Context, paneID, how string, timeout time.Duration) ([]wire.Mail, string) {
+	if how != HowWake {
+		how = "wait"
+	} else if !a.cfg.MailWake {
+		a.wakeOffSaid.Do(func() { a.log.Info("mail held", "pane", paneID, "why", "wake-off") })
+		return nil, ErrWakeOff
+	}
 	deadline := time.Now().Add(timeout)
 	for {
 		p, code := a.find(ctx, paneID)
@@ -234,9 +307,13 @@ func (a *Agent) waitMail(ctx context.Context, paneID string, timeout time.Durati
 		b := a.box(p.PaneID)
 		n, _ := b.unread()
 		wake := b.wake
+		held := how == HowWake && a.hold(p.PaneID, b)
 		a.mu.Unlock()
+		if held {
+			return nil, ErrHeld
+		}
 		if n > 0 {
-			return a.takeMail(ctx, paneID, "wait", false)
+			return a.takeMail(ctx, paneID, how, false)
 		}
 		left := time.Until(deadline)
 		if left <= 0 {
