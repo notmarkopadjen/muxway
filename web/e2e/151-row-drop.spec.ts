@@ -50,7 +50,7 @@ async function unlimited(call: () => Promise<APIResponse>): Promise<APIResponse>
   }
   return r;
 }
-type Listed = { address: string; pane_id: string; later?: boolean };
+type Listed = { address: string; pane_id: string; later?: boolean; later_at?: number };
 async function listing(page: Page): Promise<Listed[]> {
   const r = await unlimited(() => page.request.get('/v1/panes', { headers: hdr }));
   // A page that never signed in lists nothing.
@@ -68,6 +68,14 @@ async function sleep(page: Page, address: string) {
   await park(page, address, true);
   await expect(chip(page, address)).toBeVisible({ timeout: 10_000 });
   await expect(tab(page, address)).toHaveCount(0);
+}
+// The host keeps a parking's time in whole seconds, and the row puts two
+// panes parked within one second by address: a spec that reads the row's
+// order parks the next pane only once the second of this one has passed.
+async function parkedBefore(page: Page, address: string) {
+  const at = (await listing(page)).find((p) => p.address === address)?.later_at ?? 0;
+  expect(at, `${address} is parked`).toBeGreaterThan(0);
+  await expect.poll(() => Math.floor(Date.now() / 1000), { timeout: 5000 }).toBeGreaterThan(at);
 }
 // What the page sends that is not a read, a fit or the desk.
 function writes(page: Page) {
@@ -364,6 +372,7 @@ test('151 a tile’s tab or header dropped on the row parks it as _ does: the ot
   expect(sent).toEqual([{ url: `/v1/panes/${LOGS}/later`, body: '{"later":true}' }]);
   // The last tile: what _ on it does. The next awake pane of the strip
   // takes the tile; the parked one is the row's.
+  await parkedBefore(page, LOGS);
   sent.length = 0;
   await hold(page, tab(page, SHELL0), () => row(page));
   await expect(zone(page)).toBeVisible();
