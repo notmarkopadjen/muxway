@@ -158,3 +158,55 @@ func TestServer(t *testing.T) {
 		t.Error("the token is in the output")
 	}
 }
+
+// A server that offers some of the tools has no others, listed or called,
+// and its wait is as long as it was told.
+func TestOfferAndMaxWait(t *testing.T) {
+	hub, writes := fakeHub(t)
+	defer hub.Close()
+	c, _ := client.New(strings.Replace(hub.URL, "127.0.0.1", "localhost", 1), "mxt_test", "")
+	s := &Server{Client: c, Name: "muxway", Offer: Reads, MaxWait: 50}
+	out, _ := s.Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	var list struct {
+		Result struct {
+			Tools []struct {
+				Name        string
+				Description string
+				Annotations map[string]any
+			}
+		}
+	}
+	json.Unmarshal(out, &list)
+	if len(list.Result.Tools) != len(Reads) {
+		t.Fatalf("%d tools offered, want %d", len(list.Result.Tools), len(Reads))
+	}
+	for _, tl := range list.Result.Tools {
+		if tl.Annotations["readOnlyHint"] != true {
+			t.Errorf("%s is offered as a reader and not marked one", tl.Name)
+		}
+		if tl.Name == "wait" && !strings.Contains(tl.Description, "at most 50 seconds") {
+			t.Errorf("wait does not say its cap: %s", tl.Description)
+		}
+	}
+	for _, name := range []string{"send_text", "send_key", "answer", "later", "mail", "my_mail", "nothing"} {
+		out, _ := s.Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":{"address":"alice-laptop/work/0.0","text":"x","key":"Enter","choice":"yes"}}}`))
+		if !strings.Contains(string(out), "unknown tool") {
+			t.Errorf("%s: %s", name, out)
+		}
+	}
+	if len(*writes) != 0 {
+		t.Fatalf("something was written: %v", *writes)
+	}
+	if s.maxWait() != 50 || (&Server{}).maxWait() != 3600 {
+		t.Fatal("the wait's cap")
+	}
+	// The local server still has all thirteen, the writers marked as such.
+	all, _ := (&Server{Client: c}).Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	json.Unmarshal(all, &list)
+	if len(list.Result.Tools) != 13 {
+		t.Fatalf("%d tools over stdio, want 13", len(list.Result.Tools))
+	}
+	if out, answered := s.Message(context.Background(), []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)); answered || out != nil {
+		t.Fatal("a notification was answered")
+	}
+}

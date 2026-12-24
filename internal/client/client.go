@@ -30,6 +30,9 @@ type Client struct {
 	// From is the pane this client runs in, if any: every input and
 	// answer names it, so the owner sees the exchange between the panes.
 	From *Origin
+	// Name is what the client calls itself to the hub (X-Muxway-Client);
+	// empty is "cli".
+	Name string
 }
 
 // Origin is a pane a write comes from: a host and a tmux pane id.
@@ -119,6 +122,13 @@ func New(hub, token, caFile string) (*Client, error) {
 	return &Client{Hub: strings.TrimRight(hub, "/"), token: token, http: &http.Client{Transport: tr, Timeout: 45 * time.Second}}, nil
 }
 
+// Through makes a client whose requests leave through rt and nothing
+// else: the hub serving its own handler to a caller it already holds, with
+// that caller's token. The address is a name only; nothing is dialled.
+func Through(rt http.RoundTripper, token, name string) *Client {
+	return &Client{Hub: "http://hub.invalid", token: token, Name: name, http: &http.Client{Transport: rt, Timeout: 45 * time.Second}}
+}
+
 // Error is what the hub answered when it refused.
 type Error struct {
 	Status int
@@ -142,7 +152,11 @@ func (c *Client) Do(ctx context.Context, method, path, accept string, body any) 
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("X-Muxway-Client", "cli")
+	name := c.Name
+	if name == "" {
+		name = "cli"
+	}
+	req.Header.Set("X-Muxway-Client", name)
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}

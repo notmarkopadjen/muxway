@@ -97,6 +97,11 @@ claude mcp add muxway -- muxway mcp            # Claude Code
 | `last` | what a pane's AI CLI said last, or its screen's last lines where the host keeps no answers (`address`, `part`: `all`, `sentence` or `lines`, `lines`); see [the last answer](last-answer.md) |
 | `my_mail` | the unread mail for the pane this server runs in, then marked read; `timeout_seconds` waits for one |
 
+Each tool is listed with a title and with `readOnlyHint` or
+`destructiveHint`, so a client can tell the seven that only read
+(`list_panes`, `inbox`, `read_pane`, `wait`, `talk`, `mailbox`, `last`)
+from those that type, answer, park or mail.
+
 Newline-delimited JSON-RPC 2.0, protocol `2025-06-18`, `initialize`,
 `tools/list`, `tools/call` and `ping`; a refusal by the hub is a tool
 result with `isError`, so the agent reads the code and goes on. It reads
