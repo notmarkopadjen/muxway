@@ -35,10 +35,18 @@ type Token struct {
 	// User is the id of the person the token was minted for: it shares
 	// that person's desk and colours. Empty for a token of no one, which
 	// shares the hub's.
-	User    string    `json:"user,omitempty"`
+	User string `json:"user,omitempty"`
+	// Kind is "mcp" for a token an assistant got through the hub's
+	// authorisation pages: it opens /mcp and nothing else, and every
+	// other token is refused there. Client is the registered client it
+	// was issued to.
+	Kind    string    `json:"kind,omitempty"`
+	Client  string    `json:"client,omitempty"`
 	Created time.Time `json:"created"`
 	Expires time.Time `json:"expires"`
 }
+
+const kindMCP = "mcp"
 
 // User is a person who signs in through an identity provider. Grants are
 // the same shape as a token's; the e-mail is what the provider vouches for.
@@ -58,7 +66,10 @@ type stateFile struct {
 	Tokens []Token                `json:"tokens"`
 	Users  []User                 `json:"users,omitempty"`
 	Shares []Share                `json:"shares,omitempty"`
-	Access Access                 `json:"access"`
+	// OAuthClients are the assistants registered to ask for a token of
+	// /mcp (oauth.go).
+	OAuthClients []OAuthClient `json:"oauth_clients,omitempty"`
+	Access       Access        `json:"access"`
 	// Desk and Colours are the hub's own: those of the tokens minted
 	// for no one. A person's are under their user id in Desks and
 	// ColoursBy.
@@ -270,8 +281,25 @@ func (st *Store) createToken(name string, read, write []string, admin bool, user
 
 // lookupToken finds a valid, unexpired token by its secret. An expired one
 // is returned too, with false, so the log can name it; an unknown one is the
-// zero Token.
+// zero Token. A token of /mcp is unknown here: it opens no other door.
 func (st *Store) lookupToken(secret string) (Token, bool) {
+	t, ok := st.tokenBySecret(secret)
+	if t.Kind == kindMCP {
+		return Token{}, false
+	}
+	return t, ok
+}
+
+// lookupMCPToken is lookupToken for /mcp: a token of that kind, and no other.
+func (st *Store) lookupMCPToken(secret string) (Token, bool) {
+	t, ok := st.tokenBySecret(secret)
+	if t.Kind != kindMCP {
+		return Token{}, false
+	}
+	return t, ok
+}
+
+func (st *Store) tokenBySecret(secret string) (Token, bool) {
 	h := hashToken(secret)
 	st.mu.RLock()
 	defer st.mu.RUnlock()
@@ -281,6 +309,22 @@ func (st *Store) lookupToken(secret string) (Token, bool) {
 		}
 	}
 	return Token{}, false
+}
+
+// createMCPToken mints the token an assistant holds: read patterns only,
+// for a user, named after the client it was issued to.
+func (st *Store) createMCPToken(name string, read []string, user, client string, ttl time.Duration) (string, Token, error) {
+	secret := "mxt_" + secure.Random(32)
+	h := hashToken(secret)
+	now := time.Now().UTC()
+	t := Token{ID: h[:8], Name: name, Hash: h, Read: read, User: user, Kind: kindMCP, Client: client, Created: now, Expires: now.Add(ttl)}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !st.hasUser(user) {
+		return "", Token{}, errNoUser
+	}
+	st.s.Tokens = append(st.s.Tokens, t)
+	return secret, t, st.save()
 }
 
 func (st *Store) tokens() []Token {
@@ -301,12 +345,13 @@ func (st *Store) revokeToken(id string) (bool, error) {
 	return false, nil
 }
 
-// tokenByID finds a live token by its id.
+// tokenByID finds a live token by its id; never one of /mcp, which holds
+// no session and makes no share.
 func (st *Store) tokenByID(id string) (Token, bool) {
 	st.mu.RLock()
 	defer st.mu.RUnlock()
 	for _, t := range st.s.Tokens {
-		if t.ID == id {
+		if t.ID == id && t.Kind != kindMCP {
 			return t, time.Now().Before(t.Expires)
 		}
 	}
@@ -400,7 +445,8 @@ func (st *Store) users() []User {
 
 // removeUser takes an id or an e-mail. The person's desk and colours go
 // with them, and the tokens minted for them fall back to the hub's: they
-// stay valid until revoked, as they were minted.
+// stay valid until revoked, as they were minted. The tokens of /mcp do
+// not: they stood on that person's consent and end with it.
 func (st *Store) removeUser(key string) (User, bool, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -409,11 +455,17 @@ func (st *Store) removeUser(key string) (User, bool, error) {
 			st.s.Users = append(st.s.Users[:i], st.s.Users[i+1:]...)
 			delete(st.s.Desks, u.ID)
 			delete(st.s.ColoursBy, u.ID)
-			for j := range st.s.Tokens {
-				if st.s.Tokens[j].User == u.ID {
-					st.s.Tokens[j].User = ""
+			kept := st.s.Tokens[:0]
+			for _, t := range st.s.Tokens {
+				if t.User == u.ID {
+					if t.Kind == kindMCP {
+						continue
+					}
+					t.User = ""
 				}
+				kept = append(kept, t)
 			}
+			st.s.Tokens = kept
 			return u, true, st.save()
 		}
 	}

@@ -80,6 +80,9 @@ flowchart LR
 - **Scripts and AI agents as clients**: `muxway client` is the API from
   the command line, `muxway mcp` the same as MCP tools, `muxway skill`
   the guide an agent reads; see [features/driving.md](features/driving.md).
+  A hub started with `--mcp` is itself a remote MCP server for an
+  assistant elsewhere, read-only, behind OAuth and a person's consent;
+  see [features/remote-mcp.md](features/remote-mcp.md).
   A write from a pane names its origin; the hub keeps those as talk
   entries, in memory like the events, and marks the panes as a group for
   every client; see [features/talk.md](features/talk.md). A message for

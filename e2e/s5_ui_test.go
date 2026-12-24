@@ -129,6 +129,27 @@ func TestUI_WebClient(t *testing.T) {
 		"MX_ALICE_TOKEN="+alice, "MX_ALICE2_TOKEN="+alice2, "MX_BOB_TOKEN="+bob)
 }
 
+// The hub with its MCP door open and a person who may read two panes;
+// spec 154, the consent page, runs here with MX_CONNECT set.
+func TestUI_Connect(t *testing.T) {
+	npx, webDir := uiTools(t)
+	grep := "154-"
+	if g := os.Getenv("MX_GREP"); g != "" {
+		if ok, _ := regexp.MatchString(g, "154-"); !ok {
+			t.Skip("MX_GREP leaves spec 154 out")
+		}
+		grep = g
+	}
+	e, idp := oidcEnv(t, "--mcp", "--mcp-redirect-hosts", "client.example.com")
+	ts := newTmux(t)
+	e.pairAgent(host, ts)
+	ts.split("work:0.0")
+	e.expose(ts, "work:0.0", "--write")
+	e.expose(ts, "work:0.1")
+	e.mustCLI("hub", "user", "create", "--dir", e.hubDir, "--email", idp.Account.Email, "--read", shell0, "--read", pane1, "--write", shell0)
+	runPlaywright(t, e, npx, webDir, grep, "MX_CONNECT=1")
+}
+
 // Hosts with nothing exposed: one whose agent starts sessions and one
 // whose agent does not; spec 127 runs here with MX_EMPTY set.
 func TestUI_Empty(t *testing.T) {

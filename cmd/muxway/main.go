@@ -143,6 +143,8 @@ func runHub(cmd string, args []string) error {
 		sttKeyFile := fs.String("stt-key-file", "", "file (mode 600) holding the transcriber's key, if it needs one")
 		sttModel := fs.String("stt-model", "whisper-1", "model name sent to the transcriber")
 		sttPrompt := fs.String("stt-prompt", "", "vocabulary hint sent with every clip: host and project names")
+		mcpOn := fs.Bool("mcp", false, "serve the reading tools to a remote assistant at /mcp; what it reads leaves the hub (needs --public-url and --oidc-issuer)")
+		mcpHosts := fs.String("mcp-redirect-hosts", "claude.ai", "hosts an assistant's redirect address may be on, comma separated")
 		var peers repeated
 		fs.Var(&peers, "peer", "origin of another hub of yours whose web page may use a session here, e.g. https://work.example.com (repeatable)")
 		if err := fs.Parse(args); err != nil {
@@ -184,6 +186,17 @@ func runHub(cmd string, args []string) error {
 				return fmt.Errorf("oidc: %w", err)
 			}
 			cfg.Providers = append(cfg.Providers, prov)
+		}
+		if *mcpOn {
+			cfg.MCP = true
+			for _, host := range strings.Split(*mcpHosts, ",") {
+				if host = strings.ToLower(strings.TrimSpace(host)); host != "" {
+					cfg.MCPRedirectHosts = append(cfg.MCPRedirectHosts, host)
+				}
+			}
+			if err := hub.CheckMCP(cfg); err != nil {
+				return err
+			}
 		}
 		h, err := hub.New(cfg, logger())
 		if err != nil {

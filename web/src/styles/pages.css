@@ -38,6 +38,46 @@
 .mx-signin .mx-provider:focus-visible {
   box-shadow: var(--mx-glow-box-strong);
 }
+/* the consent to an assistant (/connect) */
+.mx-connect p {
+  margin: 0 0 var(--mx-gap);
+}
+.mx-connect-name,
+.mx-connect-host {
+  color: var(--mx-ink);
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+.mx-connect-warn {
+  padding: 6px 8px;
+  border: 1px solid var(--mx-warn);
+  color: var(--mx-warn);
+}
+.mx-connect-pick {
+  margin: 0 0 var(--mx-gap-2);
+  padding: 6px 8px;
+  border: 1px solid var(--mx-line);
+}
+.mx-connect-pick label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+.mx-connect-pick input {
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--mx-ink);
+}
+.mx-connect .mx-dim {
+  color: var(--mx-ink-dim);
+}
+.mx-connect-actions {
+  display: flex;
+  gap: var(--mx-gap);
+}
 .mx-or {
   color: var(--mx-ink-faint);
   text-align: center;

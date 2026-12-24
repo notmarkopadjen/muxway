@@ -97,6 +97,11 @@ claude mcp add muxway -- muxway mcp            # Claude Code
 | `last` | what a pane's AI CLI said last, or its screen's last lines where the host keeps no answers (`address`, `part`: `all`, `sentence` or `lines`, `lines`); see [the last answer](last-answer.md) |
 | `my_mail` | the unread mail for the pane this server runs in, then marked read; `timeout_seconds` waits for one |
 
+Each tool is listed with a title and with `readOnlyHint` or
+`destructiveHint`, so a client can tell the seven that only read
+(`list_panes`, `inbox`, `read_pane`, `wait`, `talk`, `mailbox`, `last`)
+from those that type, answer, park or mail.
+
 Newline-delimited JSON-RPC 2.0, protocol `2025-06-18`, `initialize`,
 `tools/list`, `tools/call` and `ping`; a refusal by the hub is a tool
 result with `isError`, so the agent reads the code and goes on. It reads
@@ -126,6 +131,18 @@ A reviewer agent on a laptop, for example, holds a token with read on a
 build host and write on one pane there: it waits on that pane, reads
 what the agent there printed, answers its question, and types the next
 instruction, every step in the hub's audit log under its own token.
+
+### The same over HTTPS, for an assistant elsewhere
+
+An assistant that does not run on a machine of yours cannot start
+`muxway mcp`. A hub started with `--mcp` serves the reading tools at
+`https://<hub>/mcp` with OAuth, for a connector in a hosted assistant:
+see [the hub as a remote MCP server](remote-mcp.md).
+
+| Door | Tools | Token |
+|---|---|---|
+| `muxway mcp` (stdio) | all thirteen | a client token the owner minted, with its grants |
+| `POST /mcp` on the hub | the seven that read; `wait` 50 s at most | one a person consented to: read patterns only, thirty days, good there alone |
 
 ## `muxway skill`
 

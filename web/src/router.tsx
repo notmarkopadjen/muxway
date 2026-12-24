@@ -15,6 +15,7 @@ import { WindowPage } from './pages/Window';
 import { SignInPage } from './pages/SignIn';
 import { AdminPage } from './pages/Admin';
 import { SharePage } from './pages/Share';
+import { ConnectPage, pendingConnect } from './pages/Connect';
 import { queryClient } from './query';
 import { boardPanes, routeFor } from './term/tiles';
 import { keys } from './api/queries';
@@ -43,7 +44,12 @@ const signIn = createRoute({ getParentRoute: () => root, path: '/signin', compon
 const panes = createRoute({
   getParentRoute: () => root,
   path: '/',
-  beforeLoad: requireSession,
+  beforeLoad: async () => {
+    // Back from signing in on the way to a consent: go on to it.
+    const connect = pendingConnect();
+    if (connect) throw redirect({ to: '/connect/$id', params: { id: connect } });
+    await requireSession();
+  },
   component: PanesPage,
 });
 const pane = createRoute({
@@ -82,6 +88,12 @@ const share = createRoute({
   path: '/s/$id',
   component: SharePage,
 });
+// An assistant's request to read panes: the page asks who is signed in itself.
+const connect = createRoute({
+  getParentRoute: () => root,
+  path: '/connect/$id',
+  component: ConnectPage,
+});
 const notFound = createRoute({
   getParentRoute: () => root,
   path: '$',
@@ -93,7 +105,17 @@ const notFound = createRoute({
 });
 
 export const router = createRouter({
-  routeTree: root.addChildren([signIn, panes, pane, window, board, admin, share, notFound]),
+  routeTree: root.addChildren([
+    signIn,
+    panes,
+    pane,
+    window,
+    board,
+    admin,
+    share,
+    connect,
+    notFound,
+  ]),
   // Several panes travel in one splat, comma separated.
   pathParamsAllowedCharacters: [','],
 });

@@ -27,6 +27,18 @@ sequenceDiagram
     B->>H: GET /v1/panes  (cookie + X-Muxway-Client)
 ```
 
+## On the way to a consent
+
+A hub started with `--mcp` sends a browser that arrives at
+`/oauth/authorize` on to its own page `/connect/<request>`
+([the hub as a remote MCP server](remote-mcp.md)). The browser came
+from the assistant's site, so it holds the `SameSite=Strict` cookie back
+on that navigation; the page is the hub's own, and what it asks from
+there carries the cookie. Not signed in, it offers the provider; the
+request's id waits in the tab's session storage and the page goes on to
+it once the sign-in is back at `/`. A session made with a pasted token
+is told to sign in as a person.
+
 ## Sessions
 
 - A session stands for a **principal**: the token that was pasted, or the
