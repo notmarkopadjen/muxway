@@ -138,7 +138,7 @@ func TestUI_Connect(t *testing.T) {
 		if ok, _ := regexp.MatchString(g, "154-"); !ok {
 			t.Skip("MX_GREP leaves spec 154 out")
 		}
-		grep = g
+		grep = both(grep, g)
 	}
 	e, idp := oidcEnv(t, "--mcp", "--mcp-redirect-hosts", "client.example.com")
 	ts := newTmux(t)
@@ -159,7 +159,7 @@ func TestUI_Empty(t *testing.T) {
 		if ok, _ := regexp.MatchString(g, "127-"); !ok {
 			t.Skip("MX_GREP leaves spec 127 out")
 		}
-		grep = g
+		grep = both(grep, g)
 	}
 	e := newEnv(t)
 	ts := newTmux(t)
@@ -269,7 +269,7 @@ func TestUI_Keyboard(t *testing.T) {
 		if !ok2 && !ok4 && !ok6 {
 			t.Skip("MX_GREP leaves specs 102, 104 and 126 out")
 		}
-		grep = g
+		grep = both(grep, g)
 	}
 	e := newEnv(t)
 	ts := newTmux(t)
@@ -317,6 +317,15 @@ func TestUI_Agents(t *testing.T) {
 	readOnly := e.token("reader", []string{"*"}, nil)
 	control := e.startControl(t, ts, a)
 	runPlaywright(t, e, npx, webDir, strings.Join(specs, "|"), "MX_TOKEN="+full, "MX_RO_TOKEN="+readOnly, "MX_CONTROL="+control, "MX_AGENTS=1")
+}
+
+// both is the grep for an environment that runs only its own specs when
+// MX_GREP narrows the run: a spec must match the environment's own
+// pattern and MX_GREP's. A pull request's smoke run names specs of
+// several environments at once, and one that passed MX_GREP on as it
+// was would run them all, against a hub they were not made for.
+func both(own, narrowed string) string {
+	return `^(?=[\s\S]*(?:` + own + `))(?=[\s\S]*(?:` + narrowed + `))`
 }
 
 func uiTools(t *testing.T) (npx, webDir string) {
