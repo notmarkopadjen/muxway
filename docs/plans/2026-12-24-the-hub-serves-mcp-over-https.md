@@ -374,7 +374,7 @@ specs.
 
 - [x] Diff matches the plan, deviations explained here
 - [x] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
 - [x] Docs and diagrams updated
 
 ### Step 1: the assistant's side, as its documentation has it (2026-12-24)
@@ -434,8 +434,10 @@ custom connectors, and MCP's authorisation and transport pages of
 - **Step 10's last part: the first connection from a real assistant**
   against a hub of the owner's. Nothing here stands in for it; the
   table above is from documentation, not from a connection.
-- The privacy check before the push.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Locally, the smoke suite at `fc610d7` (2026-12-24): 460 tests, 459
+passed. The one that failed, browser spec 151 (a tile dropped on the
+parked row), is not touched by this change and passed when run alone
+afterwards. The recorded run is the one on `main` after the merge.
