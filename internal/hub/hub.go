@@ -37,6 +37,12 @@ type Config struct {
 	NoWeb      bool            // do not serve the web client
 	STT        STT             // the transcriber spoken clips go to, if any
 	Peers      []string        // origins of the owner's other hubs, whose pages may use a session here
+	// MCP serves the reading tools to a remote assistant at /mcp, with
+	// the authorisation pages it needs (mcp.go, oauth.go). Off, every
+	// path of it is not found. MCPRedirectHosts are the hosts an
+	// assistant's redirect address may be on.
+	MCP              bool
+	MCPRedirectHosts []string
 }
 
 // Hub is a running hub.
@@ -56,6 +62,9 @@ type Hub struct {
 	logs      *logRingBuf
 	refused   refusals
 	bearers   bearerClients
+	oauth     *oauthState
+	// api is the hub's own handler, for the calls /mcp makes in process.
+	api http.Handler
 
 	mu     sync.Mutex
 	agents map[string]*agentConn
@@ -97,7 +106,7 @@ func New(cfg Config, log *slog.Logger) (*Hub, error) {
 	logs := newLogRing()
 	log = slog.New(&ringHandler{next: log.Handler(), ring: logs})
 	h := &Hub{cfg: cfg, key: key, store: store, log: log, limits: newLimiter(), events: newEventLog(), talk: newTalkLog(), mails: newMailIDs(),
-		sessions: newSessions(cfg.SessionTTL), shares: newShareState(), logs: logs, agents: map[string]*agentConn{}, gone: map[string]time.Time{}, arrive: make(chan struct{}), codes: map[string]*pairCode{}}
+		sessions: newSessions(cfg.SessionTTL), shares: newShareState(), oauth: newOAuthState(), logs: logs, agents: map[string]*agentConn{}, gone: map[string]time.Time{}, arrive: make(chan struct{}), codes: map[string]*pairCode{}}
 	h.talk.changed = h.noteTalk
 	h.mails.changed = h.noteTalk
 	h.loadTalk()

@@ -73,6 +73,8 @@ func (h *Hub) routes() http.Handler {
 		mux.Handle("/", h.webHandler())
 	}
 	h.adminRoutes(mux)
+	h.mcpRoutes(mux)
+	h.api = mux
 	return securityHeaders(h.cfg.TLSCert != "", h.gate(h.cors(mux)))
 }
 
@@ -199,7 +201,14 @@ func (h *Hub) withPrincipal(next principalHandler) http.HandlerFunc {
 		var why []any
 		if secret, has := presentedToken(r); has {
 			tried = true
-			if t, found := h.store.lookupToken(secret); found {
+			// A call /mcp makes in process carries a token of its kind,
+			// checked as /mcp checked it; from the network that kind is
+			// unknown here.
+			lookup := h.store.lookupToken
+			if viaMCP(r) {
+				lookup = h.mcpToken
+			}
+			if t, found := lookup(secret); found {
 				p, ok = t.principal(), true
 				h.bearers.touch(t.ID, clientType(r), addr)
 			} else {

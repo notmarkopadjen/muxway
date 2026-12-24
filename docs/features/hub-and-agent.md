@@ -62,6 +62,8 @@ muxway hub serve --listen 127.0.0.1:7600 --public-url https://hub.example.com --
 | `--stt-key-file <file>` | file, mode 600, holding the transcriber's key, if it needs one |
 | `--stt-model <name>` | model name sent to the transcriber; default `whisper-1` |
 | `--stt-prompt <text>` | vocabulary hint sent with every clip: host and project names |
+| `--mcp` | serve the reading tools to a remote assistant at `/mcp`, with the authorisation pages; what it reads leaves the hub. Needs `--public-url`, a sign-in provider and the web client; see [the hub as a remote MCP server](remote-mcp.md) |
+| `--mcp-redirect-hosts <hosts>` | hosts an assistant's redirect address may be on, comma separated; default `claude.ai` |
 
 ## Pairing an agent
 

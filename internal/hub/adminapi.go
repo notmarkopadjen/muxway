@@ -162,6 +162,7 @@ type tokenView struct {
 	Write   []string `json:"write"`
 	Admin   bool     `json:"admin"`
 	User    string   `json:"user,omitempty"`
+	Kind    string   `json:"kind,omitempty"`
 	Created int64    `json:"created"`
 	Expires int64    `json:"expires"`
 }
@@ -185,7 +186,7 @@ func nonNil(s []string) []string {
 }
 
 func viewToken(t Token) tokenView {
-	return tokenView{t.ID, t.Name, nonNil(t.Read), nonNil(t.Write), t.Admin, t.User, t.Created.Unix(), t.Expires.Unix()}
+	return tokenView{t.ID, t.Name, nonNil(t.Read), nonNil(t.Write), t.Admin, t.User, t.Kind, t.Created.Unix(), t.Expires.Unix()}
 }
 
 func viewUser(u User) userView {
