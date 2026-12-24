@@ -6,6 +6,7 @@
 41   # a page on another origin cannot use the session
 42   # the headers, and nothing leaves the origin
 43   # token sign-in, the session, logout
+154  # the consent to an assistant: hostile name, nothing ticked, allow and deny
 45   # read a pane, type into it
 46   # a read-only pane refuses input
 47   # a notification raises a badge and a toast

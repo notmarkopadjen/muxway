@@ -2,8 +2,8 @@
 // nothing else. The hub's API is never read here, never cached, never
 // answered; a request under /v1/ passes as if no worker were installed.
 // The build writes the stamp and the asset list below (scripts/stamp-sw.mjs).
-const STAMP = "24f7a8a47dc5b6c8";
-const ASSETS = ["/assets/index-CSi8K6k4.css","/assets/index-CkBelUIX.js"];
+const STAMP = "aab2cedbaab4e2fc";
+const ASSETS = ["/assets/index-BenUtItx.js","/assets/index-Hgj56Xcq.css"];
 const CACHE = 'mx-' + STAMP;
 
 // The page's files: the shell (the page at /, which every app route falls back to), the manifest

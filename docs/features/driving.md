@@ -132,6 +132,18 @@ build host and write on one pane there: it waits on that pane, reads
 what the agent there printed, answers its question, and types the next
 instruction, every step in the hub's audit log under its own token.
 
+### The same over HTTPS, for an assistant elsewhere
+
+An assistant that does not run on a machine of yours cannot start
+`muxway mcp`. A hub started with `--mcp` serves the reading tools at
+`https://<hub>/mcp` with OAuth, for a connector in a hosted assistant:
+see [the hub as a remote MCP server](remote-mcp.md).
+
+| Door | Tools | Token |
+|---|---|---|
+| `muxway mcp` (stdio) | all thirteen | a client token the owner minted, with its grants |
+| `POST /mcp` on the hub | the seven that read; `wait` 50 s at most | one a person consented to: read patterns only, thirty days, good there alone |
+
 ## `muxway skill`
 
 ```sh

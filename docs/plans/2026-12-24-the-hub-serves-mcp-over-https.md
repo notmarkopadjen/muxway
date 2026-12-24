@@ -372,10 +372,69 @@ specs.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
 - [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Docs and diagrams updated
+
+### Step 1: the assistant's side, as its documentation has it (2026-12-24)
+
+Read: the connector documentation at `claude.com/docs/connectors`
+(building, authentication, troubleshooting), the support article on
+custom connectors, and MCP's authorisation and transport pages of
+`2025-06-18` and `2025-11-25`.
+
+| Asked | Found | For this plan |
+|---|---|---|
+| transport | Streamable HTTP; a JSON answer to a POST and `405` to a GET are both allowed | as planned |
+| registration | dynamic registration is supported and is what it uses when the server's metadata does not advertise client-id metadata documents | as planned |
+| redirect address | `https://claude.ai/api/mcp/auth_callback` for the hosted apps; none on another host is documented | **changed**: the default of `--mcp-redirect-hosts` is `claude.ai` alone, not `claude.ai,claude.com` |
+| `resource` | sent on the authorisation and the token request; the metadata's `resource` must equal the address the user typed | as planned: `<public url>/mcp`, exactly |
+| discovery | the `resource_metadata` pointer of the 401 first, then the two well-known paths | as planned |
+| tool hints | a `title`, and `readOnlyHint` or `destructiveHint`, asked of listed connectors and usable by the assistant to decide when to ask | **added**: every tool is listed with them, over stdio too |
+| refresh | it refreshes when the server gives a refresh token; what it does with an ended token and none is not documented | D3 stands; expected: a 401, and the owner connects again. To be seen at the first real connection |
+| limits | a tool call may take 240 s; a result about 150 000 characters; discovery and the token step 10 s | `wait` at 50 s and `read_pane` at 2000 lines are inside them |
+| reachability | the public internet, port 443, IPv4, from the provider's published ranges | in the feature page |
+| protocol version | not documented as a list | **added**: `MCP-Protocol-Version` may also be `2025-11-25`; the hub answers `initialize` with `2025-06-18` |
+
+### Deviations
+
+- **The seam in `internal/mcp` is a transport, not an interface.** The
+  plan gave the server an interface over the client's calls. The client
+  already had one place where a request leaves; `client.Through` hands
+  it a transport, and in the hub that transport is the hub's own
+  handler. Same effect (every tool is the hub's ordinary request under
+  the caller's token), a quarter of the change, and no second
+  implementation of the client to keep in step.
+- **A request is kept in memory under a random id, not sealed into the
+  page.** Section 2 said both; the id in `/connect/<id>` is what was
+  built. It is no credential: answering it takes the person's session.
+- **`/oauth/authorize` answers with a redirect to the hub's own page**,
+  not with a page that continues by itself. The effect is the one
+  planned: the first request that needs the cookie is made by the hub's
+  page.
+- **A code is good for one try, not only one use.** A code presented
+  with a wrong verifier, client or redirect address is spent.
+- **A token whose user lost a pattern is refused, not revoked**: it
+  works again if the user gets the pattern back. Removal of the user
+  revokes, as planned.
+- **Screenshots**: `mcp-consent`, `mcp-consent-picked`,
+  `mcp-consent-hostile-name` and `mcp-consent-answered` (the page of a
+  request already answered); there is no `mcp-consent-denied`, since a
+  denial leaves the hub's page at once.
+- **Tests moved**: a code running out, an ended token, a narrowed user
+  and the fifty-first client are unit tests (`internal/hub/oauth_test.go`):
+  the end-to-end suite cannot wait a minute or thirty days. Test 18's
+  narrowing is there; its removal is end to end.
+- **`--mcp` also needs the web client** (`--no-web` refuses), since the
+  consent page is the web client's.
+
+### Not done
+
+- **Step 10's last part: the first connection from a real assistant**
+  against a hub of the owner's. Nothing here stands in for it; the
+  table above is from documentation, not from a connection.
+- The privacy check before the push.
 
 ## Test run
 
