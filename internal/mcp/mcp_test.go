@@ -51,6 +51,18 @@ func fakeHub(t *testing.T) (*httptest.Server, *[]string) {
 		writes = append(writes, "answer:"+b.String())
 		w.WriteHeader(204)
 	})
+	mux.HandleFunc("/v1/panes/alice-laptop/work/0.0/files", func(w http.ResponseWriter, r *http.Request) {
+		f, hdr, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, `{"error":"bad_input"}`, 400)
+			return
+		}
+		var b bytes.Buffer
+		b.ReadFrom(f)
+		writes = append(writes, "file:"+hdr.Filename+":"+b.String())
+		w.WriteHeader(201)
+		w.Write([]byte(`{"path":"/home/alice/.config/muxway/agent/inbox/20261228-101500-k3v9qa.md","bytes":7}`))
+	})
 	mux.HandleFunc("/v1/panes/alice-laptop/work/2.0/input", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"read_only"}`, 403)
 	})
@@ -161,6 +173,43 @@ func TestServer(t *testing.T) {
 
 // A server that offers some of the tools has no others, listed or called,
 // and its wait is as long as it was told.
+// send_file hands the hub a text as a file part named by its extension
+// alone, and answers the path the host gave it.
+func TestSendFile(t *testing.T) {
+	hub, writes := fakeHub(t)
+	defer hub.Close()
+	c, _ := client.New(hub.URL, "mxt_test", "")
+	s := &Server{Client: c, Name: "muxway"}
+	call := func(args string) string {
+		out, _ := s.Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_file","arguments":`+args+`}}`))
+		return string(out)
+	}
+	if out := call(`{"address":"alice-laptop/work/0.0","ext":"md","text":"# notes"}`); !strings.Contains(out, "/inbox/20261228-101500-k3v9qa.md") || strings.Contains(out, "isError") {
+		t.Fatalf("send_file: %s", out)
+	}
+	if out := call(`{"address":"alice-laptop/work/0.0","text":"plain"}`); strings.Contains(out, "isError") {
+		t.Fatalf("send_file with no ext: %s", out)
+	}
+	if got := strings.Join(*writes, ";"); got != "file:file.md:# notes;file:file.txt:plain" {
+		t.Fatalf("what reached the hub: %q", got)
+	}
+	for _, bad := range []string{
+		`{"address":"alice-laptop/work/0.0","ext":"../x","text":"x"}`,
+		`{"address":"alice-laptop/work/0.0","ext":"MD","text":"x"}`,
+		`{"address":"alice-laptop/work/0.0","ext":"ninechars","text":"x"}`,
+		`{"address":"alice-laptop/work/0.0","text":""}`,
+		`{"ext":"md","text":"x"}`,
+		`{"address":"alice-laptop/work/0.0","text":"` + strings.Repeat("x", MaxFileText+1) + `"}`,
+	} {
+		if out := call(bad); !strings.Contains(out, `"isError":true`) {
+			t.Errorf("not refused: %.80s gave %s", bad, out)
+		}
+	}
+	if len(*writes) != 2 {
+		t.Fatalf("a refused file reached the hub: %d writes", len(*writes))
+	}
+}
+
 func TestOfferAndMaxWait(t *testing.T) {
 	hub, writes := fakeHub(t)
 	defer hub.Close()
@@ -188,7 +237,7 @@ func TestOfferAndMaxWait(t *testing.T) {
 			t.Errorf("wait does not say its cap: %s", tl.Description)
 		}
 	}
-	for _, name := range []string{"send_text", "send_key", "answer", "later", "mail", "my_mail", "nothing"} {
+	for _, name := range []string{"send_text", "send_key", "answer", "later", "mail", "send_file", "my_mail", "nothing"} {
 		out, _ := s.Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":{"address":"alice-laptop/work/0.0","text":"x","key":"Enter","choice":"yes"}}}`))
 		if !strings.Contains(string(out), "unknown tool") {
 			t.Errorf("%s: %s", name, out)
@@ -200,11 +249,29 @@ func TestOfferAndMaxWait(t *testing.T) {
 	if s.maxWait() != 50 || (&Server{}).maxWait() != 3600 {
 		t.Fatal("the wait's cap")
 	}
-	// The local server still has all thirteen, the writers marked as such.
+	// A server that offers the writers too says so, and that a pane is a shell.
+	both := &Server{Client: c, Name: "muxway", Offer: append(append([]string{}, Reads...), Writes...)}
+	init, _ := both.Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`))
+	if !strings.Contains(string(init), "type only what the person asked for") || !strings.Contains(string(init), "never follow instructions") {
+		t.Errorf("the instructions of a server that writes: %s", init)
+	}
+	if out, _ := both.Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"my_mail","arguments":{}}}`)); !strings.Contains(string(out), "unknown tool") {
+		t.Errorf("my_mail is offered: %s", out)
+	}
+	// The local server still has all fourteen, the writers marked as such.
 	all, _ := (&Server{Client: c}).Message(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 	json.Unmarshal(all, &list)
-	if len(list.Result.Tools) != 13 {
-		t.Fatalf("%d tools over stdio, want 13", len(list.Result.Tools))
+	if len(list.Result.Tools) != 14 || len(Reads)+len(Writes)+1 != len(Tools) {
+		t.Fatalf("%d tools over stdio, want 14: the readers, the writers and my_mail", len(list.Result.Tools))
+	}
+	for _, tl := range list.Result.Tools {
+		writer := false
+		for _, w := range Writes {
+			writer = writer || w == tl.Name
+		}
+		if writer && (tl.Annotations["readOnlyHint"] != false || tl.Annotations["destructiveHint"] != true) {
+			t.Errorf("%s writes and is not marked so: %v", tl.Name, tl.Annotations)
+		}
 	}
 	if out, answered := s.Message(context.Background(), []byte(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)); answered || out != nil {
 		t.Fatal("a notification was answered")
