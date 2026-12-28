@@ -68,6 +68,12 @@ func (r *oauthRig) do(method, path, body string, headers ...string) *httptest.Re
 // code walks to a code for the patterns picked.
 func (r *oauthRig) code(verifier string, read ...string) string {
 	r.t.Helper()
+	return r.codeWriting(verifier, read, nil)
+}
+
+// codeWriting is code with panes to type into picked as well.
+func (r *oauthRig) codeWriting(verifier string, read, write []string) string {
+	r.t.Helper()
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{"response_type": {"code"}, "client_id": {r.client}, "redirect_uri": {testRedirect},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}, "resource": {"https://hub.example.com/mcp"}}
@@ -76,7 +82,11 @@ func (r *oauthRig) code(verifier string, read ...string) string {
 	if w.Code != http.StatusFound || id == "" {
 		r.t.Fatalf("authorize: %d %s", w.Code, w.Body)
 	}
-	raw, _ := json.Marshal(map[string]any{"id": id, "allow": true, "read": read})
+	body := map[string]any{"id": id, "allow": true, "read": read}
+	if write != nil {
+		body["write"] = write
+	}
+	raw, _ := json.Marshal(body)
 	w = r.do("POST", "/oauth/consent", string(raw), "Cookie", sessionCookie+"="+r.cookie, clientHeader, "test")
 	var out struct {
 		Redirect string `json:"redirect"`
@@ -179,6 +189,101 @@ func TestAnMCPTokenEndsWithItsTimeAndItsConsent(t *testing.T) {
 	}
 }
 
+// tools is how many tools /mcp lists for a token, or minus its refusal.
+func (r *oauthRig) tools(token string) int {
+	w := r.do("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, "Authorization", "Bearer "+token)
+	if w.Code != http.StatusOK {
+		return -w.Code
+	}
+	var out struct {
+		Result struct {
+			Tools []json.RawMessage `json:"tools"`
+		} `json:"result"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &out)
+	return len(out.Result.Tools)
+}
+
+// A token that may type lives a year as one that reads does, is held to
+// the person's write patterns at every call as to their read ones, and
+// only reads on a hub that no longer lets this door write.
+func TestAnMCPTokenThatWrites(t *testing.T) {
+	const p0, p1 = "alice-laptop/work/0.0", "alice-laptop/work/0.1"
+	if mcpTokenTTL != 365*24*time.Hour {
+		t.Fatalf("a token of /mcp lives %v, want a year", mcpTokenTTL)
+	}
+	r := newOAuthRig(t)
+	users := func(change func(u *User)) {
+		r.h.store.mu.Lock()
+		change(&r.h.store.s.Users[0])
+		r.h.store.mu.Unlock()
+	}
+	users(func(u *User) { u.Write = []string{p0} })
+	v := strings.Repeat("v", 43)
+
+	// The hub does not let the door write: a write pattern buys no code,
+	// and a code from when it did buys no token.
+	raw := `{"id":"x","allow":true,"read":["` + p0 + `"],"write":["` + p0 + `"]}`
+	if w := r.do("POST", "/oauth/consent", raw, "Cookie", sessionCookie+"="+r.cookie, clientHeader, "test"); w.Code != http.StatusForbidden {
+		t.Fatalf("a write pattern without MCPWrite: %d %s", w.Code, w.Body)
+	}
+	r.h.cfg.MCPWrite = true
+	late := r.codeWriting(v, []string{p0}, []string{p0})
+	r.h.cfg.MCPWrite = false
+	if w := r.exchange(late, v); w.Code != http.StatusBadRequest {
+		t.Fatalf("a writing code on a hub that stopped: %d %s", w.Code, w.Body)
+	}
+	r.h.cfg.MCPWrite = true
+
+	// A code whose person lost the write pattern before it was traded.
+	lost := r.codeWriting(v, []string{p0}, []string{p0})
+	users(func(u *User) { u.Write = nil })
+	if w := r.exchange(lost, v); w.Code != http.StatusBadRequest {
+		t.Fatalf("a code past its consent: %d %s", w.Code, w.Body)
+	}
+	users(func(u *User) { u.Write = []string{p0} })
+
+	w := r.exchange(r.codeWriting(v, []string{p0, p1}, []string{p0}), v)
+	var out struct {
+		Token string `json:"access_token"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &out)
+	if w.Code != http.StatusOK || out.Token == "" {
+		t.Fatalf("token: %d %s", w.Code, w.Body)
+	}
+	held := r.h.store.tokens()[0]
+	if held.Kind != kindMCP || len(held.Write) != 1 || held.Write[0] != p0 || held.Admin || held.Expires.Sub(held.Created) != mcpTokenTTL {
+		t.Fatalf("the token as kept: %+v", held)
+	}
+	if got := r.tools(out.Token); got != 13 {
+		t.Fatalf("a writing token is offered %d tools, want 13", got)
+	}
+	// A reading token on the same hub has the seven.
+	if got := r.tools(r.token(p0)); got != 7 {
+		t.Fatalf("a reading token is offered %d tools, want 7", got)
+	}
+
+	// The person loses the write pattern: no token at all, until it is back.
+	users(func(u *User) { u.Write = []string{p1} })
+	if got := r.tools(out.Token); got != -http.StatusUnauthorized {
+		t.Fatalf("after the person lost the write pattern: %d", got)
+	}
+	users(func(u *User) { u.Write = []string{p1, p0} })
+	if got := r.tools(out.Token); got != 13 {
+		t.Fatalf("with the pattern back: %d", got)
+	}
+
+	// The hub is started without --mcp-write again: the token reads on.
+	r.h.cfg.MCPWrite = false
+	if got := r.tools(out.Token); got != 7 {
+		t.Fatalf("on a hub that stopped letting the door write: %d tools", got)
+	}
+	w = r.do("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"send_text","arguments":{"address":"`+p0+`","text":"x"}}}`, "Authorization", "Bearer "+out.Token)
+	if !strings.Contains(w.Body.String(), "unknown tool") {
+		t.Fatalf("send_text there: %s", w.Body)
+	}
+}
+
 func TestRegisteredClientsAreCapped(t *testing.T) {
 	r := newOAuthRig(t)
 	now := time.Now().UTC()
@@ -234,6 +339,12 @@ func TestClientNamesAreMadeFitToShow(t *testing.T) {
 		if got := clientName(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestCheckMCPWrite(t *testing.T) {
+	if err := CheckMCP(Config{MCPWrite: true}); err == nil || !strings.Contains(err.Error(), "--mcp-write needs --mcp") {
+		t.Fatalf("--mcp-write alone: %v", err)
 	}
 }
 

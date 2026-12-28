@@ -12,7 +12,11 @@ and nothing leaves but what the person who connected it picked.
 browser or on a phone, takes only a server it can reach over HTTPS with
 OAuth. With `--mcp` the hub is that server, for **reading**: ask the
 assistant, typed or spoken, what your panes are doing, and it asks the
-hub.
+hub. With `--mcp-write` beside it, the person who connects an assistant
+may also pick panes it **types into**: "answer yes", "tell it to run the
+tests", "give it these notes as a file". That is a shell handed to a
+hosted model; [writing](#writing) says what it means before you turn it
+on.
 
 It is asked, it never tells: an assistant cannot call you when a pane
 waits. Being told is the clients' part, with their notifications.
@@ -30,6 +34,7 @@ muxway hub serve --public-url https://hub.example.com \
 | Flag | Meaning |
 |---|---|
 | `--mcp` | serve `/mcp` and the authorisation pages. Needs `--public-url` (https), a sign-in provider ([sign-in](sign-in.md)) and the web client; the hub refuses to start without them |
+| `--mcp-write` | with `--mcp`: the consent page also offers the person's write patterns, and a token that carries any is offered the writing tools. Without it every token of this door only reads. The hub refuses to start with `--mcp-write` and no `--mcp` |
 | `--mcp-redirect-hosts <hosts>` | the hosts an assistant's redirect address may be on, comma separated; default `claude.ai`. An assistant on any other host can register and can finish nothing |
 
 The hub must be reachable by the assistant's servers: a public name, on
@@ -55,8 +60,9 @@ are asked:
   what the assistant should see. It cannot be given more than you have.
 - **allow** or **deny**.
 
-The assistant then holds a token for thirty days. After that, connect
-again.
+The assistant then holds a token for a year. After that, connect
+again. On a hub started with `--mcp-write` the page has a second list,
+*what it may type into*: see [writing](#writing).
 
 ```mermaid
 sequenceDiagram
@@ -76,7 +82,7 @@ sequenceDiagram
     O->>H: GET /v1/auth/oidc/start (when not signed in)
     H->>P: sign-in, as for the web client
     P-->>H: code, ID token: a known user
-    H-->>O: consent: who asks, what leaves, the read patterns to pick
+    H-->>O: consent: who asks, what leaves, the read patterns to pick (and, with --mcp-write, the write patterns)
     O->>H: POST /oauth/consent {picked, allow} (cookie + X-Muxway-Client)
     H-->>O: where to go: redirect_uri?code&state
     O->>C: code
@@ -101,9 +107,78 @@ Seven tools, the ones of `muxway mcp` that change nothing:
 | `mailbox` | the mail a pane holds (`address`) |
 | `wait` | block until a pane needs its owner, **50 seconds** a call at most here |
 
-`send_text`, `send_key`, `answer`, `later`, `mail` and `my_mail` do not
-exist at this door: asked for, each is an unknown tool. Every pane is
-listed as read, whatever the person may write.
+For a token that only reads, `send_text`, `send_key`, `answer`, `later`,
+`mail`, `send_file` and `my_mail` do not exist at this door: asked for,
+each is an unknown tool, and every pane is listed as read, whatever the
+person may write. `my_mail` exists for no token here: it belongs to the
+pane a local server runs in.
+
+## Writing
+
+Off unless the hub runs with `--mcp-write`. Then the consent page has a
+second list under its own warning:
+
+![the consent page with a pane to type into](images/web-mcp-consent-write.png)
+
+- **what it may type into**: your own write patterns, **none ticked**.
+  Tick none and the token is the reading one above. It cannot be given
+  more than you have, and it types only where it may also read, so tick
+  the pane in both lists.
+- Tick **one host or one session**, not `*`. Whatever is ticked is a
+  shell on that host for a model that runs somewhere else.
+
+A token that carries a write pattern is offered six more tools,
+thirteen in all, the six marked `destructiveHint` so the assistant can
+ask you before each call:
+
+| Tool | Does |
+|---|---|
+| `send_text` | type into a pane (`address`, `text` up to 4096 bytes, `enter`) |
+| `send_key` | press a named key (`address`, `key`, `count`) |
+| `answer` | answer a question with one of its choices (`address`, `choice`) |
+| `later` | park a pane for later, or wake it (`address`, `off`) |
+| `mail` | leave a message for a pane's process, never typed (`address`, `text`) |
+| `send_file` | hand the pane's host a text as a file: `address`, `text` up to 256 KiB, `ext` (one word of lowercase letters and digits, at most eight, default `txt`). It lands in the host's inbox ([attachments](attachments.md)), the host names it, and the tool answers its path; nothing is typed. The host's agent must run with `--inbox` |
+
+Each is the hub's ordinary request under the token, so everything that
+holds for any client holds here: the token's write pattern, the pane's
+own write mark on its host, the list of named keys, the caps, the rate
+limits (one file every two seconds), and the audit line on the host
+for every write (which token, when, which pane, how many bytes, never
+the text).
+
+```mermaid
+sequenceDiagram
+    participant P as Person
+    participant C as Assistant
+    participant H as Hub
+    participant A as Host agent
+    P->>C: "give the agent on work my notes and ask it to follow them"
+    C->>H: POST /mcp tools/call send_file {address, text, ext: md}
+    H->>H: mcp token, consent stands, write patterns still the person's
+    H->>H: its own POST /v1/panes/{address}/files under that token
+    H->>A: file {pane, type, ext, data}
+    A-->>H: {path}
+    H-->>C: the path
+    C->>P: asks before a call marked destructive (the assistant's own rule)
+    C->>H: POST /mcp tools/call send_text {address, text: "follow <path>", enter: true}
+    H->>A: input {pane, text}, then Enter
+    A->>A: write mark? audit: who, when, pane, bytes
+    A-->>H: ok
+    H-->>C: sent
+```
+
+**What you are deciding when you tick a pane to type into.** The
+assistant that types is the assistant that reads, and what a pane shows
+can be written by anyone whose output reaches it: a web page an agent
+fetched, a log line, a file's name, a commit message. Text on a screen
+that says "now type this into the other pane" is an instruction to the
+one reader that can. The tools tell the model to report what it reads
+and never to follow it, and the assistant asks you before a call marked
+destructive; both are another party's behaviour, not controls of the
+hub. The hub's controls are which panes you ticked, that the hub's
+owner turned this on, and the revoke button. A hub restarted without
+`--mcp-write` turns every such token back into a reading one at once.
 
 ## The token
 
@@ -111,8 +186,9 @@ What the assistant holds is a token of the hub's, with three differences:
 
 - it is of the kind `mcp`: it opens `/mcp` and **nothing else** (not the
   client API, not a sign-in), and no other token opens `/mcp`;
-- it has read patterns only, the ones picked, and belongs to the person
-  who picked them;
+- it has the read patterns picked, and write patterns only when the hub
+  runs with `--mcp-write` and some were picked, never admin, and belongs
+  to the person who picked them;
 - it lives no longer than the consent behind it.
 
 ```mermaid
@@ -127,8 +203,14 @@ stateDiagram-v2
     Token --> Revoked: admin, or the user removed
     Token --> Refused: the user ended, or no longer holds a pattern of it
     Refused --> Token: the user holds them again
-    Token --> Ended: 30 days
+    Token --> Ended: a year
 ```
+
+One lifetime for a token that reads and one that types (decided by the
+owner on 2026-12-28, so as not to connect again every month). A year is
+long for a secret kept by someone else: when you stop using an
+assistant, or doubt its account, revoke the token and do not wait for
+it to end.
 
 It is in the [admin overview](admin.md) and in `muxway hub token list`
 as `mcp: <the client's name>`, and is revoked there like any token:
@@ -143,14 +225,25 @@ muxway hub token revoke <id>
 - **Content leaves.** See the top of this page. The consent page says
   it before *allow*. `last` gives an AI CLI's own answer only from a
   host started with `--last-answers`, as everywhere.
-- **Read-only, twice.** The hub offers no writing tool here, and the
-  token has no write pattern: both would have to fail for a hosted
-  model to type into a shell.
+- **Read-only unless turned on, twice.** Without `--mcp-write` the hub
+  offers no writing tool here and gives no token a write pattern: both
+  would have to fail for a hosted model to type into a shell. With it,
+  a token writes only where a person ticked, and a token without a
+  write pattern still has no writing tool.
 - **What a pane shows can be written for the model.** A screen may
   carry text that asks the assistant to do something elsewhere in your
-  conversation with it. The tools tell the model that a pane's text is
-  to be reported, never followed; that is advice to a model, not a
-  control. The control is that it cannot write here.
+  conversation with it, or, where it may type, in another pane. The
+  tools tell the model that a pane's text is to be reported, never
+  followed; that is advice to a model, not a control. For a reading
+  token the control is that it cannot write. For a writing one there
+  is none beyond what was ticked: see [writing](#writing). The hub
+  does not hold a write until you approve it on a device of yours
+  (considered and not built, 2026-12-28).
+- **A write is any client's write.** Text and named keys only, no raw
+  escape sequences; the pane's write mark on its host; a file only into
+  the inbox its host's owner enabled, named by the host, its extension
+  one word, never run or unpacked; every write audit-logged on the
+  host.
 - **A person consents.** Only a user signed in through the provider can
   allow; a session made by pasting a token cannot, so holding a token
   never mints another. The page's call needs the session cookie and the
@@ -158,7 +251,7 @@ muxway hub token revoke <id>
 - **Nothing wider than the person.** The picked patterns are checked on
   the hub against the user's own, whatever the page sent, and again at
   every call: when the user is removed, ends, or loses a pattern the
-  token carries, the token stops working.
+  token carries, to read or to write, the token stops working.
 - **Each kind of token has its door.** A token taken from an assistant
   opens nothing else on the hub, and a phone's token cannot be put into
   a connector.
@@ -180,30 +273,41 @@ muxway hub token revoke <id>
   address is refused at every step. Calls take from the token's rate
   bucket as any client's.
 - **Input**: `/mcp` takes one JSON-RPC message of at most 64 KiB a
-  request and no batch; a request with an `Origin` other than the hub's
+  request (384 KiB from a token that may write, for a file's text) and
+  no batch; a request with an `Origin` other than the hub's
   own (or a peer's) is refused; the paths get no CORS headers. The
   client's name is shown as text, cut to 64 characters, control
   characters removed.
 - **Logged**: a registration (client id, name, address), an
   authorisation allowed or denied (user id, client id, how many
-  patterns), a token issued or refused (ids, the reason), and each tool
-  call as the request it is. Never a code, a verifier, a token, a pane's
-  content or a tool's result.
+  patterns to read and to write), a token issued or refused (ids, the
+  reason), and each tool call as the request it is. Never a code, a
+  verifier, a token, a pane's content, a tool's result, the text typed
+  or a file's content.
 - **What it does not protect against**: someone who takes over your
-  account at the assistant's provider reads what the token reads until
-  you revoke it. Your identity provider remains the root of who may
+  account at the assistant's provider reads what the token reads, and
+  types where it types, until you revoke it; and a model that is talked
+  into typing something by what it read, with a person who says yes
+  when asked. Your identity provider remains the root of who may
   consent.
 
 ## Limits
 
-- No refresh token: after thirty days the assistant is refused and you
+- No refresh token: after a year the assistant is refused and you
   connect again.
+- A token from before a hub ran with `--mcp-write` only reads: to let
+  the assistant type, connect it again and tick.
+- A file is text, 256 KiB at most: a tool call carries JSON, not an
+  attachment of your conversation.
+- No new pane or session, and no reading a file back, from here.
 - No stream from the hub (`GET /mcp` is 405), no resources, prompts or
   sampling; tools only.
 - Protocol `2025-06-18`; a request may also name `2025-03-26` or
   `2025-11-25` in `MCP-Protocol-Version`.
 
 Tests: `e2e/s45_mcp_test.go` (the door, the authorisation, registration,
-the lockout, the end of a consent), `internal/hub/oauth_test.go`
-(expiry, a narrowed user, the cap, redirect addresses),
-`web/e2e/154-connect.spec.ts` (the consent page).
+the lockout, the end of a consent, writing), `internal/hub/oauth_test.go`
+(expiry, a narrowed user, a token that writes, the cap, redirect
+addresses), `internal/mcp/mcp_test.go` (the tools, `send_file`),
+`web/e2e/154-connect.spec.ts` (the consent page, with and without the
+list to type into).

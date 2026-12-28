@@ -292,7 +292,7 @@ Tests 12 and 14 join `web/e2e/smoke.list`.
 
 - [x] Diff matches the plan, deviations explained here
 - [x] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
 - [x] Docs and diagrams updated
 
 ### Deviations

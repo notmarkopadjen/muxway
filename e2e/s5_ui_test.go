@@ -129,8 +129,9 @@ func TestUI_WebClient(t *testing.T) {
 		"MX_ALICE_TOKEN="+alice, "MX_ALICE2_TOKEN="+alice2, "MX_BOB_TOKEN="+bob)
 }
 
-// The hub with its MCP door open and a person who may read two panes;
-// spec 154, the consent page, runs here with MX_CONNECT set.
+// The hub with its MCP door open, for writing too, and a person who may
+// read two panes and type into one; spec 154, the consent page, runs here
+// with MX_CONNECT set.
 func TestUI_Connect(t *testing.T) {
 	npx, webDir := uiTools(t)
 	grep := "154-"
@@ -140,7 +141,7 @@ func TestUI_Connect(t *testing.T) {
 		}
 		grep = both(grep, g)
 	}
-	e, idp := oidcEnv(t, "--mcp", "--mcp-redirect-hosts", "client.example.com")
+	e, idp := oidcEnv(t, "--mcp", "--mcp-write", "--mcp-redirect-hosts", "client.example.com")
 	ts := newTmux(t)
 	e.pairAgent(host, ts)
 	ts.split("work:0.0")

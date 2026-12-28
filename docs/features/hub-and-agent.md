@@ -63,6 +63,7 @@ muxway hub serve --listen 127.0.0.1:7600 --public-url https://hub.example.com --
 | `--stt-model <name>` | model name sent to the transcriber; default `whisper-1` |
 | `--stt-prompt <text>` | vocabulary hint sent with every clip: host and project names |
 | `--mcp` | serve the reading tools to a remote assistant at `/mcp`, with the authorisation pages; what it reads leaves the hub. Needs `--public-url`, a sign-in provider and the web client; see [the hub as a remote MCP server](remote-mcp.md) |
+| `--mcp-write` | with `--mcp`: a person who connects an assistant may also pick panes it types into, and such a token is offered the writing tools. A shell for a hosted model: read [writing](remote-mcp.md#writing) first |
 | `--mcp-redirect-hosts <hosts>` | hosts an assistant's redirect address may be on, comma separated; default `claude.ai` |
 
 ## Pairing an agent

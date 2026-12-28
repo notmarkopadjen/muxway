@@ -311,13 +311,14 @@ func (st *Store) tokenBySecret(secret string) (Token, bool) {
 	return Token{}, false
 }
 
-// createMCPToken mints the token an assistant holds: read patterns only,
-// for a user, named after the client it was issued to.
-func (st *Store) createMCPToken(name string, read []string, user, client string, ttl time.Duration) (string, Token, error) {
+// createMCPToken mints the token an assistant holds: the read patterns a
+// user picked, the write patterns too where the hub let them pick any,
+// never admin, named after the client it was issued to.
+func (st *Store) createMCPToken(name string, read, write []string, user, client string, ttl time.Duration) (string, Token, error) {
 	secret := "mxt_" + secure.Random(32)
 	h := hashToken(secret)
 	now := time.Now().UTC()
-	t := Token{ID: h[:8], Name: name, Hash: h, Read: read, User: user, Kind: kindMCP, Client: client, Created: now, Expires: now.Add(ttl)}
+	t := Token{ID: h[:8], Name: name, Hash: h, Read: read, Write: write, User: user, Kind: kindMCP, Client: client, Created: now, Expires: now.Add(ttl)}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if !st.hasUser(user) {
