@@ -29,9 +29,11 @@ import (
 
 // How long each step lives. Variables so a test can let one run out.
 var (
-	pendingTTL  = 10 * time.Minute
-	codeTTL     = 60 * time.Second
-	mcpTokenTTL = 30 * 24 * time.Hour
+	pendingTTL = 10 * time.Minute
+	codeTTL    = 60 * time.Second
+	// A year, for a token that reads and for one that writes: decided by
+	// the owner on 2026-12-28, so as not to connect again every month.
+	mcpTokenTTL = 365 * 24 * time.Hour
 	// unusedClientTTL is how long a registration that never finished an
 	// authorisation is kept.
 	unusedClientTTL = 24 * time.Hour
@@ -76,6 +78,7 @@ type grant struct {
 	challenge string
 	user      string
 	read      []string
+	write     []string
 	expires   time.Time
 	token     string
 }
@@ -372,10 +375,18 @@ func (h *Hub) handleOAuthPending(w http.ResponseWriter, r *http.Request, p Princ
 	if ru, err := url.Parse(pend.redirect); err == nil {
 		host = ru.Hostname()
 	}
+	// What may be typed into is offered only where the hub lets this door
+	// write at all.
+	var write []string
+	if h.cfg.MCPWrite {
+		write = u.Write
+	}
 	reply(w, map[string]any{
 		"client_name":   c.Name,
 		"redirect_host": host,
 		"read":          nonNil(u.Read),
+		"write":         nonNil(write),
+		"may_write":     h.cfg.MCPWrite,
 		"days":          int(mcpTokenTTL / (24 * time.Hour)),
 		"expires":       pend.expires.Unix(),
 	})
@@ -399,6 +410,7 @@ func (h *Hub) handleOAuthConsent(w http.ResponseWriter, r *http.Request, p Princ
 		ID    string   `json:"id"`
 		Allow bool     `json:"allow"`
 		Read  []string `json:"read"`
+		Write []string `json:"write"`
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, oauthBody))
 	dec.DisallowUnknownFields()
@@ -407,6 +419,12 @@ func (h *Hub) handleOAuthConsent(w http.ResponseWriter, r *http.Request, p Princ
 		return
 	}
 	if in.Allow && (len(in.Read) == 0 || len(in.Read) > len(u.Read) || !subset(in.Read, u.Read)) {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	// A pane to type into is one of the person's own, and only on a hub
+	// that lets this door write.
+	if in.Allow && len(in.Write) > 0 && (!h.cfg.MCPWrite || len(in.Write) > len(u.Write) || !subset(in.Write, u.Write)) {
 		fail(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -439,11 +457,11 @@ func (h *Hub) handleOAuthConsent(w http.ResponseWriter, r *http.Request, p Princ
 	code := secure.Random(32)
 	h.oauth.mu.Lock()
 	h.oauth.grants[hashToken(code)] = &grant{client: pend.client, redirect: pend.redirect, challenge: pend.challenge,
-		user: u.ID, read: append([]string{}, in.Read...), expires: time.Now().Add(codeTTL)}
+		user: u.ID, read: append([]string{}, in.Read...), write: append([]string(nil), in.Write...), expires: time.Now().Add(codeTTL)}
 	h.oauth.mu.Unlock()
 	q.Set("code", code)
 	back.RawQuery = q.Encode()
-	h.log.Info("authorisation allowed", "user", u.ID, "client", pend.client, "patterns", len(in.Read))
+	h.log.Info("authorisation allowed", "user", u.ID, "client", pend.client, "patterns", len(in.Read), "write", len(in.Write))
 	reply(w, map[string]string{"redirect": back.String()})
 }
 
@@ -524,11 +542,11 @@ func (h *Hub) handleOAuthToken(w http.ResponseWriter, r *http.Request) {
 	}
 	c, ok := h.store.oauthClient(was.client)
 	u, uok := h.store.userByID(was.user)
-	if !ok || !uok || !subset(was.read, u.Read) {
+	if !ok || !uok || !subset(was.read, u.Read) || !subset(was.write, u.Write) || (len(was.write) > 0 && !h.cfg.MCPWrite) {
 		refuse("the consent no longer stands", "client", was.client)
 		return
 	}
-	secret, t, err := h.store.createMCPToken("mcp: "+c.Name, was.read, u.ID, c.ID, mcpTokenTTL)
+	secret, t, err := h.store.createMCPToken("mcp: "+c.Name, was.read, was.write, u.ID, c.ID, mcpTokenTTL)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "internal")
 		return
@@ -539,7 +557,7 @@ func (h *Hub) handleOAuthToken(w http.ResponseWriter, r *http.Request) {
 	}
 	h.oauth.mu.Unlock()
 	h.store.touchOAuthClient(c.ID, now.UTC())
-	h.log.Info("token created", "token", t.ID, "name", t.Name, "user", u.ID, "client", c.ID, "expires", t.Expires.Format(time.RFC3339), "by", "oauth")
+	h.log.Info("token created", "token", t.ID, "name", t.Name, "user", u.ID, "client", c.ID, "write", len(t.Write), "expires", t.Expires.Format(time.RFC3339), "by", "oauth")
 	w.Header().Set("Pragma", "no-cache")
 	reply(w, map[string]any{
 		"access_token": secret,

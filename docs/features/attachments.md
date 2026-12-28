@@ -62,6 +62,12 @@ nothing. On Android an image pasted into the line, a file picked with
 `⇪` or one shared to muxway lands the same way; see [the Android
 page](https://github.com/notmarkopadjen/muxway-android/blob/main/docs/features/attachments.md).
 
+An assistant connected through the hub's MCP door with panes to type
+into, and a program using `muxway mcp`, hand over a file with the
+`send_file` tool: a text, up to 256 KiB, under an extension of its
+choosing. It is the same upload under the tool's token, so everything
+below holds for it; see [the hub as a remote MCP server](remote-mcp.md#writing).
+
 ## How it works
 
 ```mermaid

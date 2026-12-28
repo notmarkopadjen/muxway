@@ -40,6 +40,10 @@ func ValidFileName(name string) bool {
 	return fileName.MatchString(name)
 }
 
+// ValidExt says whether ext is an extension a file may be kept under:
+// one short word of lowercase letters and digits.
+func ValidExt(ext string) bool { return extWord.MatchString(ext) }
+
 // NamedExt is all a client's name for a file contributes: the word after
 // its last dot, lowercased, when it is one; else nothing.
 func NamedExt(name string) string {

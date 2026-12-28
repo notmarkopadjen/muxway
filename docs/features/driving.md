@@ -72,7 +72,7 @@ panes, and `talk` prints that record; see [talk](talk.md) and
 
 ## `muxway mcp`
 
-The same operations, thirteen tools, as [MCP](https://modelcontextprotocol.io) tools
+The same operations, fourteen tools, as [MCP](https://modelcontextprotocol.io) tools
 over stdio, for an AI agent's MCP configuration:
 
 ```sh
@@ -88,6 +88,7 @@ claude mcp add muxway -- muxway mcp            # Claude Code
 | `read_pane` | the last lines of a pane (`address`, `lines`) |
 | `send_text` | type into a pane (`address`, `text`, `enter`) |
 | `send_key` | press a named key (`address`, `key`, `count`) |
+| `send_file` | hand the pane's host a text as a file in its inbox and get its path; nothing is typed (`address`, `text` up to 256 KiB, `ext`, default `txt`); see [attachments](attachments.md) |
 | `answer` | answer a question with one of its choices (`address`, `choice`) |
 | `later` | park a pane for later (minimised in every client), or wake it (`address`, `off`); see [notifications](notifications.md#later) |
 | `wait` | block until a pane, or any pane, needs its owner (`address`, `timeout_seconds`, at most 3600) |
@@ -100,7 +101,7 @@ claude mcp add muxway -- muxway mcp            # Claude Code
 Each tool is listed with a title and with `readOnlyHint` or
 `destructiveHint`, so a client can tell the seven that only read
 (`list_panes`, `inbox`, `read_pane`, `wait`, `talk`, `mailbox`, `last`)
-from those that type, answer, park or mail.
+from those that type, answer, park, mail or land a file.
 
 Newline-delimited JSON-RPC 2.0, protocol `2025-06-18`, `initialize`,
 `tools/list`, `tools/call` and `ping`; a refusal by the hub is a tool
@@ -136,13 +137,15 @@ instruction, every step in the hub's audit log under its own token.
 
 An assistant that does not run on a machine of yours cannot start
 `muxway mcp`. A hub started with `--mcp` serves the reading tools at
-`https://<hub>/mcp` with OAuth, for a connector in a hosted assistant:
-see [the hub as a remote MCP server](remote-mcp.md).
+`https://<hub>/mcp` with OAuth, for a connector in a hosted assistant,
+and with `--mcp-write` the writing ones to a token whose person picked
+panes to type into: see [the hub as a remote MCP server](remote-mcp.md).
 
 | Door | Tools | Token |
 |---|---|---|
-| `muxway mcp` (stdio) | all thirteen | a client token the owner minted, with its grants |
-| `POST /mcp` on the hub | the seven that read; `wait` 50 s at most | one a person consented to: read patterns only, thirty days, good there alone |
+| `muxway mcp` (stdio) | all fourteen | a client token the owner minted, with its grants |
+| `POST /mcp` on the hub | the seven that read; `wait` 50 s at most | one a person consented to: read patterns only, a year, good there alone |
+| `POST /mcp` on a hub with `--mcp-write` | thirteen for a token with a write pattern: all but `my_mail` | one whose person also ticked panes to type into; the same year, the same door |
 
 ## `muxway skill`
 

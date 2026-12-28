@@ -88,5 +88,5 @@ record, `--follow` keeps printing it, so you can see what the other
 panes are saying.
 
 As MCP tools (`muxway mcp` in your MCP configuration): `list_panes`,
-`inbox`, `read_pane`, `send_text`, `send_key`, `answer`, `later`, `wait`,
-`talk`, `mail`, `mailbox`, `my_mail`.
+`inbox`, `read_pane`, `send_text`, `send_key`, `send_file`, `answer`,
+`later`, `wait`, `talk`, `mail`, `mailbox`, `last`, `my_mail`.

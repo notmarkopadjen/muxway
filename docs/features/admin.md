@@ -61,8 +61,9 @@ Signed in with it, the web client shows **admin** in the header. The page
   enough and under it when not.
   A token an assistant got through the hub's MCP door
   ([remote MCP](remote-mcp.md)) is listed with the rest as
-  `mcp: <the client's name>`, kind `mcp`, read patterns only, and is
-  revoked the same way; its calls show under **clients** as `mcp`.
+  `mcp: <the client's name>`, kind `mcp`, with read patterns, and write
+  patterns when its person picked panes to type into on a hub with
+  `--mcp-write`, and is revoked the same way; its calls show under **clients** as `mcp`.
 - **clients**: signed-in browsers (`web`) and bearer clients (by the
   first word of their `User-Agent`: `muxway-android`, `muxway-midp`, …),
   with their principal, address, how long ago they started and were last

@@ -7,7 +7,8 @@ import { Box } from '../components/Box';
 
 // The consent page of the hub's MCP door (docs/features/remote-mcp.md): an
 // assistant somewhere else asks to read panes, and the person signed in
-// picks which of their own read patterns it gets. The browser comes here
+// picks which of their own read patterns it gets, and on a hub that lets
+// this door write, which of their write patterns. The browser comes here
 // from the assistant's site, so nothing is known of the session until this
 // page, which is the hub's own, asks.
 
@@ -28,6 +29,8 @@ interface Pending {
   client_name: string;
   redirect_host: string;
   read: string[];
+  write: string[];
+  may_write: boolean;
   days: number;
   expires: number;
 }
@@ -45,6 +48,7 @@ export function ConnectPage() {
   const methods = useAuthMethods();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [typed, setTyped] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -96,7 +100,12 @@ export function ConnectPage() {
     try {
       const out = await api<{ redirect: string }>('/oauth/consent', {
         method: 'POST',
-        body: JSON.stringify({ id, allow, read: allow ? [...picked] : [] }),
+        body: JSON.stringify({
+          id,
+          allow,
+          read: allow ? [...picked] : [],
+          ...(allow && typed.size > 0 ? { write: [...typed] } : {}),
+        }),
       });
       window.location.assign(out.redirect);
     } catch (err) {
@@ -137,13 +146,22 @@ export function ConnectPage() {
     body = <div className="mx-error">the hub could not be reached</div>;
   else {
     const { pending } = state;
-    const toggle = (pattern: string) =>
-      setPicked((old) => {
+    const flip = (set: typeof setPicked) => (pattern: string) =>
+      set((old) => {
         const next = new Set(old);
         if (next.has(pattern)) next.delete(pattern);
         else next.add(pattern);
         return next;
       });
+    const toggle = flip(setPicked);
+    const toggleTyped = flip(setTyped);
+    const writes = pending.may_write ? (pending.write ?? []) : [];
+    const span =
+      pending.days >= 365 && pending.days % 365 === 0
+        ? pending.days === 365
+          ? 'a year'
+          : `${pending.days / 365} years`
+        : `${pending.days} days`;
     body = (
       <>
         <p>
@@ -161,7 +179,10 @@ export function ConnectPage() {
           assistant's provider and are kept there as it keeps conversations.
         </p>
         <p className="mx-dim">
-          It can read and never type. The token lasts {pending.days} days and is revoked in admin.
+          {writes.length > 0
+            ? 'It can read, and type only where you tick below.'
+            : 'It can read and never type.'}{' '}
+          The token lasts {span} and is revoked in admin.
         </p>
         <fieldset className="mx-connect-pick">
           <legend>what it may read</legend>
@@ -178,6 +199,29 @@ export function ConnectPage() {
             </label>
           ))}
         </fieldset>
+        {writes.length > 0 && (
+          <>
+            <p className="mx-connect-warn" role="note" data-testid="connect-write-warn">
+              ! It will be able to type into these panes, which is a shell on their hosts; what it
+              reads on any pane can tell it what to type. Tick one host or one session, not
+              everything; it types only where it may also read.
+            </p>
+            <fieldset className="mx-connect-pick" data-testid="connect-write">
+              <legend>what it may type into</legend>
+              {writes.map((pattern) => (
+                <label key={pattern}>
+                  <input
+                    type="checkbox"
+                    checked={typed.has(pattern)}
+                    onChange={() => toggleTyped(pattern)}
+                    data-testid="connect-write-pattern"
+                  />
+                  {pattern}
+                </label>
+              ))}
+            </fieldset>
+          </>
+        )}
         <div className="mx-connect-actions">
           <button
             type="button"

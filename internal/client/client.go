@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
@@ -139,14 +140,18 @@ func (e *Error) Error() string { return fmt.Sprintf("%s (%d)", e.Code, e.Status)
 
 // Do sends one request and returns the body. A refusal is an *Error.
 func (c *Client) Do(ctx context.Context, method, path, accept string, body any) ([]byte, error) {
-	var rd io.Reader
-	if body != nil {
-		raw, err := json.Marshal(body)
-		if err != nil {
-			return nil, err
-		}
-		rd = bytes.NewReader(raw)
+	if body == nil {
+		return c.send(ctx, method, path, accept, "", nil)
 	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	return c.send(ctx, method, path, accept, "application/json", bytes.NewReader(raw))
+}
+
+// send is one request with a body of the given type, or none.
+func (c *Client) send(ctx context.Context, method, path, accept, contentType string, rd io.Reader) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.Hub+path, rd)
 	if err != nil {
 		return nil, err
@@ -160,8 +165,8 @@ func (c *Client) Do(ctx context.Context, method, path, accept string, body any) 
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -286,6 +291,31 @@ func (c *Client) Mail(ctx context.Context, address, text string) (uint64, error)
 	}
 	json.Unmarshal(raw, &v)
 	return v.Mail.ID, nil
+}
+
+// File hands a pane's host a file for its inbox, as a file named x.<ext>,
+// and returns the path the host gave it. Of a name only the extension
+// travels: the host names the file.
+func (c *Client) File(ctx context.Context, address, ext string, data []byte) (string, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile("file", "file."+ext)
+	if err != nil {
+		return "", err
+	}
+	part.Write(data)
+	if err := mw.Close(); err != nil {
+		return "", err
+	}
+	raw, err := c.send(ctx, http.MethodPost, "/v1/panes/"+address+"/files", "", mw.FormDataContentType(), &buf)
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		Path string `json:"path"`
+	}
+	json.Unmarshal(raw, &v)
+	return v.Path, nil
 }
 
 // Mailbox lists a pane's mail in text mode, read and unread.

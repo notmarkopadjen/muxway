@@ -13,14 +13,18 @@ import (
 )
 
 // The hub as a remote MCP server: POST /mcp, JSON-RPC 2.0, one message a
-// request and one JSON answer, the reading tools of internal/mcp and no
-// other. It is for an assistant that runs somewhere else and holds a token
+// request and one JSON answer, the reading tools of internal/mcp, and for
+// a token that carries write patterns (Config.MCPWrite) the writing ones.
+// It is for an assistant that runs somewhere else and holds a token
 // of the kind the authorisation pages give (oauth.go). Each tool runs as
 // the hub's own request under that token, through the hub's own handler,
 // so the grants, the limits and the logs are the ones any client gets.
 
 const (
 	mcpBody = 64 << 10
+	// mcpWriteBody is the cap for a token that may write: room for the
+	// text of a send_file (mcp.MaxFileText) as JSON escapes it.
+	mcpWriteBody = 384 << 10
 	// mcpWait is the longest a wait tool blocks here: under a minute, so
 	// a call never outlives a proxy's patience.
 	mcpWait = 50
@@ -52,6 +56,9 @@ func (h *Hub) mcpRoutes(mux *http.ServeMux) {
 // CheckMCP refuses a configuration /mcp cannot work with.
 func CheckMCP(cfg Config) error {
 	if !cfg.MCP {
+		if cfg.MCPWrite {
+			return errors.New("--mcp-write needs --mcp: it widens that door and is none of its own")
+		}
 		return nil
 	}
 	if !strings.HasPrefix(cfg.PublicURL, "https://") && !loopbackURL(cfg.PublicURL) {
@@ -84,15 +91,20 @@ func viaMCP(r *http.Request) bool { return r.Context().Value(mcpDoor{}) != nil }
 
 // mcpToken finds a live token of /mcp whose consent still stands: its
 // user exists, has not ended, and still holds every pattern the token
-// carries. Anything less is no token.
+// carries, to read and to write. Anything less is no token. On a hub that
+// does not let this door write, a token that was given write patterns
+// when it did is the reading token it also is.
 func (h *Hub) mcpToken(secret string) (Token, bool) {
 	t, ok := h.store.lookupMCPToken(secret)
 	if !ok {
 		return t, false
 	}
 	u, ok := h.store.userByID(t.User)
-	if !ok || !subset(t.Read, u.Read) || len(t.Write) > 0 || t.Admin {
+	if !ok || !subset(t.Read, u.Read) || !subset(t.Write, u.Write) || t.Admin {
 		return Token{}, false
+	}
+	if !h.cfg.MCPWrite {
+		t.Write = nil
 	}
 	return t, true
 }
@@ -153,7 +165,13 @@ func (h *Hub) handleMCP(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mcpBody))
+	// The token says what is offered: the reading tools, and to one that
+	// carries write patterns the writing ones beside them.
+	offer, limit := mcp.Reads, int64(mcpBody)
+	if len(t.Write) > 0 {
+		offer, limit = append(append([]string{}, mcp.Reads...), mcp.Writes...), mcpWriteBody
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		fail(w, http.StatusRequestEntityTooLarge, "too_large")
 		return
@@ -165,7 +183,7 @@ func (h *Hub) handleMCP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"one message a request: batches are not taken"}}`+"\n")
 		return
 	}
-	srv := &mcp.Server{Client: client.Through(inProcess{h, r}, secret, "mcp"), Name: "muxway", Offer: mcp.Reads, MaxWait: mcpWait}
+	srv := &mcp.Server{Client: client.Through(inProcess{h, r}, secret, "mcp"), Name: "muxway", Offer: offer, MaxWait: mcpWait}
 	out, answered := srv.Message(r.Context(), body)
 	if !answered {
 		w.WriteHeader(http.StatusAccepted)

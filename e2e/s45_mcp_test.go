@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/notmarkopadjen/muxway/internal/auth/authtest"
 )
@@ -38,9 +39,9 @@ type assistant struct {
 
 // mcpEnv is a hub with /mcp on, a host with two exposed panes, and a user
 // who may read both and write one.
-func mcpEnv(t *testing.T) (*env, *authtest.IdP, string) {
+func mcpEnv(t *testing.T, hubArgs ...string) (*env, *authtest.IdP, string) {
 	t.Helper()
-	e, idp := oidcEnv(t, "--mcp", "--mcp-redirect-hosts", "client.example.com")
+	e, idp := oidcEnv(t, append([]string{"--mcp", "--mcp-redirect-hosts", "client.example.com"}, hubArgs...)...)
 	ts := newTmux(t)
 	e.pairAgent(host, ts)
 	ts.split("work:0.0")
@@ -145,10 +146,28 @@ func (a *assistant) exchange(code string, change ...string) resp {
 	return a.e.do("POST", "", "/oauth/token", "", f.Encode(), "Content-Type", "application/x-www-form-urlencoded")
 }
 
+// consentWriting is a consent that also picks panes to type into.
+func (e *env) consentWriting(cookie, id string, read, write []string) resp {
+	raw, _ := json.Marshal(map[string]any{"id": id, "allow": true, "read": read, "write": write})
+	return e.withSession(cookie, "POST", "/oauth/consent", string(raw), true)
+}
+
 // connect runs the whole flow and returns the token the assistant holds.
 func (a *assistant) connect(cookie string, read ...string) string {
 	a.e.t.Helper()
-	code := codeFrom(a.e.t, a.e.consent(cookie, a.begin(), true, read...))
+	return a.token(a.e.consent(cookie, a.begin(), true, read...))
+}
+
+// connectWriting is connect with panes to type into picked as well.
+func (a *assistant) connectWriting(cookie string, read, write []string) string {
+	a.e.t.Helper()
+	return a.token(a.e.consentWriting(cookie, a.begin(), read, write))
+}
+
+// token trades an allowed consent for the token: a year's, to the day.
+func (a *assistant) token(consent resp) string {
+	a.e.t.Helper()
+	code := codeFrom(a.e.t, consent)
 	r := a.exchange(code)
 	expect(a.e.t, r, http.StatusOK, "token")
 	var out struct {
@@ -157,7 +176,7 @@ func (a *assistant) connect(cookie string, read ...string) string {
 		Expires int    `json:"expires_in"`
 	}
 	json.Unmarshal([]byte(r.body), &out)
-	if !strings.HasPrefix(out.Token, "mxt_") || out.Type != "Bearer" || out.Expires < 29*24*3600 || out.Expires > 30*24*3600 {
+	if !strings.HasPrefix(out.Token, "mxt_") || out.Type != "Bearer" || out.Expires < 364*24*3600 || out.Expires > 365*24*3600 {
 		a.e.t.Fatalf("token answer: type %q, %d s", out.Type, out.Expires)
 	}
 	remember(out.Token)
@@ -426,7 +445,9 @@ func TestMCP_Authorisation(t *testing.T) {
 	// What the page is told: who asks, and the person's own patterns.
 	p := e.withSession(cookie, "GET", "/oauth/pending?id="+id, "", true)
 	expect(t, p, http.StatusOK, "pending")
-	for _, want := range []string{`"client_name":"example-assistant"`, `"redirect_host":"client.example.com"`, `"read":["` + shell0 + `","` + pane1 + `"]`, `"days":30`} {
+	for _, want := range []string{`"client_name":"example-assistant"`, `"redirect_host":"client.example.com"`, `"read":["` + shell0 + `","` + pane1 + `"]`, `"days":365`,
+		// 1 of the writing plan: this hub does not let the door write, and the page is told so and offered nothing.
+		`"write":[]`, `"may_write":false`} {
 		if !strings.Contains(p.body, want) {
 			t.Fatalf("pending lacks %s: %s", want, p.body)
 		}
@@ -437,7 +458,7 @@ func TestMCP_Authorisation(t *testing.T) {
 	expect(t, e.consent(cookie, id, true, host+"/*"), http.StatusForbidden, "a wider pattern")
 	expect(t, e.consent(cookie, a.begin(), true), http.StatusForbidden, "no pattern")
 	bad := fmt.Sprintf(`{"id":%q,"allow":true,"read":[%q],"write":[%q]}`, a.begin(), shell0, shell0)
-	expect(t, e.withSession(cookie, "POST", "/oauth/consent", bad, true), http.StatusBadRequest, "a write pattern")
+	expect(t, e.withSession(cookie, "POST", "/oauth/consent", bad, true), http.StatusForbidden, "a write pattern on a hub without --mcp-write")
 
 	// Denied: the browser goes back with the refusal and no code.
 	d := e.consent(cookie, a.begin(), false)
@@ -566,4 +587,228 @@ func TestMCP_TheConsentEnds(t *testing.T) {
 	expect(t, e.consent(cookie, a.begin(), true, shell0, pane1), http.StatusForbidden, "a pattern the person no longer holds")
 	narrow := a.connect(cookie, shell0)
 	expect(t, e.mcp(narrow, initialize), http.StatusOK, "a token within what they hold")
+}
+
+// The door that also writes (docs/plans/2026-12-28-an-assistant-writes-through-mcp.md;
+// the numbers below are that plan's): with --mcp-write a person may pick
+// panes an assistant types into, and a token that carries such a pick is
+// offered the writing tools.
+func TestMCP_Writing(t *testing.T) {
+	e, idp := oidcEnv(t, "--mcp", "--mcp-write", "--mcp-redirect-hosts", "client.example.com")
+	ts := newTmux(t)
+	ag := e.pairAgent(host, ts, "--inbox", "default")
+	ts.split("work:0.0")
+	ts.split("work:0.0")
+	e.expose(ts, "work:0.0", "--write")
+	e.expose(ts, "work:0.1")
+	e.expose(ts, "work:0.2", "--write")
+	// A second host, which takes no files.
+	ts2 := newTmux(t)
+	e.pairAgent("bob-desktop", ts2)
+	e.expose(ts2, "work:0.0", "--write")
+	pane2, bare := host+"/work/0.2", "bob-desktop/work/0.0"
+	all := []string{shell0, pane1, pane2, bare}
+	args := []string{"hub", "user", "create", "--dir", e.hubDir, "--email", idp.Account.Email}
+	for _, p := range all {
+		args = append(args, "--read", p, "--write", p)
+	}
+	e.mustCLI(args...)
+	status, cookie := e.oidcSignIn(idp, nil)
+	if status != http.StatusOK || cookie == "" {
+		t.Fatalf("sign-in: %d", status)
+	}
+	a := e.newAssistant("example-assistant")
+	inbox := filepath.Join(ag.dir, "inbox")
+
+	// The page is offered the person's write patterns here.
+	id := a.begin()
+	p := e.withSession(cookie, "GET", "/oauth/pending?id="+id, "", true)
+	if !strings.Contains(p.body, `"may_write":true`) || !strings.Contains(p.body, `"write":["`+shell0+`","`+pane1+`"`) {
+		t.Fatalf("pending: %s", p.body)
+	}
+	// 2: a pane to type into is one of the person's own, word for word.
+	expect(t, e.consentWriting(cookie, id, []string{shell0}, []string{host + "/*"}), http.StatusForbidden, "a wider write pattern")
+	expect(t, e.consentWriting(cookie, id, []string{shell0}, []string{"*"}), http.StatusForbidden, "every pane to type into")
+	expect(t, e.consentWriting(cookie, id, nil, []string{shell0}), http.StatusForbidden, "to type and not to read")
+
+	writers := []struct{ name, args string }{
+		{"send_text", fmt.Sprintf(`{"address":%q,"text":"echo owned","enter":true}`, shell0)},
+		{"send_key", fmt.Sprintf(`{"address":%q,"key":"Enter"}`, shell0)},
+		{"answer", fmt.Sprintf(`{"address":%q,"choice":"yes"}`, shell0)},
+		{"later", fmt.Sprintf(`{"address":%q}`, shell0)},
+		{"mail", fmt.Sprintf(`{"address":%q,"text":"hello"}`, shell0)},
+		{"send_file", fmt.Sprintf(`{"address":%q,"text":"owned"}`, shell0)},
+	}
+	toolNames := func(tok string) (names []string, list rpcAnswer) {
+		json.Unmarshal([]byte(e.mcp(tok, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`).body), &list)
+		for _, tl := range list.Result.Tools {
+			names = append(names, tl.Name)
+		}
+		return names, list
+	}
+
+	// 3: with nothing ticked to type into, the token is the reading one,
+	// on this hub too.
+	ro := a.connect(cookie, shell0)
+	if names, _ := toolNames(ro); len(names) != 7 {
+		t.Fatalf("a reading token is offered %v", names)
+	}
+	for _, c := range writers {
+		got := e.tool(ro, c.name, c.args)
+		if got.Error == nil || !strings.Contains(got.Error.Message, "unknown tool") {
+			t.Fatalf("%s for a reading token: %+v", c.name, got)
+		}
+	}
+	if strings.Contains(ts.capture("work:0.0"), "owned") || len(inboxFiles(t, inbox)) != 0 {
+		t.Fatal("a reading token wrote")
+	}
+	expect(t, e.mcp(ro, `{"jsonrpc":"2.0","id":1,"method":"ping","pad":"`+strings.Repeat("x", 65<<10)+`"}`), http.StatusRequestEntityTooLarge, "65 KiB from a reading token")
+
+	// 12: the token that may type into three of the four it reads.
+	tok := a.connectWriting(cookie, all, []string{shell0, pane1, bare})
+	if r := e.mcp(tok, initialize); !strings.Contains(r.body, "type only what the person asked for") || strings.Contains(r.body, "to read only") {
+		t.Fatalf("initialize: %s", r.body)
+	}
+	names, list := toolNames(tok)
+	if strings.Join(names, ",") != "list_panes,inbox,read_pane,send_text,send_key,send_file,answer,later,wait,talk,mail,mailbox,last" {
+		t.Fatalf("tools offered: %v", names)
+	}
+	for _, tl := range list.Result.Tools {
+		writes := false
+		for _, c := range writers {
+			writes = writes || c.name == tl.Name
+		}
+		if tl.Title == "" || tl.Annotations["readOnlyHint"] != !writes || tl.Annotations["destructiveHint"] != writes {
+			t.Fatalf("tool %s: title %q, annotations %v", tl.Name, tl.Title, tl.Annotations)
+		}
+	}
+	said := func(what string, got rpcAnswer, want string) {
+		t.Helper()
+		if got.Error != nil || got.Result.IsError || !strings.Contains(got.text(), want) {
+			t.Fatalf("%s: %+v", what, got)
+		}
+	}
+	refused := func(what string, got rpcAnswer, want string) {
+		t.Helper()
+		if got.Error != nil || !got.Result.IsError || !strings.Contains(got.text(), want) {
+			t.Fatalf("%s is not refused with %q: %+v", what, want, got)
+		}
+	}
+	if listing := e.tool(tok, "list_panes", "").text(); !strings.Contains(listing, shell0+"\twrite\t") || !strings.Contains(listing, pane2+"\tread\t") {
+		t.Fatalf("the listing: %q", listing)
+	}
+	said("send_text", e.tool(tok, "send_text", fmt.Sprintf(`{"address":%q,"text":"echo mcp$((40+2))typed","enter":true}`, shell0)), "sent")
+	waitFor(t, "the typed command's output", func() bool { return strings.Contains(ts.capture("work:0.0"), "mcp42typed") })
+	said("send_key", e.tool(tok, "send_key", fmt.Sprintf(`{"address":%q,"key":"Enter","count":2}`, shell0)), "sent")
+	said("later", e.tool(tok, "later", fmt.Sprintf(`{"address":%q}`, shell0)), "parked")
+	said("later off", e.tool(tok, "later", fmt.Sprintf(`{"address":%q,"off":true}`, shell0)), "awake")
+	said("mail", e.tool(tok, "mail", fmt.Sprintf(`{"address":%q,"text":"mailcanary4"}`, shell0)), "mailed, id")
+	said("mailbox", e.tool(tok, "mailbox", fmt.Sprintf(`{"address":%q}`, shell0)), "mailcanary4")
+	q := e.ask(ag, paneIDOf(ts, "work:0.0"), "60s", "deploy to staging?", "yes", "no")
+	waitFor(t, "the question", func() bool { return strings.Contains(e.tool(tok, "inbox", "").text(), "choices: yes | no") })
+	said("answer", e.tool(tok, "answer", fmt.Sprintf(`{"address":%q,"choice":"yes"}`, shell0)), "answered")
+	if code, out := q.wait(t, 10*time.Second); code != 0 || out != "yes" {
+		t.Fatalf("the asker got: exit %d %q", code, out)
+	}
+	const notes = "# Notes\n\nfilecanary9: run the tests, then say what failed.\n"
+	sent := e.tool(tok, "send_file", fmt.Sprintf(`{"address":%q,"ext":"md","text":%q}`, shell0, notes))
+	said("send_file", sent, inbox+"/")
+	if name := filepath.Base(strings.TrimSpace(sent.text())); !inboxName.MatchString(name) || !strings.HasSuffix(name, ".md") {
+		t.Fatalf("the file's name: %q", sent.text())
+	}
+	if data, _ := os.ReadFile(strings.TrimSpace(sent.text())); string(data) != notes {
+		t.Fatalf("the file holds %q", data)
+	}
+	// 8: one file every two seconds, as for any client.
+	refused("a second file at once", e.tool(tok, "send_file", fmt.Sprintf(`{"address":%q,"text":"again"}`, shell0)), "rate_limited")
+
+	// 4: a pane it reads, on a host that lets it be typed into, and that
+	// was not ticked.
+	refused("send_text where it may only read", e.tool(tok, "send_text", fmt.Sprintf(`{"address":%q,"text":"echo owned"}`, pane2)), "read_only")
+	refused("send_file where it may only read", e.tool(tok, "send_file", fmt.Sprintf(`{"address":%q,"text":"owned"}`, pane2)), "read_only")
+	refused("mail where it may only read", e.tool(tok, "mail", fmt.Sprintf(`{"address":%q,"text":"owned"}`, pane2)), "")
+	// 5: a pane that was ticked and that its host shows for reading only.
+	refused("send_text on a pane its host does not let anyone type into", e.tool(tok, "send_text", fmt.Sprintf(`{"address":%q,"text":"echo owned"}`, pane1)), "read_only")
+	refused("send_key there", e.tool(tok, "send_key", fmt.Sprintf(`{"address":%q,"key":"Enter"}`, pane1)), "read_only")
+	// The token's bucket is the one every client has, forty requests at
+	// once, and a tool call takes two: the call and the request it makes.
+	time.Sleep(2 * time.Second)
+	// 7: text and keys are what any client may send.
+	refused("a key off the list", e.tool(tok, "send_key", fmt.Sprintf(`{"address":%q,"key":"Nope"}`, shell0)), "")
+	refused("an escape sequence as a key", e.tool(tok, "send_key", fmt.Sprintf(`{"address":%q,"key":"\u001b[A"}`, shell0)), "")
+	refused("51 presses", e.tool(tok, "send_key", fmt.Sprintf(`{"address":%q,"key":"Enter","count":51}`, shell0)), "")
+	refused("4097 bytes of text", e.tool(tok, "send_text", fmt.Sprintf(`{"address":%q,"text":%q}`, shell0, strings.Repeat("x", 4097))), "")
+	// 8: the file's extension is one word, its text has an end, and the
+	// host must take files.
+	for _, ext := range []string{"../x", "sh;rm", "MD", "ninechars", "a b", "."} {
+		refused("ext "+ext, e.tool(tok, "send_file", fmt.Sprintf(`{"address":%q,"ext":%q,"text":"owned"}`, shell0, ext)), "ext:")
+	}
+	time.Sleep(2 * time.Second)
+	refused("257 KiB of text", e.tool(tok, "send_file", fmt.Sprintf(`{"address":%q,"text":%q}`, shell0, strings.Repeat("x", 257<<10))), "256 KiB")
+	refused("a text with a control character", e.tool(tok, "send_file", fmt.Sprintf(`{"address":%q,"text":"a\u0007b"}`, shell0)), "")
+	refused("a file for a host with no inbox", e.tool(tok, "send_file", fmt.Sprintf(`{"address":%q,"text":"owned"}`, bare)), "not_found")
+	expect(t, e.mcp(tok, `{"jsonrpc":"2.0","id":1,"method":"ping","pad":"`+strings.Repeat("x", 300<<10)+`"}`), http.StatusOK, "300 KiB from a token that writes")
+	expect(t, e.mcp(tok, `{"jsonrpc":"2.0","id":1,"method":"ping","pad":"`+strings.Repeat("x", 385<<10)+`"}`), http.StatusRequestEntityTooLarge, "385 KiB")
+	if n := len(inboxFiles(t, inbox)); n != 1 {
+		t.Fatalf("the inbox holds %d files, want the one", n)
+	}
+	for _, target := range []string{"work:0.0", "work:0.1", "work:0.2"} {
+		if strings.Contains(ts.capture(target), "owned") {
+			t.Fatalf("%s was typed into:\n%s", target, ts.capture(target))
+		}
+	}
+	if strings.Contains(ts2.capture("work:0.0"), "owned") {
+		t.Fatal("the other host's pane was typed into")
+	}
+	// my_mail is no tool of this door, whatever the token.
+	if got := e.tool(tok, "my_mail", `{}`); got.Error == nil || !strings.Contains(got.Error.Message, "unknown tool") {
+		t.Fatalf("my_mail: %+v", got)
+	}
+
+	// 9: the token writes through /mcp and through no other door.
+	expect(t, e.post(tok, "/v1/panes/"+shell0+"/input", `{"text":"echo owned"}`), http.StatusUnauthorized, "a writing mcp token at /v1")
+
+	// The overview shows what it may type into; the host's audit names it.
+	var o struct {
+		Tokens []struct {
+			ID, Name, Kind string
+			Write          []string
+			Admin          bool
+		} `json:"tokens"`
+	}
+	json.Unmarshal([]byte(e.get(e.adminToken(), "/v1/admin/overview").body), &o)
+	writer := ""
+	for _, tk := range o.Tokens {
+		if tk.Kind == "mcp" && len(tk.Write) == 3 && !tk.Admin && tk.Name == "mcp: example-assistant" {
+			writer = tk.ID
+		}
+	}
+	if writer == "" {
+		t.Fatalf("the writing token is not in the overview: %+v", o.Tokens)
+	}
+	hubLog, _ := os.ReadFile(filepath.Join(e.logs, "hub.log"))
+	agentLog := e.agentLog(host)
+	for _, want := range []string{"audit input", "audit file", "ext=md", "token=" + writer} {
+		if !strings.Contains(string(hubLog), want) {
+			t.Fatalf("the hub's log lacks %q", want)
+		}
+	}
+	if !strings.Contains(agentLog, writer) {
+		t.Fatalf("the host's audit does not name the token:\n%s", agentLog)
+	}
+	// 10: what was typed, mailed and put in the file is in no log.
+	for _, secret := range []string{"40+2", "mailcanary4", "filecanary9", "deploy to staging"} {
+		if strings.Contains(string(hubLog), secret) || strings.Contains(agentLog, secret) {
+			t.Fatalf("a log carries %q", secret)
+		}
+	}
+}
+
+// 11: --mcp-write widens --mcp and is nothing without it.
+func TestMCP_WritingNeedsTheDoor(t *testing.T) {
+	e, _ := oidcEnv(t)
+	out, err := e.cli("hub", "serve", "--dir", filepath.Join(e.dir, "nohub"), "--listen", "127.0.0.1:0", "--mcp-write")
+	if err == nil || !strings.Contains(out+err.Error(), "--mcp-write needs --mcp") {
+		t.Fatalf("hub serve --mcp-write: %v, %q", err, out)
+	}
 }

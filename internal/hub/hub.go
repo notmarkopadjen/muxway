@@ -43,6 +43,10 @@ type Config struct {
 	// assistant's redirect address may be on.
 	MCP              bool
 	MCPRedirectHosts []string
+	// MCPWrite lets a person who connects an assistant also pick panes it
+	// may type into, and /mcp offer the writing tools to a token that
+	// carries such a pick. Off, every token of /mcp only reads.
+	MCPWrite bool
 }
 
 // Hub is a running hub.

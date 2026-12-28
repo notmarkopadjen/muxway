@@ -432,7 +432,7 @@ func TestFlow272_LastFromTheCommandLineAndMCP(t *testing.T) {
 		return v.Result.Content[0].Text, v.Result.IsError
 	}
 	call(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`)
-	if names, _ := call(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`); len(strings.Fields(names)) != 13 || !strings.Contains(" "+names+" ", " last ") {
+	if names, _ := call(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`); len(strings.Fields(names)) != 14 || !strings.Contains(" "+names+" ", " last ") {
 		t.Fatalf("tools: %s", names)
 	}
 	if got, isErr := call(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"last","arguments":{"address":"` + shell0 + `"}}}`); isErr || got != "the AI CLI's answer\n\n"+answer {

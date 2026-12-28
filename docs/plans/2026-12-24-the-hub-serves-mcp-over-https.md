@@ -33,8 +33,10 @@ section 2 asks:
   goes to the assistant's provider. Until now it reached the owner's own
   clients only.
 - **D2. Read-only.** A token that comes through this door never writes.
+  *Reopened on 2026-12-28: with `--mcp-write`, see
+  [an assistant writes through the hub's MCP door](2026-12-28-an-assistant-writes-through-mcp.md).*
 - **D3. Thirty days, no refresh token.** The token ends by itself and
-  the owner connects again.
+  the owner connects again. *A year since 2026-12-28, by the same plan.*
 - **D4. Users only.** The consent page takes a sign-in through the
   provider, not a pasted token.
 
