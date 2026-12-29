@@ -410,7 +410,19 @@ export function exactLayout(
   sizes: { cols: number; rows: number }[],
   ids: string[],
 ): { cols: number; rows: number; layout: string } {
-  type Size = { cols: number; rows: number };
+  const { cols, rows, layout } = exactCells(node, sizes, ids);
+  return { cols, rows, layout };
+}
+
+type Size = { cols: number; rows: number };
+
+// The exact layout with what each leaf was given, by leaf.
+function exactCells(
+  node: TileNode,
+  sizes: Size[],
+  ids: string[],
+): Size & { layout: string; given: Map<number, Size> } {
+  const given = new Map<number, Size>();
   const natural = (n: TileNode): Size => {
     if (typeof n === 'number')
       return {
@@ -430,7 +442,10 @@ export function exactLayout(
         };
   };
   const cell = (n: TileNode, w: number, h: number): string => {
-    if (typeof n === 'number') return `${w}x${h},0,0,${ids[n].replace(/^%/, '')}`;
+    if (typeof n === 'number') {
+      given.set(n, { cols: w, rows: h });
+      return `${w}x${h},0,0,${ids[n].replace(/^%/, '')}`;
+    }
     const kids = n.children.map(natural);
     const gaps = kids.length - 1;
     const parts =
@@ -447,7 +462,57 @@ export function exactLayout(
   };
   const root = natural(node);
   const body = cell(node, root.cols, root.rows);
-  return { ...root, layout: `${checksum(body)},${body}` };
+  return { ...root, layout: `${checksum(body)},${body}`, given };
+}
+
+// The most a fit asks of a host (useFit holds every ask to it).
+export const MAX_COLS = 500;
+export const MAX_ROWS = 300;
+
+function leaves(node: TileNode): number[] {
+  return typeof node === 'number' ? [node] : node.children.flatMap(leaves);
+}
+
+// The cells the tiles hold that their panes were not given.
+function lost(sizes: Size[], given: Map<number, Size>): number {
+  let sum = 0;
+  for (const [i, g] of given) {
+    const want = sizes[i];
+    sum += Math.max(
+      0,
+      want.cols * want.rows - Math.min(want.cols, g.cols) * Math.min(want.rows, g.rows),
+    );
+  }
+  return sum;
+}
+
+// A place closed up leaves the tiles' tree a shape the tiles are not: a
+// split's children are as wide (or as tall) as each other on the host,
+// and the tiles either side of the gap are not. The host's window need
+// not look like the screen, only give each pane its tile's cells, so the
+// same panes in one row, or one column, are tried too, and the layout
+// that costs the tiles the fewest cells is the one sent: the tiles' own
+// shape on a tie, and never a window past what a host is asked for.
+function leastLost(
+  node: TileNode,
+  sizes: Size[],
+  ids: string[],
+): { cols: number; rows: number; layout: string } {
+  const own = exactCells(node, sizes, ids);
+  let best = own;
+  let least = lost(sizes, own.given);
+  const all = leaves(node);
+  if (all.length < 2 || !least) return { cols: own.cols, rows: own.rows, layout: own.layout };
+  for (const kind of ['h', 'v'] as const) {
+    const flat = exactCells({ kind, key: 'flat', children: all }, sizes, ids);
+    if (flat.cols > MAX_COLS || flat.rows > MAX_ROWS) continue;
+    const l = lost(sizes, flat.given);
+    if (l < least) {
+      best = flat;
+      least = l;
+    }
+  }
+  return { cols: best.cols, rows: best.rows, layout: best.layout };
 }
 
 // Some of a window's panes as tiles fit the window as one too: the
@@ -463,7 +528,8 @@ export function exactLayout(
 // host (a stack's panes are as wide as each other), and the exact
 // layout takes the narrower, so the row of three was squeezed to the
 // one tile's width. A hidden pane in the other window's place keeps the
-// row as wide as the screen has it.
+// row as wide as the screen has it; where the window has none left to
+// put there, the exact layout looks for another shape (leastLost).
 export const HIDDEN_COLS = FLOOR_COLS;
 export const HIDDEN_ROWS = FLOOR_ROWS;
 
@@ -519,7 +585,9 @@ export function someLayout(
 // The exact layout of some of a window's panes: the tiles their cells, a
 // hidden pane in another window's place that tile's cells, the stack
 // HIDDEN_COLS wide, its panes sharing the tiles' height at HIDDEN_ROWS
-// each at least (the host grows the window for them).
+// each at least (the host grows the window for them). Where a place
+// closes up, the panes may stand in one row or one column instead
+// (leastLost).
 export function someExact(
   node: TileNode,
   keep: number[],
@@ -532,7 +600,11 @@ export function someExact(
   const holes = someHoles(n, keep, k);
   const f = holes.length;
   const placed = [...sizes, ...holes.map((i) => sizes[i])];
-  const own = exactLayout(someTree(node, keep, n, f), placed, [...ids, ...hidden.slice(0, f)]);
+  const names = [...ids, ...hidden.slice(0, f)];
+  // A place no hidden pane takes closes up, and the tiles' shape with
+  // it may not hold them: the layout that keeps the most of them.
+  if (k === f && n - keep.length > f) return leastLost(someTree(node, keep, n, f), placed, names);
+  const own = exactLayout(someTree(node, keep, n, f), placed, names);
   if (k === f) return own;
   const rest = k - f;
   const rows = Math.max(HIDDEN_ROWS, Math.ceil((own.rows - (rest - 1)) / rest));
