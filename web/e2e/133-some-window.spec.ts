@@ -206,6 +206,59 @@ test("133 a grid of three over two, the last tile another window's: a hidden pan
   await atRest(request, 'work:1');
 });
 
+// Two over one beside a tile of another window, the three being every
+// pane of theirs: no pane is left to take the other window's place, so
+// it closes up, and as the tiles are the two on top would be as wide
+// together as the one under them, each half its tile. The host's window
+// need not look like the screen: the three stand in a row, each pane its
+// tile's cells.
+test("133 a grid of two over one beside another window's tile, no pane hidden: the three stand in a row on the host, each its tile", async ({
+  page,
+  request,
+}, info) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await split(request, 'work:1.0', 2);
+  const open = await Promise.all(
+    [0, 1, 2].map((i) => control(request, '/pane-id', { target: `work:1.${i}` })),
+  );
+  const resizes = watchResizes(page);
+  await signIn(page);
+  await expect(
+    page.locator(`[data-testid="pane-row"][data-address="${HOST}/work/1.2"]`),
+  ).toBeVisible({ timeout: 10_000 });
+  const four = [LOGS, `${HOST}/work/1.1`, `${HOST}/work/1.2`, SHELL0];
+  await page.goto(`/p/${four.join(',')}`);
+  await expect(page.getByTestId('tile')).toHaveCount(4);
+  const pane = page.getByTestId('pane');
+  await expect(pane).toHaveAttribute('data-layout', 'row');
+  await page.keyboard.press('l');
+  await expect(pane).toHaveAttribute('data-layout', 'column');
+  await page.keyboard.press('l');
+  await expect(pane).toHaveAttribute('data-layout', 'grid');
+  await settled(page);
+  // One row on the host, the three as wide as each other (a cell apart
+  // at most, as the tiles are), where the squeezed two were half the
+  // third.
+  const row = async () => {
+    const ps = (await places(request, 'work:1')).filter((p) => open.includes(p.id));
+    if (ps.length !== 3) return 'panes gone';
+    if (ps.some((p) => p.y !== ps[0].y || p.h !== ps[0].h)) return 'not a row';
+    const ws = ps.map((p) => p.w);
+    return Math.max(...ws) - Math.min(...ws) <= 1 ? 'ok' : `widths ${ws.join()}`;
+  };
+  await expect.poll(row, { timeout: 15_000 }).toBe('ok');
+  await expect.poll(() => asSent(request, resizes, []), { timeout: 15_000 }).toBe('ok');
+  // The window is fitted as one: no tile fits its own pane, none is held.
+  expect(
+    resizes.filter((r) => r.address !== SHELL0 && r.body.scope !== 'window' && !r.body.fit),
+  ).toEqual([]);
+  await expect(page.getByTestId('held')).toHaveCount(0);
+  await shot(page, info, '133-two-over-one-beside-another');
+  await page.goto('/');
+  await expect(page.getByTestId('panes')).toBeVisible();
+  await atRest(request, 'work:1');
+});
+
 test('133 security: a window with a pane the token may not write keeps the fits per pane, and its layout', async ({
   page,
   request,

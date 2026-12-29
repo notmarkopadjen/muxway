@@ -372,10 +372,58 @@ describe('some of a window as tiles', () => {
     expect(r.layout).toMatch(/20x5,0,0,10/);
     expect(r).toMatchObject({ cols: 81, rows: 5 });
   });
-  it('without hidden panes it is the tiles alone', () => {
+  it('without hidden panes it is the tiles alone, in the shape that keeps the most of them', () => {
+    // Side by side the tall tile would be cut to the short one's 12
+    // rows; one over the other it only loses 20 columns.
     const r = someExact(shape, [0, 2], sizes, ids, []);
-    expect(r).toMatchObject({ cols: 141, rows: 12 });
-    expect(r.layout).not.toMatch(/hidden/);
+    expect(r).toMatchObject({ cols: 60, rows: 53 });
+    expect(r.layout).toMatch(/60x53,0,0\[60x40,0,0,10,60x12,0,0,12\]$/);
+  });
+  it('a grid of two over one beside another window: a row, each pane its tile', () => {
+    // Three panes, every one of the window, and a fourth tile of
+    // another: the place closes up, and as the tiles are the top row
+    // would be as wide as the one tile under it, each pane half its tile.
+    const grid: TileNode = {
+      kind: 'v',
+      key: 'main',
+      children: [
+        { kind: 'h', key: 'top', children: [0, 1] },
+        { kind: 'h', key: 'rest', children: [2, 3] },
+      ],
+    };
+    const four = [0, 1, 2, 3].map(() => ({ cols: 85, rows: 17 }));
+    const r = someExact(grid, [0, 1, 2], four, ['%4', '%6', '%5', ''], []);
+    expect(r).toMatchObject({ cols: 257, rows: 17 });
+    expect(r.layout).toMatch(/257x17,0,0\{85x17,0,0,4,85x17,0,0,6,85x17,0,0,5\}$/);
+  });
+  it('a shape that holds its tiles is kept, and so is one on a tie', () => {
+    const row: TileNode = { kind: 'h', key: 'main', children: [0, 1, 2] };
+    const three = [0, 1, 2].map(() => ({ cols: 50, rows: 30 }));
+    const r = someExact(row, [0, 2], three, ['%1', '', '%3'], []);
+    expect(r).toMatchObject({ cols: 101, rows: 30 });
+  });
+  it('never a window past what a host is asked for', () => {
+    // Six tiles of 120 columns in a row would be 725 wide: the tiles'
+    // own shape stays.
+    const grid: TileNode = {
+      kind: 'v',
+      key: 'main',
+      children: [
+        { kind: 'h', key: 'top', children: [0, 1, 2, 3] },
+        { kind: 'h', key: 'rest', children: [4, 5, 6] },
+      ],
+    };
+    const seven = [0, 1, 2, 3, 4, 5, 6].map((i) => ({ cols: i < 4 ? 120 : 160, rows: 140 }));
+    const r = someExact(
+      grid,
+      [0, 1, 2, 3, 4, 5],
+      seven,
+      ['%1', '%2', '%3', '%4', '%5', '%6', ''],
+      [],
+    );
+    expect(r.cols).toBeLessThanOrEqual(500);
+    expect(r.rows).toBeLessThanOrEqual(300);
+    expect(r.layout).toMatch(/\[/);
   });
   it('the proportional layout names every pane and gives the stack the floor share', () => {
     const l = someLayout(shape, { main: [0.7, 0.3] }, [0, 2], ids, ['%13', '%14', '%15']);
@@ -412,8 +460,11 @@ describe('some of a window as tiles', () => {
     for (const id of [1, 2, 3]) expect(r.layout).toMatch(new RegExp(`7[56]x28,\\d+,\\d+,${id}\\b`));
     expect(r.layout).toMatch(/114x28,0,0,4\b/);
     expect(r.layout).toMatch(/114x28,0,0,20\b/);
-    // Without a hidden pane the place closes up, and the narrower wins.
-    expect(someExact(grid, [0, 1, 2, 3], cells, gids, [])).toMatchObject({ cols: 114 });
+    // Without a hidden pane the place closes up: as the tiles are the
+    // narrower would win, so the four stand in a row, each its tile.
+    const alone = someExact(grid, [0, 1, 2, 3], cells, gids, []);
+    expect(alone).toMatchObject({ cols: 76 * 3 + 114 + 3, rows: 28 });
+    expect(alone.layout).toMatch(/\{76x28,0,0,1,76x28,0,0,2,76x28,0,0,3,114x28,0,0,4\}$/);
   });
 });
 

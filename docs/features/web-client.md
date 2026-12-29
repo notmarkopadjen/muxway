@@ -371,9 +371,15 @@ another window left empty would close up, and in a grid of three over
 two whose last tile is another window's, the tile of this window under
 the top row would set that row's width on the host (a stack's panes
 share one), squeezing the three into about half their tiles; a hidden
-pane in that place keeps the row as wide as the screen has it, and only
-where the window has no pane left to put there does the place close
-up. The host shows a window shaped for the tiles, which is the point, and the arrangement stays there when the
+pane in that place keeps the row as wide as the screen has it. Where
+the window has no pane left to put there the place closes up, and the
+tiles' own shape may no longer hold them; the host's window need not
+look like the screen, only give each pane its tile's cells, so the same
+panes in one row and in one column are tried as well, and the layout
+that costs the tiles the fewest cells is the one sent (the tiles' own
+shape on a tie, and never a window past 500 columns or 300 rows). Three
+panes that are a whole window, open two over one beside a tile of
+another window, stand in a row on the host, each exactly its tile. The host shows a window shaped for the tiles, which is the point, and the arrangement stays there when the
 view is left, as one of a whole window does. Every window
 of the view is fitted this way, not only one: four tiles of two windows
 lay out both. The window with the most tiles (the first tile's on a
